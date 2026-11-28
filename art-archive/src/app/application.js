@@ -1,3 +1,4 @@
+import {mountManorLocation} from './manor-location.js';
 import {showBuildInfo} from './build-info.js';
 import {createPlaytestStatistics} from '../playtest/statistics.js';
 import {createPlaytestCollector} from '../playtest/collector.js';
@@ -25,8 +26,8 @@ import { readCloudSettings, bindCloudControls } from '../ui/cloud-controls.js';
 import { resetArchiveProgress } from '../persistence/new-game.js';
 import { t, localizeDocument } from '../localization/i18n.js';
 
-// The standalone host owns the only renderer, loop and browser listeners.
-// Manor integration should use scene/create-scene.js instead.
+// Each full location owns its renderer, loop and listeners. Connected pages
+// use one origin and existing save keys; navigation releases the previous page.
 export async function startArchiveApplication({ THREE, config, catalog, initialSelection, onProgress=()=>{} }) {
   const life = createLifecycle();
   const playtest=createPlaytestCollector();
@@ -97,7 +98,7 @@ export async function startArchiveApplication({ THREE, config, catalog, initialS
       world.birds.setVisible(next !== 'plan');
       plan.setVisible(next === 'plan');
       building.setCutaway(next === 'plan');
-      if (next === 'play') {
+      if (next === 'play' && options?.requestLock !== false) {
         lock.retry();
         lock.request();
       }
@@ -111,6 +112,7 @@ export async function startArchiveApplication({ THREE, config, catalog, initialS
         if(!window.confirm(t('Начать новую игру? Развешивание, утилизация и обучение начнутся заново. Подборка и настройки сохранятся.')))return;
         try{
           if(resetArchiveProgress(window.localStorage,debugSelection)){
+            manor.forgetView();
             const url=new URL(location.href);
             url.searchParams.delete('art');
             url.searchParams.delete('mode');
@@ -137,7 +139,8 @@ export async function startArchiveApplication({ THREE, config, catalog, initialS
       interact(heldId) {
         if (collection.interact(heldId)) return;
         if (!hud.canInteract()) return;
-        hud.toast('Здесь будет переход в логово. Сейчас доступна лестница и площадка второго этажа.');
+        if(manor.go())return;
+        hud.toast('Логово доступно в объединённой версии игры.');
         window.dispatchEvent(new CustomEvent('keynlock:art-archive-exit', {
           detail: { destination: 'lair', floor: 2 },
         }));
@@ -167,6 +170,8 @@ export async function startArchiveApplication({ THREE, config, catalog, initialS
     life.listen(window,'error',event=>track('technical_error',{kind:'error',message:errorMessage(event.message),line:event.lineno??0}));
     life.listen(window,'unhandledrejection',event=>track('technical_error',{kind:'unhandled_rejection',message:errorMessage(event.reason?.message??event.reason)}));
     life.listen(canvas,'webglcontextlost',()=>track('technical_error',{kind:'webgl_context_lost'}));
+
+    const manor=own(mountManorLocation({window,document,elements,camera,player,navigation,config,prepareExit:()=>collection.prepareExit()}));
 
     own(bindPlayerSettings({ player, painted, elements, collection, dust:world.dust, ink:world.ink,
       setSkyColor:world.setSkyColor,setWallFinish:world.setWallFinish,setFrameLimit:frameLimit.setEnabled,onModeSelection(choice){gameModes={placement:choice.placement,difficulty:choice.difficulty};statistics.setModes(gameModes);if(hasStarted&&choice.source==='change')track('mode_selected',choice);} }));
@@ -236,6 +241,7 @@ export async function startArchiveApplication({ THREE, config, catalog, initialS
 
     setMode('intro');
     collection.locate(params.get('art'));
+    if(!params.has('art'))manor.restore();
     life.own(() => cancelAnimationFrame(frameId));
     loadingManager.itemEnd('scene setup');
     await Promise.all([assetsReady,birdsReady]);
@@ -259,6 +265,7 @@ export async function startArchiveApplication({ THREE, config, catalog, initialS
     frame(last);
     starting=false;
     elements('start-btn').disabled = false;
+    if(manor.connected&&params.get('entry')==='lair')setMode('play',{requestLock:false});
 
     const inspect = () => ({
       engine: THREE.REVISION, mode, floorY: player.state.floorY,

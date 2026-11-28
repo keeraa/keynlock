@@ -152,5 +152,6 @@ export function bindCollection({debugSelection=false,THREE, renderer, world, con
       inspectionStart=hanging.carriedId===slot.painting.id?{slot,time:performance.now()}:null;
       onEvent('painting_inspect',{paintingId:slot.painting.id});return true;
     },
+    prepareExit:()=>hanging.prepareExit(),
     switchHanging,locate,dispose(){life.dispose();hanging.dispose();display.dispose();}};
 }

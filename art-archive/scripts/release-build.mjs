@@ -21,7 +21,7 @@ export async function buildRelease(output,{buildId}={}){
  if(!/^[0-9a-f]{40}$/.test(buildId??''))throw Error('Release requires a full source commit SHA');
  const policy=JSON.parse(await readFile(new URL('config/release.json',project),'utf8'));
  if(policy.detailImages!=='github-immutable'||!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(policy.repository))throw Error('Unsupported release asset policy');
- await buildHosted(output,{buildId});
+ await buildHosted(output,{buildId,includeLair:true});
  await cp(new URL('drizzle/',project),join(output,'drizzle'),{recursive:true});
  const manifestPath=join(output,'client/catalog/manifest.json');
  const manifest=JSON.parse(await readFile(manifestPath,'utf8'));

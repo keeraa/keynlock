@@ -1,6 +1,8 @@
 // English for the Lair's own texts. Keys are the Russian texts exactly as they
 // appear (whitespace collapsed); a missing entry falls back to Russian.
 export default Object.freeze({
+  "Архив картин": "Art Archive",
+  "6 — Архив картин": "6 — Art Archive",
   "Общий вид": "Overview",
   "Все проходы кадра: сцена, карта теней и контуры": "Every pass of the frame: the scene, the shadow map and the outlines",
   "Производительность сцены": "Scene performance",

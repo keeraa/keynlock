@@ -18,7 +18,7 @@ export function createCameraInput({ camera, controls, roomWalk, atelierView, han
     syncOrbit();
   }
 
-  function setMode(next) {
+  function setMode(next,{requestLock=true}={}) {
     if (mode === next) return;
     const previous = mode;
     mode = next;
@@ -28,7 +28,7 @@ export function createCameraInput({ camera, controls, roomWalk, atelierView, han
       controls.target.copy(camera.position).addScaledVector(forward, Math.max(3, controls.minDistance));
     }
     syncOrbit();
-    if (mode === 'walk') roomWalk.start();
+    if (mode === 'walk') roomWalk.start({requestLock});
   }
 
   function update(delta, now) {

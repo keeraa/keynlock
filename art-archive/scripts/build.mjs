@@ -1,6 +1,6 @@
 import {syncMaterials} from '../../js/3d/shared/materials/sync.mjs';
 import {resolveBuildId} from './build-id.mjs';
-import {cp,mkdtemp,rename,rm,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,cp,mkdtemp,rename,rm,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join,resolve} from 'node:path';
 import {syncArchiveMusic} from './sync-music.mjs';
@@ -8,12 +8,14 @@ import {syncArchiveRendering} from './sync-rendering.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const inputs={src:'js',styles:'styles',config:'config',assets:'assets',catalog:'catalog',vendor:'vendor','index.html':'index.html'};
-export const buildInputs=[...Object.keys(inputs),'../js/3d/core/rendering','../js/3d/shared/materials'];
+export const buildInputs=[...Object.keys(inputs),'../js/3d/core/rendering','../js/3d/core/locations','../js/3d/shared/materials'];
 
 export async function build(output=resolve(root,'dist'),{buildId=resolveBuildId()}={}){
  await syncArchiveMusic();
  await syncArchiveRendering();
  await syncMaterials({mode:'sync',consumerPrefix:'art-archive/'});
+ await mkdir(resolve(root,'vendor/shared-locations'),{recursive:true});
+ await cp(new URL('../../js/3d/core/locations/navigation.js',import.meta.url),resolve(root,'vendor/shared-locations/navigation.js'));
  const stage=await mkdtemp(join(dirname(output),'.build-'));
  const next=join(stage,'next'),previous=join(stage,'previous');
  let keepBackup=false;

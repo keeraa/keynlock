@@ -25,7 +25,7 @@ test('archive ships exact shared rendering sources and tracks them for developme
  }
  assert(buildInputs.includes('../js/3d/core/rendering'));
  const release=JSON.parse(await readFile(new URL('../config/release.json',import.meta.url)));
- assert(release.sourcePaths.includes('js/3d/core/rendering'));
+ assert(release.sourcePaths.some(path=>path==='js/3d/core/rendering'||'js/3d/core/rendering'.startsWith(path+'/')));
 });
 test('common rendering never imports an engine copy or a scene implementation',async()=>{
  async function walk(url){

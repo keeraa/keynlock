@@ -11,7 +11,9 @@
     "check": "npm test && npm run build",
     "release": "node scripts/prepare-release.mjs",
     "report:playtest": "node scripts/playtest-report.mjs",
-    "test:browser": "node --test tests/browser/*.test.mjs"
+    "test:browser": "node --test tests/browser/*.test.mjs",
+    "build:connected": "node scripts/build-connected.mjs",
+    "preview:connected": "ARCHIVE_PUBLIC_DIR=dist/client node serve.mjs"
   },
   "engines": {
     "node": ">=24"

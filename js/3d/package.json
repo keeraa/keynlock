@@ -18,6 +18,6 @@
     "check": "npm run lint && npm run typecheck && npm run check:rendering && npm run check -w keynlock-lair && npm run check:sources -w keynlock-lair && npm test -w @keynlock/atelier",
     "lint": "eslint scenes/lair workshops core scenes/key-archive",
     "typecheck": "tsc -p jsconfig.json",
-    "check:rendering": "node --test core/rendering/*.test.mjs"
+    "check:rendering": "node --test core/rendering/*.test.mjs core/locations/*.test.mjs"
   }
 }

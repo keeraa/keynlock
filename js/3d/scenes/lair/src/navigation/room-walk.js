@@ -92,7 +92,7 @@ export function createRoomWalk({ scene, camera, interaction, onExit, onInteract 
     if (active) area = measureRoom(scene);
   }
 
-  function start() {
+  function start({requestLock=true}={}) {
     active = true;
     refreshObstacles();
     camera.position.set(.25, .0385 + eyeHeight, ROOM_END - 2.22);
@@ -101,7 +101,7 @@ export function createRoomWalk({ scene, camera, interaction, onExit, onInteract 
     resize();
     camera.updateProjectionMatrix();
     updateInterface();
-    if (interaction.requestPointerLock) {
+    if (requestLock && interaction.requestPointerLock) {
       try {
         // The drag controls are available immediately, including in browsers
         // that reject pointer lock or report its failure only as an event.
@@ -200,7 +200,19 @@ export function createRoomWalk({ scene, camera, interaction, onExit, onInteract 
       (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * step, area);
   }
 
-  return { start, stop, resize, update, refreshObstacles, setTarget, handleKey,
+  function restoreView(view) {
+    if(!active)return;
+    camera.position.fromArray(view.position);
+    camera.position.x=THREE.MathUtils.clamp(camera.position.x,area.minX,area.maxX);
+    camera.position.z=THREE.MathUtils.clamp(camera.position.z,area.minZ,area.maxZ);
+    camera.position.y=.0385+eyeHeight;
+    camera.quaternion.fromArray(view.quaternion).normalize();
+    rotation.setFromQuaternion(camera.quaternion,'YXZ');
+    clearInput();
+    // A navigation return is not a gesture: use drag-look until the next click.
+    if(hasLock())document.exitPointerLock?.();
+  }
+  return { restoreView, start, stop, resize, update, refreshObstacles, setTarget, handleKey,
     releaseKey: code => keys.delete(code),
   };
 }

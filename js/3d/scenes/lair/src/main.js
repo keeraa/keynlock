@@ -1,3 +1,6 @@
+import {bindLocationHistory} from '../../../core/locations/navigation.js';
+bindLocationHistory(window);
+import {mountArchiveLocation} from './navigation/archive-location.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createMaterials } from './room/materials.js';
@@ -211,10 +214,12 @@ function setup() {
   }
   window.addEventListener('resize', resize);
   resize();
+  mountArchiveLocation({window,document,camera,controls,cameraInput,roomWalk,zoneTransitions});
   const returnButton = createReturnButton({ button: document.querySelector('#reset-camera'), t });
-  startLairFrames({ scene, camera, controls, renderer, rendererHost, room, dayNight,
+  const frames=startLairFrames({ scene, camera, controls, renderer, rendererHost, room, dayNight,
     zoneTransitions, zoneInteraction, cameraInput, atelierView, workshopOverlay, visualUI, performancePanel,
     returnButton });
+  window.addEventListener('pagehide',()=>{frames.dispose();renderer.dispose();renderer.forceContextLoss();},{once:true});
 }
 
 setup();

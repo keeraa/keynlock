@@ -435,5 +435,6 @@ export function createHangingSession({debugSelection=false,THREE,world,config,di
       }
     },
     find(id){return active?[...hung,...floor].find(s=>s.painting.id===id):null;},
+    prepareExit(){if(interaction.carrying)restoreCarrySource();},
     dispose(){motionAudio.reset();completion.clear();feedback.dispose();preview.dispose();disposal.dispose();compositions.dispose();}};
 }

@@ -1,3 +1,5 @@
+import {bindLocationHistory} from '../../vendor/shared-locations/navigation.js';
+bindLocationHistory(window);
 import {prepareSavedSelection} from '../../catalog/selection-migrations.js';
 import * as THREE from '../../vendor/three.js';
 import {startArchiveApplication} from './application.js';

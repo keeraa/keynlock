@@ -793,3 +793,17 @@ test('Sardanapalus mounts in its marked place from seven metres while aiming awa
  assert(Math.hypot(mounted.x-slot.x,mounted.z-slot.z)<1e-7);
  assert.equal(JSON.parse(memory.get('keynlock-art-hanging-v1'))[slot.painting.id].wall,wall.id);
 });
+
+test('leaving the archive returns a carried painting to its pickup location',t=>{
+ const memory=new Map();
+ globalThis.window={};globalThis.localStorage={getItem:key=>memory.get(key),setItem:(key,value)=>memory.set(key,value)};
+ t.after(()=>{delete globalThis.window;delete globalThis.localStorage;});
+ const slot=page.find(s=>s.height<.85),camera=new THREE.PerspectiveCamera(),scene=new THREE.Scene();let visible=[];
+ const session=createHangingSession({THREE,world:{camera,scene,layout},config,label:{},display:{setSlots(slots){visible=slots;}}});
+ t.after(()=>session.dispose());session.setPage([slot]);session.setActive(true);
+ const floor=visible[0],fy=config.building.floorElevation;
+ camera.position.set(floor.x,fy+1.7,floor.z+1);camera.lookAt(floor.x,fy+floor.y,floor.z);
+ assert(session.interact());assert.equal(visible.length,0);
+ session.prepareExit();assert.equal(visible.length,1);assert.equal(visible[0].painting.id,slot.painting.id);
+ assert.equal(session.playtestSnapshot().carrying,'');
+});

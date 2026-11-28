@@ -3,13 +3,15 @@ import {cp,mkdtemp,rename,rm,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,join,resolve} from 'node:path';
 import {syncArchiveMusic} from './sync-music.mjs';
+import {syncArchiveRendering} from './sync-rendering.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const inputs={src:'js',styles:'styles',config:'config',assets:'assets',catalog:'catalog',vendor:'vendor','index.html':'index.html'};
-export const buildInputs=Object.keys(inputs);
+export const buildInputs=[...Object.keys(inputs),'../js/3d/core/rendering'];
 
 export async function build(output=resolve(root,'dist'),{buildId=resolveBuildId()}={}){
  await syncArchiveMusic();
+ await syncArchiveRendering();
  const stage=await mkdtemp(join(dirname(output),'.build-'));
  const next=join(stage,'next'),previous=join(stage,'previous');
  let keepBackup=false;

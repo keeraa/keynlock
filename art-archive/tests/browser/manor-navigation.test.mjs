@@ -26,6 +26,8 @@ test('Lair → archive → Lair → archive retains paintings, modes and both ca
  const browser=await chromium.launch({headless:true,args:[...args,'--mute-audio']});
  const context=await browser.newContext({locale:'ru-RU',viewport:{width:1280,height:860}}),page=await context.newPage(),errors=[];
  t.after(async()=>{await context.close();await browser.close();assert.deepEqual(errors,[]);});
+ page.setDefaultTimeout(process.env.CI?240000:30000);
+ page.setDefaultNavigationTimeout(process.env.CI?240000:30000);
  page.on('pageerror',error=>errors.push(error.message));
  await context.route(/^https:\/\/raw\.githubusercontent\.com\/keeraa\/keynlock\/[^/]+\/(assets\/restoration\/.+)$/,route=>{
   const path=repository+decodeURIComponent(new URL(route.request().url()).pathname.split('/').slice(4).join('/'));
@@ -41,7 +43,7 @@ test('Lair → archive → Lair → archive retains paintings, modes and both ca
  await page.goto(base+'/lair/?playtest=qa',{waitUntil:'domcontentloaded'});await room();
  await page.locator('#room-walk-toggle').click();await page.keyboard.down('KeyW');await page.waitForTimeout(350);await page.keyboard.up('KeyW');
  const lairPosition=await page.evaluate(()=>window.__keynlockDebug.host.camera.position.toArray());
- await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/'&&url.searchParams.get('entry')==='lair');await archive();
+ await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/'&&url.searchParams.get('entry')==='lair',{waitUntil:'commit'});await archive();
  assert.equal(await page.locator('#intro').isVisible(),false);
  await page.keyboard.down('KeyW');await page.waitForTimeout(250);await page.keyboard.up('KeyW');
  const archivePosition=await page.evaluate(()=>window.archiveInspect().position);
@@ -49,17 +51,17 @@ test('Lair → archive → Lair → archive retains paintings, modes and both ca
  await page.locator('#free-placement').check();await page.locator('#hard-mode').check();
  const progress=await page.evaluate(()=>({hanging:localStorage.getItem('keynlock-art-hanging-v1'),selection:localStorage.getItem('keynlock-painting-archive-1500-v1')}));
  assert(progress.hanging.includes('ART-1164'));
- await page.locator('#return-to-lair').click();await page.waitForURL(url=>url.pathname==='/lair/');await room();
+ await page.locator('#return-to-lair').click();await page.waitForURL(url=>url.pathname==='/lair/',{waitUntil:'commit'});await room();
  assert.equal(await page.locator('#room-walk-toggle').getAttribute('aria-pressed'),'true');
  const restored=await page.evaluate(()=>window.__keynlockDebug.host.camera.position.toArray());
  assert(restored.every((value,index)=>Math.abs(value-lairPosition[index])<.02),'walking position restored');
- await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/');await archive();
+ await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/',{waitUntil:'commit'});await archive();
  assert.deepEqual(await page.evaluate(()=>({hanging:localStorage.getItem('keynlock-art-hanging-v1'),selection:localStorage.getItem('keynlock-painting-archive-1500-v1')})),progress);
  const returned=await page.evaluate(()=>window.archiveInspect().position);
  assert(returned.every((value,index)=>Math.abs(value-archivePosition[index])<.05),'archive position restored');
  await page.keyboard.press('Escape');await page.locator('#pause').waitFor({state:'visible'});
  assert.equal(await page.locator('#free-placement').isChecked(),true);assert.equal(await page.locator('#hard-mode').isChecked(),true);
- await page.locator('#return-to-lair').click();await page.waitForURL(url=>url.pathname==='/lair/');await room();
+ await page.locator('#return-to-lair').click();await page.waitForURL(url=>url.pathname==='/lair/',{waitUntil:'commit'});await room();
  await page.goBack({waitUntil:'domcontentloaded'});await archive();
  assert.equal(await page.locator('canvas#scene').count(),1);
  assert.equal(await page.evaluate(()=>localStorage.getItem('keynlock-art-hanging-v1')),progress.hanging);

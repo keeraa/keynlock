@@ -13,7 +13,7 @@ let server;
 let browser;
 let baseUrl;
 const channel = process.env.PLAYWRIGHT_CHROMIUM_CHANNEL;
-const webglArgs = process.platform === 'darwin'
+const webglArgs = process.platform === 'darwin' && process.env.KEYNLOCK_SOFTWARE_WEBGL !== '1'
   ? ['--enable-gpu', '--use-angle=metal']
   : ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 const browserArgs = [...webglArgs, '--mute-audio'];
@@ -673,16 +673,25 @@ test('the room draws once per frame: no transmission pass and no per-frame shado
   });
   // Any transmission material makes Three.js draw every opaque object again each frame.
   assert.deepEqual(state.transmissive, []);
-  // The shadow map is refreshed about once a second, so most frames draw only to the screen.
+  // Freeze simulation time during the static-pass audit. On software WebGL a
+  // single frame can take over a second: legitimate once-a-second shadow
+  // refreshes would otherwise look like an extra pass on every frame.
   const passes = await page.evaluate(async () => {
     const gl = document.querySelector('#scene').getContext('webgl2');
     let target = null, offscreen = 0, frames = 0;
     const bind = gl.bindFramebuffer, draw = gl.drawElements;
+    const now = performance.now(), descriptor = Object.getOwnPropertyDescriptor(performance, 'now');
+    Object.defineProperty(performance, 'now', { value: () => now, configurable: true });
     gl.bindFramebuffer = function (kind, framebuffer) { target = framebuffer; return bind.call(this, kind, framebuffer); };
     gl.drawElements = function (...args) { if (target) offscreen++; return draw.apply(this, args); };
-    for (; frames < 20; frames++) await new Promise(resolve => requestAnimationFrame(resolve));
-    Object.assign(gl, { bindFramebuffer: bind, drawElements: draw });
-    return { offscreenPerFrame: offscreen / frames };
+    try {
+      for (; frames < 20; frames++) await new Promise(resolve => requestAnimationFrame(resolve));
+      return { offscreenPerFrame: offscreen / frames };
+    } finally {
+      Object.assign(gl, { bindFramebuffer: bind, drawElements: draw });
+      if (descriptor) Object.defineProperty(performance, 'now', descriptor);
+      else delete performance.now;
+    }
   });
   assert.ok(passes.offscreenPerFrame < 60, `offscreen draws per frame: ${passes.offscreenPerFrame}`);
 });

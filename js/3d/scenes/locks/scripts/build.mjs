@@ -1,8 +1,10 @@
+import {syncMaterials} from '../../../shared/materials/sync.mjs';
 /** Production Site build: local Three.js r187, tree-shaken and minified. */
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, copyFileSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 
+await syncMaterials({mode:'sync',consumerPrefix:'js/3d/scenes/locks/'});
 const root = resolve(import.meta.dirname, '..');
 const source = join(root, 'src');
 const sharedMetals = resolve(root, '../../shared/materials/metals');

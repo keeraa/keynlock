@@ -1,12 +1,6 @@
 // @ts-check
-/** Two optional illustration layers, composited after the ordinary 3D render. */
-export const drawingVertexShader = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
+import { ILLUSTRATION_LIGHTING_GLSL, ILLUSTRATION_TOON_GLSL } from '../illustration/lighting-glsl.js';
+export { drawingVertexShader } from '../illustration/lighting-glsl.js';
 
 export const drawingFragmentShader = `
   uniform sampler2D tColor;
@@ -43,18 +37,7 @@ export const drawingFragmentShader = `
     return 1.0 - smoothstep(.35, 1.35, distance - uFocus);
   }
 
-  float inkLuma(vec3 c) {
-    return dot(c, vec3(.2126, .7152, .0722));
-  }
-
-  // Flatten each lighting band, but feather its transition to avoid hard flickering.
-  float paintedBand(float light, float bands) {
-    float steps = max(1.0, bands - 1.0);
-    float position = clamp(light, 0.0, 1.0) * steps;
-    return (floor(position) + smoothstep(.36, .64, fract(position))) / steps;
-  }
-
-  float inkEdge(vec2 uv) {
+${ILLUSTRATION_LIGHTING_GLSL}  float inkEdge(vec2 uv) {
     float centerZ = texture2D(tDepth, uv).r;
     float centerDistance = eyeDepth(uv);
     vec4 centerN = texture2D(tNormal, uv);
@@ -103,18 +86,7 @@ export const drawingFragmentShader = `
     #include <tonemapping_fragment>
     vec3 paint = gl_FragColor.rgb;
 
-    if (uToon > 0.0) {
-      float light = inkLuma(paint);
-      float flatLight = paintedBand(light, uBands);
-      float paintedLight = mix(light, flatLight, uToon * .86);
-      paint *= clamp(paintedLight / max(light, .075), .60, 1.32);
-      float highlight = smoothstep(.22, .83, light);
-      vec3 coolShadow = vec3(.958, .976, 1.018);
-      vec3 warmLight = vec3(1.018, 1.009, .984);
-      paint *= mix(vec3(1.0), mix(coolShadow, warmLight, highlight), uToon);
-      paint = mix(vec3(inkLuma(paint)), paint, 1.0 + uToon * .07);
-    }
-
+${ILLUSTRATION_TOON_GLSL}
     float edge = 0.0;
     if (uOutline > 0.0) edge = inkEdge(vUv) * uOutline * outlineForeground(eyeDepth(vUv));
     vec3 ink = vec3(.018, .030, .035);

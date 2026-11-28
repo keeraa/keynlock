@@ -1,3 +1,5 @@
+import {mirrorRendering} from '../../../core/rendering/sync.mjs';
+import {syncMaterials} from '../../../shared/materials/sync.mjs';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -5,6 +7,8 @@ import {ACTIVE_GOUACHE_FILES} from '../modules/keynlock-materials/index.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const output=resolve(root,'dist');
+await syncMaterials({mode:'sync',consumerPrefix:'js/3d/scenes/city/'});
+await mirrorRendering(new URL('../vendor/shared-rendering/',import.meta.url));
 // dist/ is reproducible output, so stale assets cannot survive a rebuild.
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});

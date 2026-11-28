@@ -39,8 +39,22 @@ function changedPixelFraction(actual, expected, totalPixels = 1440 * 900) {
   const executable = spawnSync('magick', ['-version'], { encoding: 'utf8' }).status === 0
     ? 'magick' : 'compare';
   const args = executable === 'magick' ? ['compare', '-metric', 'AE'] : ['-metric', 'AE'];
-  const result = spawnSync(executable, [...args, expected, actual, 'null:'], { encoding: 'utf8' });
-  if (result.error) throw new Error('Install ImageMagick to compare screenshots.');
+  let result = spawnSync(executable, [...args, expected, actual, 'null:'], { encoding: 'utf8' });
+  // Same absolute pixel-error metric on hosts without ImageMagick.
+  if (result.error?.code === 'ENOENT') {
+    result = spawnSync(process.env.KEYNLOCK_PYTHON || 'python3', ['-c', [
+      'import sys, warnings',
+      'warnings.filterwarnings("ignore",category=DeprecationWarning)',
+      'from PIL import Image',
+      'a=Image.open(sys.argv[1]).convert("RGBA")',
+      'b=Image.open(sys.argv[2]).convert("RGBA")',
+      'assert a.size == b.size, "Screenshot sizes differ"',
+      'changed=sum(x!=y for x,y in zip(a.getdata(),b.getdata()))',
+      'print(changed,file=sys.stderr)',
+      'sys.exit(1 if changed else 0)',
+    ].join('\n'), expected, actual], { encoding: 'utf8' });
+  }
+  if (result.error) throw new Error('Install ImageMagick or Python Pillow to compare screenshots.');
   if (![0, 1].includes(result.status))
     throw new Error(`ImageMagick cannot compare screenshots: ${result.stderr}`);
   const changedPixels = Number((result.stderr || '').match(/^\s*([0-9]+)/)?.[1]);

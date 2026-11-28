@@ -1,5 +1,9 @@
+import {mirrorRendering,illustrationModules,materialModules} from '../../../core/rendering/sync.mjs';
+import {syncMaterials} from '../../../shared/materials/sync.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+await syncMaterials({mode:'sync',consumerPrefix:'js/3d/scenes/workbench/'});
+await mirrorRendering(new URL('../public/vendor/shared-rendering/',import.meta.url),[...illustrationModules,...materialModules]);
 const source=path.resolve('public');
 const output=path.resolve('dist');
 // Recreate only the generated directory: removed scene modules must never

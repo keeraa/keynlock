@@ -1,0 +1,15 @@
+{
+  "source": "js/3d/core/rendering",
+  "integrity": {
+    "illustration/cartoon-filter.js": "1782e8e8e9bdafc5dc66781a858cc05a9124ab0c341048e8314c2bb4260e0b31",
+    "illustration/drawing-shader.js": "045947e6b114dac40485da543fab48f5bb9f958e6c6fd12a9395d52b76e0163c",
+    "illustration/lighting-glsl.js": "2e98ba264aa3bfc8c4efa8f6961905c607870441b0688270b7036c0ee0d00c04",
+    "illustration/normal-cache.js": "deffffd4fff01e4ca6c23190657112e3ee407224e09bc58255c3282aeb6dbe10",
+    "materials/painted-assets.js": "d6680d917c956570a3f406f45d9dabc16de4c893e5853cd636e96d3d1a0acb0c",
+    "materials/painted-materials.js": "7dd11801225d75d95fbbebd2da94e31d2252ae48e9093bc01aa32210d3af35f2",
+    "materials/painted-pigment.js": "15b156384a898d65da36821dbe492917ebb3a2d293228b43e42e37501c7ff12e",
+    "painted-texture.js": "10b52ace427668a38e9c6dd5ad2a3cc4cb583d026ab288bb8ee049504d155183",
+    "materials/lock-materials.js": "9bf5d2ef16ee041a650a07c15cc951f99699ff7b973f056843363a02f47c3582",
+    "atmosphere/floating-particles.js": "7b805c16c24dd36ba21f6fbcd34666fee9bcd9f29f3914657502733d85ec9647"
+  }
+}

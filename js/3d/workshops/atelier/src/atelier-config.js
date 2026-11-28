@@ -37,7 +37,7 @@ export const paintings = [
 ];
 
 export const woodVariants = [
-  { name: t('Охра'), image: new URL('./assets/textures/wood-oak-gouache-v2.webp', import.meta.url).href, grade: { contrast: .94, saturation: .71, tint: [-8, -2, 14] } },
-  { name: t('Орех'), image: new URL('./assets/textures/wood-walnut-gouache-v2.webp', import.meta.url).href, grade: { contrast: .72, saturation: .91, tint: [0, 2, 4] } },
-  { name: t('Пепел'), image: new URL('./assets/textures/wood-ash-gouache-v2.webp', import.meta.url).href },
+  { name: t('Охра'), image: new URL('../../../shared/materials/wood/wood-oak-gouache-v2.webp', import.meta.url).href, grade: { contrast: .94, saturation: .71, tint: [-8, -2, 14] } },
+  { name: t('Орех'), image: new URL('../../../shared/materials/wood/wood-walnut-gouache-v2.webp', import.meta.url).href, grade: { contrast: .72, saturation: .91, tint: [0, 2, 4] } },
+  { name: t('Пепел'), image: new URL('../../../shared/materials/wood/wood-ash-gouache-v2.webp', import.meta.url).href },
 ];

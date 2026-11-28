@@ -15,8 +15,9 @@
     "typescript": "^7.0.2"
   },
   "scripts": {
-    "check": "npm run lint && npm run typecheck && npm run check -w keynlock-lair && npm run check:sources -w keynlock-lair && npm test -w @keynlock/atelier",
+    "check": "npm run lint && npm run typecheck && npm run check:rendering && npm run check -w keynlock-lair && npm run check:sources -w keynlock-lair && npm test -w @keynlock/atelier",
     "lint": "eslint scenes/lair workshops core scenes/key-archive",
-    "typecheck": "tsc -p jsconfig.json"
+    "typecheck": "tsc -p jsconfig.json",
+    "check:rendering": "node --test core/rendering/*.test.mjs"
   }
 }

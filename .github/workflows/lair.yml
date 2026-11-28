@@ -5,6 +5,7 @@ on:
       - 'js/3d/scenes/lair/**'
       - 'js/3d/workshops/**'
       - 'js/3d/core/**'
+      - 'js/3d/shared/materials/**'
       - 'js/3d/package.json'
       - 'js/3d/package-lock.json'
       - '.github/workflows/lair.yml'
@@ -13,6 +14,7 @@ on:
       - 'js/3d/scenes/lair/**'
       - 'js/3d/workshops/**'
       - 'js/3d/core/**'
+      - 'js/3d/shared/materials/**'
       - 'js/3d/package.json'
       - 'js/3d/package-lock.json'
       - '.github/workflows/lair.yml'
@@ -35,6 +37,8 @@ jobs:
           cache-dependency-path: js/3d/package-lock.json
       - name: Install
         run: npm ci --no-audit --no-fund
+      - name: Shared rendering and texture contracts
+        run: npm run check:rendering
       - name: Lair syntax, unit and geometry checks
         run: npm run check -w keynlock-lair
       - name: Atelier tests

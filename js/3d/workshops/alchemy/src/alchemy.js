@@ -109,7 +109,7 @@ const brass = new THREE.MeshStandardMaterial({ color: 0xaf8951, roughness: .32, 
 const polishedBrass = new THREE.MeshStandardMaterial({ color: 0xe2c18a, roughness: .24, metalness: .83 });
 const oldBrass = new THREE.MeshStandardMaterial({ color: 0x74623e, roughness: .64, metalness: .7 });
 const iron = new THREE.MeshStandardMaterial({ color: 0x343b3a, roughness: .55, metalness: .8 });
-const corkTexture = new THREE.TextureLoader().load(new URL('./assets/painted-cork.webp', import.meta.url).href);
+const corkTexture = new THREE.TextureLoader().load(new URL('../../../shared/materials/surfaces/painted-cork.webp', import.meta.url).href);
 corkTexture.colorSpace = THREE.SRGBColorSpace;
 corkTexture.wrapS = corkTexture.wrapT = THREE.RepeatWrapping;
 corkTexture.repeat.set(.48, .48);
@@ -128,9 +128,9 @@ const glassPaintLarge = new THREE.MeshStandardMaterial({ color: 0xffffff, transp
 const glassPaintSmall = glassPaintLarge.clone();
 glassPaintSmall.opacity = .032;
 const GLASS_FINISHES = {
-  watercolor: { url: new URL('./assets/glass-watercolor.webp', import.meta.url).href, large: .055, small: .028, base: .025 },
-  frosted: { url: new URL('./assets/glass-frosted.webp', import.meta.url).href, large: .115, small: .07, base: .045 },
-  antique: { url: new URL('./assets/glass-antique.webp', import.meta.url).href, large: .08, small: .04, base: .030 }
+  watercolor: { url: new URL('../../../shared/materials/glass/glass-watercolor.webp', import.meta.url).href, large: .055, small: .028, base: .025 },
+  frosted: { url: new URL('../../../shared/materials/glass/glass-frosted.webp', import.meta.url).href, large: .115, small: .07, base: .045 },
+  antique: { url: new URL('../../../shared/materials/glass/glass-antique.webp', import.meta.url).href, large: .08, small: .04, base: .030 }
 };
 
 if (runtime.embedded && !alchemyRoot.classList.contains('is-active')) runtime.setActive(false);

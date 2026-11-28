@@ -1,0 +1,9 @@
+{
+  "source": "js/3d/core/rendering",
+  "integrity": {
+    "illustration/cartoon-filter.js": "1782e8e8e9bdafc5dc66781a858cc05a9124ab0c341048e8314c2bb4260e0b31",
+    "illustration/drawing-shader.js": "045947e6b114dac40485da543fab48f5bb9f958e6c6fd12a9395d52b76e0163c",
+    "illustration/lighting-glsl.js": "2e98ba264aa3bfc8c4efa8f6961905c607870441b0688270b7036c0ee0d00c04",
+    "illustration/normal-cache.js": "deffffd4fff01e4ca6c23190657112e3ee407224e09bc58255c3282aeb6dbe10"
+  }
+}

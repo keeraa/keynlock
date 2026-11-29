@@ -5,27 +5,35 @@ const surfaces = {
   rug: [noise(75, 480, .13, .21), ring(87, .075, .16, 0, 23), noise(360, 1300, .10, .18, .042)],
 };
 const playbackRates = [1, .94, 1.06, .98, 1.03];
-const outputLevel = .56;
 const sampleCount = 4;
 
-function fetchStep(browserWindow, surface, index) {
-  const url = new URL(`../assets/footsteps/${surface}-${index}.wav`, import.meta.url);
+function fetchStep(browserWindow, url) {
   return browserWindow.fetch?.(url)
     .then(response => response.ok ? response.arrayBuffer() : null)
     .catch(() => null) ?? Promise.resolve(null);
 }
 
-/** Footsteps advance by distance actually travelled, after collision checks. */
-export function createFootsteps(browserWindow, { nextVariation } = {}) {
+/**
+ * Footsteps advance by distance actually travelled, after collision checks.
+ * @param {Window} browserWindow
+ * @param {{nextVariation?: () => number, woodUrls?: (string | URL)[], outputLevel?: number,
+ *   walkVolume?: number, runVolume?: number, randomize?: boolean}} [options]
+ */
+export function createFootsteps(browserWindow, {
+  nextVariation, woodUrls = null, outputLevel = .56, walkVolume = .33, runVolume = .415,
+  randomize = false,
+} = {}) {
   // Load the WAV data while the scene starts; creating the audio context
   // still waits for a gesture.
-  const recordings = Object.fromEntries(Object.keys(surfaces).map(surface => [surface, {
-    requests: Array.from({ length: sampleCount }, (_, index) => fetchStep(browserWindow, surface, index + 1)),
-    samples: Array(sampleCount).fill(null),
-    pending: sampleCount,
-  }]));
+  const recordings = Object.fromEntries(Object.keys(surfaces).map(surface => {
+    const urls = surface === 'wood' && woodUrls ? woodUrls : Array.from({ length: sampleCount }, (_, index) =>
+      new URL(`../assets/footsteps/${surface}-${index + 1}.wav`, import.meta.url));
+    return [surface, { requests: urls.map(url => fetchStep(browserWindow, url)),
+      samples: Array(urls.length).fill(null), pending: urls.length }];
+  }));
   const procedural = new Map();
   const lastPlayed = new Map();
+  const lastSample = new Map();
   let context, output, ownsContext = false;
   let stride = 0, walking = false, playing = true, step = 0;
 
@@ -90,11 +98,15 @@ export function createFootsteps(browserWindow, { nextVariation } = {}) {
         procedural.set(surface, makeClip(context, surfaces[surface]));
       }
       const variation = nextVariation ? nextVariation() : step++;
+      const choices = randomize && samples.length > 1
+        ? samples.filter(sample => sample !== lastSample.get(surface)) : samples;
+      const sampleIndex = randomize ? Math.floor(Math.random() * choices.length) : variation % choices.length;
       const source = context.createBufferSource();
-      source.buffer = samples.length ? samples[variation % samples.length] : procedural.get(surface);
-      source.playbackRate.value = playbackRates[variation % playbackRates.length];
+      source.buffer = choices[sampleIndex] ?? procedural.get(surface);
+      if (randomize) lastSample.set(surface, source.buffer);
+      source.playbackRate.value = randomize ? .98 + Math.random() * .04 : playbackRates[variation % playbackRates.length];
       const volume = context.createGain();
-      volume.gain.value = running ? .415 : .33;
+      volume.gain.value = running ? runVolume : walkVolume;
       source.connect(volume).connect(output);
       source.onended = () => { source.disconnect(); volume.disconnect(); };
       source.start();

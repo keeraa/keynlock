@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { keynlockPaintings, PAINTINGS_BASE, PAINTINGS_COMMIT } from '../src/painting-catalog.js';
+import { paintings } from '../src/atelier-config.js';
 
 const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
 
@@ -16,4 +17,10 @@ test('every catalog painting exists in the repository', () => {
     .map(art => 'assets/restoration/' + art.image.slice(PAINTINGS_BASE.length))
     .filter(path => !existsSync(repoRoot + decodeURIComponent(path)));
   assert.deepEqual(missing, []);
+});
+
+test('every catalog painting has a bundled wall preview', () => {
+  const missing = paintings.filter(art =>
+    !existsSync(new URL(`../src/assets/wall-previews/${art.id}.webp`, import.meta.url)));
+  assert.deepEqual(missing.map(art => art.id), []);
 });

@@ -15,8 +15,6 @@ export const QUALITY_LEVELS = Object.freeze([
   Object.freeze({ id: 'minimal', pixelRatio: .75, samples: 0, normals: false }),
 ]);
 export const QUALITY_MODES = Object.freeze(['auto', ...QUALITY_LEVELS.map(level => level.id)]);
-/** The open lab is close to the camera: its pixel cost stays bounded on retina screens. */
-const LAB_PIXEL_RATIO = 1.35;
 
 /**
  * @param {{ renderer: any, outline: { setQuality(options: { samples: number, normals: boolean }): void } | null,
@@ -24,12 +22,12 @@ const LAB_PIXEL_RATIO = 1.35;
  */
 export function createQuality({ renderer, outline, devicePixelRatio = globalThis.devicePixelRatio || 1,
   minFps = 50, windowMs = 4000, settleMs = 3000 }) {
-  let mode = 'auto', autoLevel = 0, labOpen = false, fpsCap = 0;
+  let mode = 'auto', autoLevel = 0, fpsCap = 0;
   let windowStart = null, frames = 0, judgeAfter = -Infinity;
   const listeners = new Set();
 
   const level = () => QUALITY_LEVELS[mode === 'auto' ? autoLevel : Math.max(0, QUALITY_LEVELS.findIndex(item => item.id === mode))];
-  const pixelRatio = () => Math.min(devicePixelRatio, level().pixelRatio, labOpen ? LAB_PIXEL_RATIO : Infinity);
+  const pixelRatio = () => Math.min(devicePixelRatio, level().pixelRatio);
   const state = () => ({ mode, level: level().id, pixelRatio: pixelRatio(), fpsCap, lowered: mode === 'auto' && autoLevel > 0 });
 
   function apply() {
@@ -52,8 +50,6 @@ export function createQuality({ renderer, outline, devicePixelRatio = globalThis
       restart(performance.now());
       apply();
     },
-    /** Bound the pixel ratio while the alchemy lab is open. */
-    setLabOpen(open) { if (labOpen !== Boolean(open)) { labOpen = Boolean(open); apply(); } },
     /** 60 or 0 (no cap). */
     setFpsCap(value) {
       const next = value ? 60 : 0;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ALCHEMY_LAIR_SCALE, ALCHEMY_TABLE } from '@keynlock/alchemy/room-assets';
-import { ALCHEMY_Z, ATELIER_Z, WORKBENCH_Z } from '../room-layout.js';
+import { ALCHEMY_X, ALCHEMY_Z, ATELIER_Z, WORKBENCH_Z } from '../room-layout.js';
 import { adoptWorkbenchBuffers } from './workbench-buffers.js';
 
 const LAIR_FLOOR_TOP = .0385;
@@ -14,7 +14,7 @@ export const WORKSHOP_PLACEMENTS = Object.freeze({
   atelier: {position: [-3.7, 0, ATELIER_Z], yaw: Math.PI / 2},
   // Original lab wall sits just in front of the Lair's right tiled wall;
   // its two-tier table has four actual feet resting on the shared floor.
-  alchemy: {position: [6.86, LAIR_FLOOR_TOP - ALCHEMY_TABLE.lairFootY * ALCHEMY_LAIR_SCALE, ALCHEMY_Z],
+  alchemy: {position: [ALCHEMY_X, LAIR_FLOOR_TOP - ALCHEMY_TABLE.lairFootY * ALCHEMY_LAIR_SCALE, ALCHEMY_Z],
     yaw: -Math.PI / 2, scale: ALCHEMY_LAIR_SCALE},
   workbench: {position: [17.5, 3.8, WORKBENCH_Z], yaw: -Math.PI / 2},
 });
@@ -24,7 +24,6 @@ export function createWorldWorkshopRegistry(worldScene) {
   const entries = new Map();
   const activeSlots = new Map();
   const originalLightVisibility = new WeakMap();
-  const scaledLights = new Map();
   let litWorkshop = null;
 
   function forEachSourceLight(callback) {
@@ -42,6 +41,8 @@ export function createWorldWorkshopRegistry(worldScene) {
   }
 
   function setLighting(workshopId=null) {
+    // The embedded lab always uses the shared room lighting.
+    if (workshopId === 'alchemy') workshopId = null;
     if(litWorkshop===workshopId)return;
     if(litWorkshop)forEachSourceLight((light,id,backgroundOnly) => {
       if(id===litWorkshop && !backgroundOnly)originalLightVisibility.set(light,light.visible);
@@ -176,31 +177,7 @@ export function createWorldWorkshopRegistry(worldScene) {
     // Updating every workshop recursively here duplicates a costly traversal.
   }
 
-  function prepareLightsForRender() {
-    if(litWorkshop!=='alchemy')return;
-    // Imported point lights are physically close together because the whole
-    // lab is scaled to 28%. Three.js does not scale their inverse-square
-    // intensities or cutoff distances with Object3D.scale. Correct those for
-    // the render only, leaving original flicker/heat simulation values intact.
-    const scale=WORKSHOP_PLACEMENTS.alchemy.scale;
-    forEachSourceLight((light,workshopId,backgroundOnly) => {
-      if(workshopId!=='alchemy'||backgroundOnly||!light.visible||
-        (!light.isPointLight&&!light.isSpotLight))return;
-      scaledLights.set(light,{intensity:light.intensity,distance:light.distance});
-      light.intensity*=scale*scale;
-      if(light.distance>0)light.distance*=scale;
-    });
-  }
-
-  function restoreLightsAfterRender() {
-    for(const [light,{intensity,distance}] of scaledLights) {
-      light.intensity=intensity;
-      light.distance=distance;
-    }
-    scaledLights.clear();
-  }
-
   return {register, pose, selectSlot, update, setLighting,
-    prepareLightsForRender,restoreLightsAfterRender,roots, entries,
+    roots, entries,
     has: workshopId => entries.has(`${workshopId}:main`)};
 }

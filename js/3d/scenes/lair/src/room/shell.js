@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { markWalkCollider } from '../../../../core/navigation/walk-collider.js';
 import { canvasTexture } from './materials.js';
 import { WINDOW_CUTOUT } from './window.js';
 import { CEILING_BEAM_Z, ROOM_CEILING_Y, ROOM_CENTER_Z, ROOM_END, ROOM_FLOOR_Y, ROOM_LENGTH,
@@ -126,14 +127,17 @@ export function buildShell(kit) {
         .name = `lair-wainscot-back-right-${part}`;
       const sectionTop = part === 'cap' ? openingBottom : openingBottom - capHeight;
       const sectionBottom = part === 'cap' ? sectionTop - capHeight : y - height / 2;
-      box(wainscot, openingHalf * 2, sectionTop - sectionBottom, depth, timber,
-        openingX, (sectionTop + sectionBottom) / 2, backZ).name = `lair-wainscot-back-${part}`;
+      const backTrim = box(wainscot, openingHalf * 2, sectionTop - sectionBottom, depth, timber,
+        openingX, (sectionTop + sectionBottom) / 2, backZ);
+      backTrim.name = `lair-wainscot-back-${part}`;
+      if (part === 'cap') markWalkCollider(backTrim, 'back-wall');
     }
     const start = insideBack + depth;
     for (const side of [-1, 1]) {
-      box(wainscot, depth, height, ROOM_END - start, timber,
-        side * (innerHalf - depth / 2), y, (start + ROOM_END) / 2)
-        .name = `lair-wainscot-${side < 0 ? 'left' : 'right'}-${part}`;
+      const sideTrim = box(wainscot, depth, height, ROOM_END - start, timber,
+        side * (innerHalf - depth / 2), y, (start + ROOM_END) / 2);
+      sideTrim.name = `lair-wainscot-${side < 0 ? 'left' : 'right'}-${part}`;
+      if (part === 'cap') markWalkCollider(sideTrim, side < 0 ? 'left-wall' : 'right-wall');
     }
   }
   // Set all ceiling timbers into the surface so light cannot show at the seam.
@@ -173,6 +177,7 @@ export function buildShell(kit) {
   });
   const rug = new THREE.Mesh(new THREE.BoxGeometry(6.4, .012, 4.3), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 }));
   rug.name = 'planning-rug';
+  markWalkCollider(rug, 'rug');
   rug.position.set(-.1, .0445, 1.2); rug.receiveShadow = true; staticGroup.add(rug);
 
   // Roof joists, tall posts and perimeter trim used to project enormous

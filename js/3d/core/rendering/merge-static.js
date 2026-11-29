@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // walking bounds, outlines, visibility switches) keep working.
 //
 // Left alone: named meshes (code finds them by name; options.keep narrows this), meshes with children,
-// transparent or multi-material ones, light patches (userData.atmosphere),
+// transparent or multi-material ones, walking colliders and light patches (userData.atmosphere),
 // anything marked userData.dynamic (moved by an animation) and the inside of a
 // dynamic or named-for-animation subtree.
 
@@ -22,7 +22,7 @@ const isMesh = object => /** @type {any} */ (object).isMesh === true;
 /** @param {THREE.Mesh} mesh @param {(mesh: THREE.Mesh) => boolean} keep */
 function mergeable(mesh, keep) {
   if (!mesh.isMesh || /** @type {any} */ (mesh).isInstancedMesh || /** @type {any} */ (mesh).isSkinnedMesh) return false;
-  if (keep(mesh) || mesh.children.length || isDynamic(mesh) || mesh.userData.atmosphere) return false;
+  if (keep(mesh) || mesh.children.length || isDynamic(mesh) || mesh.userData.atmosphere || mesh.userData.walkCollider) return false;
   if (!mesh.visible || mesh.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   const material = /** @type {THREE.Material} */ (mesh.material);
   if (!material || Array.isArray(mesh.material) || material.transparent) return false;

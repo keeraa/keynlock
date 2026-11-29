@@ -2,6 +2,7 @@ import { Box3, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { markWalkCollider } from '../../../../core/navigation/walk-collider.js';
 import { ROOM_FLOOR_Y, ROOM_WALL_X, ROOM_WINDOW_WALL_Z } from '../room-layout.js';
 
 const rightSofaZ = ROOM_WINDOW_WALL_Z + 1.685;
@@ -15,26 +16,26 @@ const vaseScale = 1.5;
 const diningChairScale = 1.04 * 1.2;
 const whiteSofaTable = { name: 'planning-side-table-between-seats', x: 6.93, z: -1.76, ...coffeeTableDimensions };
 const furniture = [
-  { url: new URL('../vendor/sikisi/sofa-01/sofa-01.glb', import.meta.url), placements: [
+  { url: new URL('../vendor/sikisi/sofa-01/sofa-01.glb', import.meta.url), walkCollider: true, placements: [
     { name: 'planning-sofa', x: sofaOffset, z: rightSofaZ, scale: rightSofaScale, faceTable: true },
   ] },
-  { url: new URL('../vendor/sikisi/sofa-02/sofa-02.glb', import.meta.url), placements: [
+  { url: new URL('../vendor/sikisi/sofa-02/sofa-02.glb', import.meta.url), walkCollider: true, placements: [
     { name: 'planning-sofa-left', x: -6.49, z: leftSofaZ, width: rightSofaWidth * 1.10, faceTable: true },
   ] },
-  { url: new URL('../vendor/sikisi/dining-chair-02/dining-chair-02.glb', import.meta.url), placements: [
+  { url: new URL('../vendor/sikisi/dining-chair-02/dining-chair-02.glb', import.meta.url), walkCollider: true, placements: [
     { name: 'planning-chair', x: -.23, z: 3.17, yaw: Math.PI, scale: diningChairScale },
     { name: 'planning-chair-right', x: 2.02, z: 1.49, yaw: -Math.PI / 2, scale: diningChairScale, floorY: .0505 },
   ] },
-  { url: new URL('../vendor/sikisi/armchair-01/armchair-01.glb', import.meta.url), placements: [
+  { url: new URL('../vendor/sikisi/armchair-01/armchair-01.glb', import.meta.url), walkCollider: true, placements: [
     { name: 'planning-armchair', x: 7.10, z: -.65, scale: 1.4, yaw: Math.PI / 9, faceTable: whiteSofaTable },
   ] },
-  { url: new URL('../vendor/sikisi/wooden-table-02-poly-haven/wooden-table-02-poly-haven.glb', import.meta.url), placements: [
+  { url: new URL('../vendor/sikisi/wooden-table-02-poly-haven/wooden-table-02-poly-haven.glb', import.meta.url), walkCollider: true, placements: [
     { name: 'planning-side-table', x: -5.30, z: -2.60, ...coffeeTableDimensions },
     whiteSofaTable,
     { name: 'planning-side-table-left-corner', x: -7.86, z: -4.94, ...vaseTableDimensions },
     { name: 'planning-side-table-right-corner', x: 7.86, z: -4.94, ...vaseTableDimensions },
   ] },
-  { url: new URL('../vendor/sikisi/library-oak-bookcase/library-oak-bookcase-lod0.glb', import.meta.url), placements: [
+  { url: new URL('../vendor/sikisi/library-oak-bookcase/library-oak-bookcase-lod0.glb', import.meta.url), walkCollider: true, placements: [
     { name: 'planning-bookcase', x: ROOM_WALL_X - .43, z: 1.04, yaw: -Math.PI / 2 },
   ] },
   { url: new URL('../vendor/sikisi/antique-ceramic-vase-01/antique-ceramic-vase-01.glb', import.meta.url), placements: [
@@ -55,7 +56,7 @@ export async function loadPlanningFurniture(scene, renderer) {
   const bounds = new Box3();
   const props = [];
   loaded.forEach((result, index) => {
-    const { placements } = furniture[index];
+    const { placements, walkCollider } = furniture[index];
     if (result.status === 'rejected') {
       console.warn(`Lair: could not load ${placements[0].name}`, result.reason);
       return;
@@ -65,6 +66,7 @@ export async function loadPlanningFurniture(scene, renderer) {
     for (const { name, x, z, scale = 1, width, height, yaw = 0, faceTable, support, floorY = ROOM_FLOOR_Y } of placements) {
       const model = source.clone();
       model.name = name;
+      if (walkCollider) markWalkCollider(model);
       const horizontalScale = width ? width / modelSize.x : scale;
       const verticalScale = height ? height / modelSize.y : horizontalScale;
       model.scale.set(horizontalScale, verticalScale, horizontalScale);

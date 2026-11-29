@@ -1,6 +1,7 @@
 // @ts-check
 import { createFrameGeometry } from './frame-geometry.js';
 import { createDust } from '../../../core/rendering/dust.js';
+import { markWalkCollider } from '../../../core/navigation/walk-collider.js';
 
 /** Builds the static atelier and exposes its easel factory and wood surfaces. */
 // includeShelf: the wall shelf with pigment jars (the standalone Atelier; the Lair has none).
@@ -211,6 +212,7 @@ export function createWorkshopRoom({
       const { x, z, width, height, lean, yaw, roll } = item;
       const canvas = new THREE.Group();
       canvas.name = `leaning-canvas-back-${index + 1}`;
+      markWalkCollider(canvas);
       canvas.position.set(x, 0, z);
       canvas.rotation.set(lean, yaw, roll);
       box(width, height, .045, canvasBack, 0, 0, .033, canvas);

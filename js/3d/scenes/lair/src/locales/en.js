@@ -60,6 +60,7 @@ export default Object.freeze({
   "Частицы Three.js": "Three.js particles",
   "Плотность частиц": "Particle density",
   "Свет из окна": "Window light",
+  "Светлая дымка": "Soft haze",
   "Ночь": "Night",
   "Лунный свет из окна": "Moonlight through the window",
   "↺ СБРОСИТЬ НАСТРОЙКИ": "↺ RESET SETTINGS",

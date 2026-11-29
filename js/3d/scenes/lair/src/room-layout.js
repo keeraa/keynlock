@@ -15,6 +15,7 @@ export const ROOM_WALL_TOP_Y = ROOM_CEILING_Y + .14;
 
 export const ATELIER_Z = 10.35 - WORKSHOP_SHIFT;
 // Leave room for the bookcase beyond the end of the long alchemy shelf.
+export const ALCHEMY_X = 6.86 + ALCHEMY_TABLE.lairWallShift;
 export const ALCHEMY_Z = 11.20 - WORKSHOP_SHIFT;
 export const WORKBENCH_Z = ALCHEMY_Z + 4.90;
 

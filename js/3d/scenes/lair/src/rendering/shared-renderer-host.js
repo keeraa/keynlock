@@ -254,8 +254,6 @@ export function createSharedRendererHost({renderer,canvas,worldScene, onWorkshop
     getWorldPose:workshopId=>world?.pose(workshopId)||null,
     setWorldSlotActive:(workshopId,slot)=>world?.selectSlot(workshopId,slot),
     setWorldLighting:workshopId=>world?.setLighting(workshopId),
-    prepareWorldLightsForRender:()=>world?.prepareLightsForRender(),
-    restoreWorldLightsAfterRender:()=>world?.restoreLightsAfterRender(),
     // The preserved Atelier postprocessor renders this same THREE.Scene,
     // including the Lair architecture and original art meshes.
     getUnifiedScene:()=>worldScene,

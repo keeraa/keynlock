@@ -2,26 +2,21 @@ import * as THREE from 'three';
 import { t } from '../i18n.js';
 
 const STORAGE_KEY = 'keynlock-lair-visual-v1';
+const TILE_COLOURS = new Set(['sage', 'ochre', 'slate']);
 const DEFAULTS = Object.freeze({
   'paint-saturation': 100, 'paint-contrast': 100, 'paint-scale': 100, 'paint-grain': 13,
   'metal-finish': 'original', 'metal-roughness': 50, 'metal-metalness': 65,
   wallpaper: 'tile', 'wall-tile': 'sage', 'outline-enabled': true, 'outline-width': 65,
-  'dust-enabled': true, 'dust-density': 65, 'window-light': 20, 'night-lighting': false,
+  'dust-enabled': true, 'dust-density': 65, 'window-light': 20, 'light-mist': 0, 'night-lighting': false,
   'quality-mode': 'auto', 'fps-cap': false,
 });
 
-/** Compact live materials lab. All controls affect materials, geometry or Three.js particles. */
-export function mountVisualSettings({ visual, room, quality = null, setNight = null, outlines, grain, onOpenChange = () => {} }) {
-  const panel = document.querySelector('#lair-visual-panel');
-  const toggle = document.querySelector('#lair-visual-toggle');
-  const inputs = [...document.querySelectorAll('[data-visual-setting]')];
-  const papers = [...document.querySelectorAll('[data-wallpaper]')];
-  const allowedPapers = new Set(papers.map(button => button.dataset.wallpaper));
-  let state = { ...DEFAULTS };
+function readSettings(controls, allowedPapers) {
+  const state = { ...DEFAULTS };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      for (const input of inputs) {
+      for (const { input } of controls) {
         if (!(input.id in saved)) continue;
         if (input.type === 'checkbox' && typeof saved[input.id] === 'boolean') state[input.id] = saved[input.id];
         else if (input.tagName === 'SELECT' && [...input.options].some(option => option.value === saved[input.id])) state[input.id] = saved[input.id];
@@ -30,52 +25,77 @@ export function mountVisualSettings({ visual, room, quality = null, setNight = n
         }
       }
       if (allowedPapers.has(saved.wallpaper)) state.wallpaper = saved.wallpaper;
-      if (['sage', 'ochre', 'slate'].includes(saved['wall-tile'])) state['wall-tile'] = saved['wall-tile'];
+      if (TILE_COLOURS.has(saved['wall-tile'])) state['wall-tile'] = saved['wall-tile'];
     }
   } catch { /* Private mode can prohibit storage; live controls still work. */ }
+  return state;
+}
 
+/** Connect the settings panel to the room's appearance and the renderer. */
+export function mountVisualSettings({ visual, room, quality = null, setNight = null, outlines, grain, onOpenChange = () => {} }) {
+  const panel = document.querySelector('#lair-visual-panel');
+  const toggle = document.querySelector('#lair-visual-toggle');
+  const controls = [...panel.querySelectorAll('[data-visual-setting]')].map(input => ({
+    input, output: panel.querySelector(`#${input.id}-output`),
+  }));
+  const papers = [...panel.querySelectorAll('[data-wallpaper]')];
+  let state = readSettings(controls, new Set(papers.map(button => button.dataset.wallpaper)));
   const persist = () => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* optional */ }
   };
-  const refreshControls = () => {
-    for (const input of inputs) {
+  function refreshControls(previous) {
+    for (const { input, output } of controls) {
+      if (state[input.id] === previous[input.id]) continue;
       if (input.type === 'checkbox') input.checked = state[input.id];
       else input.value = state[input.id];
-      const output = document.querySelector(`#${input.id}-output`);
       if (output) output.textContent = `${state[input.id]}%`;
     }
-    papers.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.wallpaper === state.wallpaper)));
-  };
-  const apply = () => {
-    visual.setPaintSettings({
-      saturation: state['paint-saturation'], contrast: state['paint-contrast'], scale: state['paint-scale'],
-    });
-    visual.setMetalSettings({
-      roughness: state['metal-roughness'], metalness: state['metal-metalness'], palette: state['metal-finish'],
-    });
-    visual.setTileColour?.(state['wall-tile']);
-    room.setRightWallpaper(state.wallpaper);
-    room.ambientParticles.setEnabled(state['dust-enabled']);
-    room.ambientParticles.setDensity(state['dust-density'] / 100);
-    room.windowLight?.setStrength(state['window-light'] / 100);
-    setNight?.(state['night-lighting']);
-    quality?.setMode(state['quality-mode']);
-    quality?.setFpsCap(state['fps-cap']);
-    outlines.setEnabled(state['outline-enabled']);
-    outlines.setWidth(state['outline-width']);
-    grain.style.opacity = `${state['paint-grain'] / 100}`;
-    refreshControls();
-  };
-  for (const input of inputs) {
+    if (state.wallpaper !== previous.wallpaper) {
+      for (const button of papers) button.setAttribute('aria-pressed', String(button.dataset.wallpaper === state.wallpaper));
+    }
+  }
+
+  function apply(previous) {
+    const changed = (...keys) => keys.some(key => state[key] !== previous[key]);
+    if (changed('paint-saturation', 'paint-contrast', 'paint-scale')) {
+      visual.setPaintSettings({
+        saturation: state['paint-saturation'], contrast: state['paint-contrast'], scale: state['paint-scale'],
+      });
+    }
+    if (changed('metal-roughness', 'metal-metalness', 'metal-finish')) {
+      visual.setMetalSettings({
+        roughness: state['metal-roughness'], metalness: state['metal-metalness'], palette: state['metal-finish'],
+      });
+    }
+    if (changed('wall-tile')) visual.setTileColour?.(state['wall-tile']);
+    if (changed('wallpaper')) room.setRightWallpaper(state.wallpaper);
+    if (changed('dust-enabled')) room.ambientParticles.setEnabled(state['dust-enabled']);
+    if (changed('dust-density')) room.ambientParticles.setDensity(state['dust-density'] / 100);
+    if (changed('window-light')) room.windowLight?.setStrength(state['window-light'] / 100);
+    if (changed('night-lighting')) setNight?.(state['night-lighting']);
+    if (changed('quality-mode')) quality?.setMode(state['quality-mode']);
+    if (changed('fps-cap')) quality?.setFpsCap(state['fps-cap']);
+    if (changed('outline-enabled')) outlines.setEnabled(state['outline-enabled']);
+    if (changed('outline-width')) outlines.setWidth(state['outline-width']);
+    if (changed('light-mist')) outlines.setMist(state['light-mist']);
+    if (changed('paint-grain')) grain.style.opacity = `${state['paint-grain'] / 100}`;
+  }
+
+  function update(patch) {
+    const previous = state;
+    state = { ...state, ...patch };
+    apply(previous);
+    refreshControls(previous);
+    persist();
+  }
+
+  for (const { input } of controls) {
     input.addEventListener('input', () => {
-      state[input.id] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
-      apply(); persist();
+      const value = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
+      update({ [input.id]: value });
     });
   }
-  for (const paper of papers) paper.addEventListener('click', () => {
-    state.wallpaper = paper.dataset.wallpaper;
-    apply(); persist();
-  });
+  for (const paper of papers) paper.addEventListener('click', () => update({ wallpaper: paper.dataset.wallpaper }));
   const closeButton = document.querySelector('#lair-visual-close');
   const setOpen = open => {
     if (open === !panel.hidden) return;
@@ -89,9 +109,7 @@ export function mountVisualSettings({ visual, room, quality = null, setNight = n
   const close = () => setOpen(false);
   toggle.addEventListener('click', () => setOpen(panel.hidden));
   closeButton.addEventListener('click', close);
-  document.querySelector('#visual-reset').addEventListener('click', () => {
-    state = { ...DEFAULTS }; apply(); persist();
-  });
+  panel.querySelector('#visual-reset').addEventListener('click', () => update(DEFAULTS));
   document.addEventListener('pointerdown', event => {
     if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) close();
   });
@@ -103,13 +121,12 @@ export function mountVisualSettings({ visual, room, quality = null, setNight = n
     const ratio = Math.round(current.pixelRatio * 100) / 100;
     qualityNow.textContent = `${levelNames[current.level]} · ${ratio}×`;
   });
-  apply();
+  apply({});
+  refreshControls({});
   /** The lab's «Фон мастерской»: the right wall in that tile colour (saved). */
   function setWallTile(colour) {
-    if (!['sage', 'ochre', 'slate'].includes(colour)) return;
-    state['wall-tile'] = colour;
-    state.wallpaper = 'tile';
-    apply(); refreshControls(); persist();
+    if (!TILE_COLOURS.has(colour)) return;
+    update({ 'wall-tile': colour, wallpaper: 'tile' });
   }
   return { setOpen, close, isOpen: () => !panel.hidden, state: () => ({ ...state }), setWallTile };
 }

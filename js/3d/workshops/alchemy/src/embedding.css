@@ -22,7 +22,14 @@
   background: transparent;
   pointer-events: none;
 }
-#alchemy-embedded-app.is-active {display: block}
+#alchemy-embedded-app.is-active { display: block; animation: alchemy-enter 260ms ease-out both; }
+@keyframes alchemy-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #alchemy-embedded-app.is-active { animation: none; }
+}
 #alchemy-embedded-app .lair-alchemy-runtime-error {
   position:absolute;
   z-index:1001;
@@ -48,7 +55,7 @@
   /* Source 3D input is delegated to #scene-interaction, as in Atelier. */
   pointer-events: none;
 }
-#alchemy-embedded-app #scene {
+#alchemy-embedded-app #alchemy-scene {
   position: absolute;
   inset: 0;
   width: 100%;

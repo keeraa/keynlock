@@ -14,7 +14,10 @@ export const BOTTLE_STICKER_IMAGES = Object.freeze({
 export function createBottleStickerGeometry(THREE, bottleProfile) {
   const lowerY = .315, upperY = .825;
   const halfAngle = .45;
-  const horizontalSegments = 32, verticalSegments = 24;
+  const horizontalSegments = 16;
+  // The vertical profile is linear between these points, so the straight
+  // body and each taper need only their two end rings.
+  const rows = [lowerY, ...bottleProfile.map(([, y]) => y).filter(y => y > lowerY && y < upperY), upperY];
   const clearance = .013;
   const positions = [], uvs = [], indices = [];
   function radiusAt(y) {
@@ -28,9 +31,8 @@ export function createBottleStickerGeometry(THREE, bottleProfile) {
     }
     throw new Error('Sticker lies outside the bottle surface');
   }
-  for (let row = 0; row <= verticalSegments; row++) {
-    const v = row / verticalSegments;
-    const y = lowerY + (upperY - lowerY) * v;
+  for (const y of rows) {
+    const v = (y - lowerY) / (upperY - lowerY);
     const radius = radiusAt(y);
     for (let col = 0; col <= horizontalSegments; col++) {
       const u = col / horizontalSegments;
@@ -40,7 +42,7 @@ export function createBottleStickerGeometry(THREE, bottleProfile) {
     }
   }
   const stride = horizontalSegments + 1;
-  for (let row = 0; row < verticalSegments; row++) {
+  for (let row = 0; row < rows.length - 1; row++) {
     for (let col = 0; col < horizontalSegments; col++) {
       const a = row * stride + col;
       const b = a + 1;

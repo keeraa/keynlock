@@ -6,8 +6,8 @@ export function createVisualPanel({$, queryAll, visuals, woodAssets, selectWallF
   setBackgroundBlur, isSunbeamVisible, isBlurred, resetCamera, onResize,
   viewportWidth = () => innerWidth}) {
   function updateAvailability() {
-    $('toon-card').classList[visuals.state.drawing ? 'remove' : 'add']('muted');
-    $('outline-card').classList[visuals.state.drawing ? 'remove' : 'add']('muted');
+    $('toon-card')?.classList[visuals.state.drawing ? 'remove' : 'add']('muted');
+    $('outline-card')?.classList[visuals.state.drawing ? 'remove' : 'add']('muted');
     $('paint-content').classList[visuals.state.painted ? 'remove' : 'add']('muted');
   }
 
@@ -21,20 +21,23 @@ export function createVisualPanel({$, queryAll, visuals, woodAssets, selectWallF
     for (const [id,key] of [
       ['toon-switch','toon'],['outline-switch','outline'],
     ]) {
-      $(id).addEventListener('click',()=>{
+      const control = $(id);
+      if (!control) continue;
+      control.addEventListener('click',()=>{
         const next = !visuals.state[key];
         visuals.set(key,next);
-        $(id).classList[next ? 'add' : 'remove']('active');
-        $(id).setAttribute('aria-checked',String(next));
+        control.classList[next ? 'add' : 'remove']('active');
+        control.setAttribute('aria-checked',String(next));
         updateAvailability();
       });
     }
     for (const [id,key,unit] of [
       ['toon-strength','toonStrength','%'],['toon-steps','toonSteps',` ${t('ступ.')}`],
-      ['outline-saturation','outlineSaturation','%'],['outline-width','outlineWidth',' px'],
+      ['outline-saturation','outlineSaturation','%'],['alchemy-outline-width','outlineWidth',' px'],
       ['brush-expression','brushExpression','%'],['cartoon-material','cartoonMaterial','%'],
     ]) {
       const slider = $(id);
+      if (!slider) continue;
       const updateFill = () => {
         const value=Number(slider.value),min=Number(slider.min),max=Number(slider.max);
         if(Number.isFinite(value)&&max>min)

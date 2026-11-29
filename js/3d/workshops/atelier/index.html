@@ -23,15 +23,15 @@
         <div class="visual-master"><div><strong>Мультяшная рисовка</strong><span>2 эффекта</span></div><label class="visual-switch"><input type="checkbox" id="visual-master" checked aria-label="Мультяшная рисовка"><span></span></label></div>
         <div class="visual-effect" id="toon-effect">
           <div class="visual-effect-title"><strong>01 · Мультяшный свет</strong><label class="visual-switch"><input type="checkbox" id="toon-enabled" aria-label="Мультяшный свет"><span></span></label></div>
-          <label class="visual-slider-label" for="toon-strength"><span>Сила эффекта</span><output id="toon-strength-value">80%</output></label>
-          <input id="toon-strength" type="range" min="0" max="100" value="80" step="1" aria-label="Сила мультяшного света">
-          <label class="visual-slider-label" for="toon-steps"><span>Ступени света</span><output id="toon-steps-value">4 ступ.</output></label>
-          <input id="toon-steps" type="range" min="2" max="7" value="4" step="1" aria-label="Количество ступеней света">
+          <label class="visual-slider-label" for="atelier-toon-strength"><span>Сила эффекта</span><output id="toon-strength-value">80%</output></label>
+          <input id="atelier-toon-strength" type="range" min="0" max="100" value="80" step="1" aria-label="Сила мультяшного света">
+          <label class="visual-slider-label" for="atelier-toon-steps"><span>Ступени света</span><output id="toon-steps-value">4 ступ.</output></label>
+          <input id="atelier-toon-steps" type="range" min="2" max="7" value="4" step="1" aria-label="Количество ступеней света">
         </div>
         <div class="visual-effect" id="outline-effect">
-          <div class="visual-effect-title"><strong>02 · Контурная обводка</strong><label class="visual-switch"><input type="checkbox" id="outline-enabled" checked aria-label="Контурная обводка"><span></span></label></div>
-          <label class="visual-slider-label" for="outline-saturation"><span>Насыщенность</span><output id="outline-saturation-value">70%</output></label>
-          <input id="outline-saturation" type="range" min="0" max="100" value="70" step="1" aria-label="Насыщенность контурной обводки">
+          <div class="visual-effect-title"><strong>02 · Контурная обводка</strong><label class="visual-switch"><input type="checkbox" id="atelier-outline-enabled" checked aria-label="Контурная обводка"><span></span></label></div>
+          <label class="visual-slider-label" for="atelier-outline-saturation"><span>Насыщенность</span><output id="outline-saturation-value">70%</output></label>
+          <input id="atelier-outline-saturation" type="range" min="0" max="100" value="70" step="1" aria-label="Насыщенность контурной обводки">
           <label class="visual-slider-label" for="outline-thickness"><span>Толщина линии</span><output id="outline-thickness-value">1 px</output></label>
           <input id="outline-thickness" type="range" min="1" max="4" value="1" step="0.5" aria-label="Толщина линии обводки">
         </div>
@@ -39,7 +39,7 @@
 
       <main class="main">
         <section class="stage" aria-label="Трёхмерная художественная мастерская">
-          <div id="scene" aria-hidden="true"></div>
+          <div id="atelier-scene" aria-hidden="true"></div>
           <div class="stage-grain" aria-hidden="true"></div>
           <div id="restoration-cursor" class="restoration-cursor" aria-hidden="true" hidden></div>
           <div id="damage-hint" class="damage-hint" aria-hidden="true" hidden><strong id="damage-hint-title"></strong><span id="damage-hint-action"></span></div>
@@ -176,8 +176,8 @@
           <button id="collection-more" class="collection-more" type="button">ПОКАЗАТЬ ЕЩЁ КАРТИНЫ</button>
         </section>
       </div>
-      <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-seal">✦</span><span id="toast-text">Цвет восстановлен!</span></div>
-      <div class="loading" id="loading"><div class="loading-inner"><span class="loading-emblem">❧</span><span>АТЕЛЬЕ ЦВЕТА</span><div class="loading-rule"><i></i></div><small>ПОДГОТАВЛИВАЕМ МАСТЕРСКУЮ</small></div></div>
+      <div class="toast" id="atelier-toast" role="status" aria-live="polite"><span class="toast-seal">✦</span><span id="toast-text">Цвет восстановлен!</span></div>
+      <div class="loading" id="atelier-loading"><div class="loading-inner"><span class="loading-emblem">❧</span><span>АТЕЛЬЕ ЦВЕТА</span><div class="loading-rule"><i></i></div><small>ПОДГОТАВЛИВАЕМ МАСТЕРСКУЮ</small></div></div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

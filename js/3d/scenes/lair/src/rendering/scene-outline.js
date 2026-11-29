@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { createForegroundMask } from './foreground-mask.js';
 import { createDepthBlur, DEPTH_BLUR_GLSL } from '../../../../core/rendering/depth-blur.js';
 
 // The Lair's ink outline, ported from the Key Archive's full-screen contour
@@ -14,6 +15,8 @@ import { createDepthBlur, DEPTH_BLUR_GLSL } from '../../../../core/rendering/dep
 // calls of a frame; normals rebuilt from depth were cheaper but jagged.
 
 const INK = Object.freeze({ color: '#2b241d', radius: 1.35, opacity: .82, normalThreshold: .42, depthThreshold: .018, planeThreshold: .0035 });
+const daylightMist = new THREE.Color('#ecd9b8');
+const moonlightMist = new THREE.Color('#8ca4c0');
 
 const vertexShader = /* glsl */`
   varying vec2 vUv;
@@ -28,7 +31,10 @@ const fragmentShader = /* glsl */`
   uniform vec3 uViewUp;
   uniform float uNear, uFar, uWidth, uInk, uNormalThreshold, uDepthThreshold, uPlaneThreshold, uFadeNear, uFadeFar, uUseNormals;
   uniform vec3 uInkColor;
-  uniform sampler2D tBlur;
+  uniform vec3 uMistTint;
+  uniform float uMist, uMistNight;
+  uniform sampler2D tBlur, tForegroundMask;
+  uniform float uHasForegroundMask;
   uniform float uBlur, uBlurFocus, uBlurNear, uBlurFar;
   varying vec2 vUv;
   ${DEPTH_BLUR_GLSL}
@@ -107,19 +113,40 @@ const fragmentShader = /* glsl */`
     return outline * mix(1.0, .45, smoothstep(uFadeNear, uFadeFar, viewDistance(closestInkDepth)));
   }
 
+  float glassBoundary(vec2 offset, float glassId) {
+    return step(.5 / 255.0, abs(texture2D(tForegroundMask, vUv + offset).r - glassId));
+  }
+
+  float glassEdge(vec4 mask) {
+    if (mask.r < .5 / 255.0) return 0.0;
+    // Draw on the inside of the depth-tested glass silhouette. Different
+    // vessel IDs also preserve the edge of a front vessel over a back one.
+    vec2 d = max(1.0, uWidth * .8) / uResolution;
+    float edge = glassBoundary(vec2(d.x, 0.0), mask.r) + glassBoundary(vec2(-d.x, 0.0), mask.r)
+      + glassBoundary(vec2(0.0, d.y), mask.r) + glassBoundary(vec2(0.0, -d.y), mask.r);
+    return .86 * uInk * smoothstep(0.0, 1.35, edge) * (1.0 - mask.g);
+  }
+
   void main() {
     vec4 color = texture2D(tColor, vUv);
-    float ink = uInk > 0.0 ? inkEdge() * uInk : 0.0;
+    vec4 mask = uHasForegroundMask > .5 ? texture2D(tForegroundMask, vUv) : vec4(0.0);
+    float foreground = mask.a;
+    float ink = uInk > 0.0 && foreground < 1.0 ? inkEdge() * uInk * (1.0 - foreground) : 0.0;
     // The background blur (the open lab): the room behind softens, and so do its lines.
     if (uBlur > 0.0) {
-      float background = uBlur * keynlockBackgroundMask(viewDistance(rawDepth(vUv)), uBlurFocus, uBlurNear, uBlurFar);
+      float background = uBlur * (1.0 - foreground) *
+        keynlockBackgroundMask(viewDistance(rawDepth(vUv)), uBlurFocus, uBlurNear, uBlurFar);
       color.rgb = keynlockDepthBlur(color.rgb, tBlur, vUv, background);
       ink *= 1.0 - .6 * background;
     }
-    // Glass in front (the normal buffer's alpha is 0 there): the lines behind
-    // it stay faint instead of showing through the tubes and flasks.
-    float glass = uUseNormals > .5 ? 1.0 - texture2D(tNormal, vUv).a : 0.0;
-    ink *= 1.0 - .85 * glass;
+    // Window haze lightens the paint underneath the ink. Keep the existing
+    // highlights and use the same frame composite as the outlines.
+    if (uMist > 0.0) {
+      float luminance = dot(color.rgb, vec3(.2126, .7152, .0722));
+      float haze = uMist * mix(1.0, .48, uMistNight) * (1.0 - smoothstep(.28, 1.10, luminance));
+      color.rgb = mix(color.rgb, uMistTint, haze);
+    }
+    ink = max(ink, glassEdge(mask));
     gl_FragColor = vec4(mix(color.rgb, uInkColor, clamp(ink, 0.0, 1.0)), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -129,28 +156,17 @@ const fragmentShader = /* glsl */`
 export function createSceneOutline({ renderer, scene, camera }) {
   let enabled = true, widthScale = 1, samples = 4, normals = true;
   let target = null, normalTarget = null;
+  const transparentInk = new Set();
+  const foregroundMask = createForegroundMask(renderer);
   const size = new THREE.Vector2();
   const normalMaterial = new THREE.MeshNormalMaterial();
   const clearColor = new THREE.Color();
   // See-through things (glass, glows, flames, dust) stay out of the normal
   // pass: the depth buffer does not hold them either. Found again each second.
   let hidden = [], hiddenFoundAt = -Infinity;
-  // Glass marks the normal buffer's alpha (see the shader): layer 9 holds it.
-  const GLASS_LAYER = 9;
-  // Only plain glass on the default layer: special passes (the lab's lens on
-  // layer 1) expect their own material in onBeforeRender.
-  const plainRender = THREE.Object3D.prototype.onBeforeRender;
-  const isGlass = object => object.isMesh && !object.userData.atmosphere && object.layers.isEnabled(0) &&
-    object.onBeforeRender === plainRender && [object.material].flat().some(material =>
-    material?.transparent && material.blending === THREE.NormalBlending && material.opacity >= .12 && material.colorWrite !== false);
-  const glassMask = new THREE.MeshBasicMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor,
-    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
-  });
-  const seeThrough = object => object.visible && (object.isPoints || object.isLine || object.isSprite ||
+  const seeThrough = object => object.isPoints || object.isLine || object.isSprite ||
     (object.isMesh && ([object.material].flat().some(material => material?.transparent || material?.depthWrite === false) ||
-      object.userData.atmosphere)));
+      object.userData.atmosphere));
   const uniforms = {
     tColor: { value: null }, tDepth: { value: null }, tNormal: { value: null },
     uResolution: { value: new THREE.Vector2(1, 1) },
@@ -163,7 +179,9 @@ export function createSceneOutline({ renderer, scene, camera }) {
     uPlaneThreshold: { value: INK.planeThreshold },
     // The room is large: ink fades a little with distance, not to nothing.
     uFadeNear: { value: 9 }, uFadeFar: { value: 40 },
+    uMist: { value: 0 }, uMistTint: { value: daylightMist.clone() }, uMistNight: { value: 0 },
     uUseNormals: { value: 1 },
+    tForegroundMask: { value: null }, uHasForegroundMask: { value: 0 },
     tBlur: { value: null }, uBlur: { value: 0 }, uBlurFocus: { value: 0 }, uBlurNear: { value: 1 }, uBlurFar: { value: 3 },
   };
   /** @type {ReturnType<typeof createDepthBlur> | null} */
@@ -182,9 +200,6 @@ export function createSceneOutline({ renderer, scene, camera }) {
     if (target && target.width === size.x && target.height === size.y && target.samples === samples) return target;
     target?.depthTexture?.dispose();
     target?.dispose();
-    normalTarget?.dispose();
-    normalTarget = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType });
-    uniforms.tNormal.value = normalTarget.texture;
     // 32-bit float depth for steady distance steps.
     const depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.FloatType);
     target = new THREE.WebGLRenderTarget(size.x, size.y, {
@@ -197,92 +212,157 @@ export function createSceneOutline({ renderer, scene, camera }) {
     return target;
   }
 
+  function releaseNormalTarget() {
+    normalTarget?.dispose();
+    normalTarget = null;
+    uniforms.tNormal.value = null;
+  }
+
+  function ensureNormalTarget() {
+    if (normalTarget?.width === size.x && normalTarget.height === size.y) return normalTarget;
+    releaseNormalTarget();
+    normalTarget = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType });
+    uniforms.tNormal.value = normalTarget.texture;
+    return normalTarget;
+  }
+
   function renderNormals() {
+    const buffer = ensureNormalTarget();
     const now = performance.now();
     if (now - hiddenFoundAt > 1000) {
       hidden = [];
-      scene.traverseVisible(object => {
+      // Include transparent meshes that become visible as the camera moves.
+      scene.traverse(object => {
         if (!seeThrough(object)) return;
         hidden.push(object);
-        if (isGlass(object)) object.layers.enable(GLASS_LAYER);
       });
       hiddenFoundAt = now;
     }
     const shown = hidden.filter(object => object.visible);
-    for (const object of shown) object.visible = false;
     const { background, overrideMaterial } = scene;
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.getClearColor(clearColor);
     const clearAlpha = renderer.getClearAlpha();
-    scene.background = null;
-    scene.overrideMaterial = normalMaterial;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = false;              // the colour pass has drawn the shadows
-    renderer.setRenderTarget(normalTarget);
-    renderer.setClearColor(0x8080ff, 1);
-    renderer.clear();
-    renderer.render(scene, camera);
-    for (const object of shown) object.visible = true;
-    // Glass over the opaque depth just drawn clears the alpha where it is in front.
-    const layers = camera.layers.mask, autoClear = renderer.autoClear;
-    camera.layers.set(GLASS_LAYER);
-    scene.overrideMaterial = glassMask;
-    renderer.autoClear = false;
-    renderer.render(scene, camera);
-    renderer.autoClear = autoClear;
-    camera.layers.mask = layers;
-    scene.background = background;
-    scene.overrideMaterial = overrideMaterial;
-    renderer.shadowMap.autoUpdate = shadows;
-    renderer.setClearColor(clearColor, clearAlpha);
+    try {
+      for (const object of shown) object.visible = false;
+      scene.background = null;
+      scene.overrideMaterial = normalMaterial;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = false; // The colour pass has drawn the shadows.
+      renderer.setRenderTarget(buffer);
+      renderer.setClearColor(0x8080ff, 1);
+      renderer.clear();
+      renderer.render(scene, camera);
+    } finally {
+      for (const object of shown) object.visible = true;
+      scene.background = background;
+      scene.overrideMaterial = overrideMaterial;
+      renderer.shadowMap.autoUpdate = shadows;
+      renderer.setClearColor(clearColor, clearAlpha);
+    }
+  }
+
+  function sceneTarget() {
+    return enabled || uniforms.uMist.value !== 0 ? ensureTarget() : null;
+  }
+
+  function compileScene() {
+    const previous = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(sceneTarget());
+      return renderer.compileAsync(scene, camera);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+  }
+
+  function inkStyle() {
+    return { enabled, width: widthScale, color: uniforms.uInkColor.value };
+  }
+
+  function applyInkStyle() {
+    const style = inkStyle();
+    for (const ink of transparentInk) ink.setStyle(style);
+  }
+
+  function registerTransparentInk(ink) {
+    transparentInk.add(ink);
+    ink.setStyle(inkStyle());
+    return () => { transparentInk.delete(ink); };
   }
 
   function render() {
-    if (!enabled) { renderer.render(scene, camera); return; }
-    const frame = ensureTarget();
+    const frame = sceneTarget();
+    if (!frame) { renderer.render(scene, camera); return; }
     uniforms.uNear.value = camera.near;
     uniforms.uFar.value = camera.far;
     uniforms.uProjectionInverse.value.copy(camera.projectionMatrixInverse);
     camera.updateMatrixWorld();
+    if (enabled) for (const ink of transparentInk) ink.updateCamera(camera);
     uniforms.uViewUp.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
     uniforms.uWidth.value = INK.radius * widthScale * Math.max(1, renderer.getPixelRatio());
+    uniforms.uInk.value = enabled ? INK.opacity : 0;
+    const useNormals = enabled && normals;
+    uniforms.uUseNormals.value = useNormals ? 1 : 0;
     const previous = renderer.getRenderTarget();
-    renderer.setRenderTarget(frame);
-    renderer.render(scene, camera);
-    if (normals) renderNormals();
-    const blur = blurPass?.();
-    uniforms.uBlur.value = blur?.amount ?? 0;
-    if (blur && blur.amount > 0) {
-      depthBlur ??= createDepthBlur({ THREE, renderer });
-      depthBlur.setSize(size.x, size.y);
-      depthBlur.render({ color: frame.texture, depth: frame.depthTexture, camera, ...blur });
-      uniforms.tBlur.value = depthBlur.texture;
-      uniforms.uBlurFocus.value = blur.focus;
-      uniforms.uBlurNear.value = blur.near;
-      uniforms.uBlurFar.value = blur.far;
+    try {
+      renderer.setRenderTarget(frame);
+      renderer.render(scene, camera);
+      if (useNormals) renderNormals();
+      const mask = enabled ? foregroundMask.render(frame.depthTexture, size, camera) : null;
+      uniforms.tForegroundMask.value = mask;
+      uniforms.uHasForegroundMask.value = mask ? 1 : 0;
+      const blur = enabled ? blurPass?.() : null;
+      uniforms.uBlur.value = blur?.amount ?? 0;
+      if (blur && blur.amount > 0) {
+        depthBlur ??= createDepthBlur({ THREE, renderer });
+        depthBlur.setSize(size.x, size.y);
+        depthBlur.render({ color: frame.texture, depth: frame.depthTexture, camera, sharpMask: mask, ...blur });
+        uniforms.tBlur.value = depthBlur.texture;
+        uniforms.uBlurFocus.value = blur.focus;
+        uniforms.uBlurNear.value = blur.near;
+        uniforms.uBlurFar.value = blur.far;
+      }
+    } finally {
+      renderer.setRenderTarget(previous);
     }
-    renderer.setRenderTarget(previous);
     renderer.render(screen, screenCamera);
   }
 
   return {
-    render,
-    setEnabled(value) { enabled = Boolean(value); },
+    render, compileScene, registerTransparentInk, registerPostEffectMask: foregroundMask.register,
+    setEnabled(value) {
+      if (enabled === Boolean(value)) return;
+      enabled = Boolean(value);
+      if (!enabled) releaseNormalTarget();
+      applyInkStyle();
+    },
     /** The visual panel's 20–140 % stroke width. */
-    setWidth(percent) { widthScale = THREE.MathUtils.clamp((Number(percent) || 0) / 65, .3, 2.2); },
+    setWidth(percent) {
+      const scale = THREE.MathUtils.clamp((Number(percent) || 0) / 65, .3, 2.2);
+      if (scale === widthScale) return;
+      widthScale = scale;
+      applyInkStyle();
+    },
+    /** A subtle screen-wide lift, controlled independently of window light and ink. */
+    setMist(percent) { uniforms.uMist.value = THREE.MathUtils.clamp(percent / 100, 0, 1) * .26; },
+    setMistNight(night) {
+      uniforms.uMistNight.value = night;
+      uniforms.uMistTint.value.lerpColors(daylightMist, moonlightMist, night);
+    },
     isEnabled: () => enabled,
     /** Background blur by depth, read each frame from `pass` (null: none). */
     setBackgroundBlur(pass) { blurPass = typeof pass === 'function' ? pass : null; },
-    isBackgroundBlurred: () => uniforms.uBlur.value > 0,
+    isBackgroundBlurred: () => enabled && uniforms.uBlur.value > 0,
     /** Quality level (rendering/quality.js): MSAA samples and the normal pass. */
     setQuality(options) {
       samples = options.samples;
       normals = Boolean(options.normals);
-      uniforms.uUseNormals.value = normals ? 1 : 0;
+      if (!normals) releaseNormalTarget();
     },
     dispose() {
-      target?.depthTexture?.dispose(); target?.dispose(); normalTarget?.dispose();
-      depthBlur?.dispose(); material.dispose(); normalMaterial.dispose(); glassMask.dispose(); quad.geometry.dispose();
+      target?.depthTexture?.dispose(); target?.dispose(); releaseNormalTarget();
+      foregroundMask.dispose(); depthBlur?.dispose(); material.dispose(); normalMaterial.dispose(); quad.geometry.dispose();
     },
   };
 }

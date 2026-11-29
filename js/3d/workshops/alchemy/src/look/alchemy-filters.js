@@ -8,8 +8,8 @@ import { ALCHEMY_LOOK } from './alchemy-look.js';
 export const ALCHEMY_FILTERS = ALCHEMY_LOOK.filters;
 
 export function createAlchemyFilters({scene,renderer,materials,document,
-  textureLoader,contours=[],meshOutlines=true}) {
-  const filters = createVisualSystem(scene,renderer,materials,document,textureLoader,contours,{meshOutlines});
+  textureLoader,contours=[],embedded=false}) {
+  const filters = createVisualSystem(scene,renderer,materials,document,textureLoader,contours,{embedded});
   return {
     ...filters,
     profile:ALCHEMY_FILTERS,

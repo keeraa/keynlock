@@ -1,12 +1,13 @@
 // @ts-check
 import { t } from './i18n.js';
-// Three hand-painted wood finishes. Their grain and pigment washes wrap on both
+// Hand-painted wood finishes. Their grain and pigment washes wrap on both
 // axes, so a shelf and a tabletop can share a texture without visible seams.
 const FINISHES = Object.freeze({
   walnut: { name: t('Тёмный орех'), shadow: [46, 27, 23], base: [91, 57, 40], highlight: [151, 101, 62], seed: 9 },
   oak: { name: t('Медовый дуб'), shadow: [103, 61, 35], base: [166, 114, 68], highlight: [215, 161, 102], seed: 22 },
   ash: { name: t('Светлый ясень'), shadow: [100, 99, 84], base: [163, 154, 127], highlight: [216, 202, 163], seed: 37 },
   dark: { name: t('Тёмная гуашь'), shadow: [28, 17, 14], base: [58, 35, 26], highlight: [104, 66, 44], seed: 51 },
+  ebony: { name: t('Чёрное дерево'), shadow: [18, 14, 12], base: [36, 28, 24], highlight: [63, 50, 42], seed: 64 },
 });
 
 export const WOOD_FINISHES = Object.freeze(Object.keys(FINISHES));
@@ -18,6 +19,7 @@ export const WOOD_FINISH_ASSETS = Object.freeze({
   ash: new URL('../../../shared/materials/wood/wood-gouache-ash.webp', import.meta.url).href,
   // The Atelier's dark walnut gouache (its easels), for a darker table: one file for both.
   dark: new URL('../../../shared/materials/wood/wood-walnut-gouache-v2.webp', import.meta.url).href,
+  ebony: new URL('../../../shared/materials/wood/wood-gouache-ebony.webp', import.meta.url).href,
 });
 
 const fract = x => x - Math.floor(x);

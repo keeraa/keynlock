@@ -10,7 +10,7 @@
 <body>
   <main class="experience visual-open" id="experience">
     <div class="scene-stage" id="scene-stage">
-    <canvas id="scene" aria-label="Трёхмерный алхимический стол с пробирками и семью флаконами"></canvas>
+    <canvas id="alchemy-scene" aria-label="Трёхмерный алхимический стол с пробирками и семью флаконами"></canvas>
     <div class="vignette" aria-hidden="true"></div>
     </div>
     <header class="topbar">
@@ -36,7 +36,7 @@
     </div>
     <aside class="visual-panel" id="alchemy-visual-panel" aria-label="Настройки визуала">
       <div class="visual-panel-title"><span>НАСТРОЙКИ ВИЗУАЛА</span><small>KEYNLOCK / THREE.JS R187</small></div>
-      <section class="visual-section">
+      <section class="visual-section" id="alchemy-drawing-settings">
         <div class="visual-section-heading"><strong>Мультяшная рисовка</strong><span>2 эффекта</span></div>
         <div class="effect-card" id="toon-card">
           <div class="effect-heading"><strong>01 · Мультяшный свет</strong><button class="visual-switch" type="button" id="toon-switch" role="switch" aria-label="Мультяшный свет" aria-checked="false"><i></i></button></div>
@@ -49,8 +49,8 @@
           <div class="effect-heading"><strong>02 · Контурная обводка</strong><button class="visual-switch active" type="button" id="outline-switch" role="switch" aria-label="Контурная обводка" aria-checked="true"><i></i></button></div>
           <label class="visual-range-label" for="outline-saturation">Насыщенность <output id="outline-saturation-output">100%</output></label>
           <input class="visual-range" type="range" id="outline-saturation" min="0" max="100" value="100" />
-          <label class="visual-range-label" for="outline-width">Толщина линии <output id="outline-width-output">1 px</output></label>
-          <input class="visual-range" type="range" id="outline-width" min="0.5" max="4" step="0.5" value="1" />
+          <label class="visual-range-label" for="alchemy-outline-width">Толщина линии <output id="alchemy-outline-width-output">1 px</output></label>
+          <input class="visual-range" type="range" id="alchemy-outline-width" min="0.5" max="4" step="0.5" value="1" />
         </div>
         <p class="visual-hint">Включай эффекты по одному или совмещай.</p>
       </section>
@@ -77,12 +77,13 @@
         </div>
       </section>
       <section class="visual-section">
-        <div class="visual-section-heading"><strong>Дерево стола и полки</strong><span>4 гуашевые фактуры</span></div>
+        <div class="visual-section-heading"><strong>Дерево стола и полки</strong><span>5 гуашевых фактур</span></div>
         <div class="wood-choices" role="group" aria-label="Гуашевая текстура дерева">
           <button type="button" class="wood-choice active" data-wood="walnut" aria-pressed="true"><span class="wood-swatch wood-walnut"></span>Тёмный орех</button>
           <button type="button" class="wood-choice" data-wood="oak" aria-pressed="false"><span class="wood-swatch wood-oak"></span>Медовый дуб</button>
           <button type="button" class="wood-choice" data-wood="ash" aria-pressed="false"><span class="wood-swatch wood-ash"></span>Светлый ясень</button>
           <button type="button" class="wood-choice" data-wood="dark" aria-pressed="false"><span class="wood-swatch wood-dark"></span>Тёмная гуашь</button>
+          <button type="button" class="wood-choice" data-wood="ebony" aria-pressed="false"><span class="wood-swatch"></span>Чёрное дерево</button>
         </div>
       </section>
       <section class="visual-section">
@@ -163,7 +164,7 @@
         </div>
       </section>
     </div>
-    <div class="fallback" id="fallback" hidden>Для этой сцены необходим WebGL. Открой её в браузере с поддержкой 3D.</div>
+    <div class="fallback" id="alchemy-fallback" hidden>Для этой сцены необходим WebGL. Открой её в браузере с поддержкой 3D.</div>
   </main>
   <script type="module" src="./src/alchemy.js"></script>
 </body>

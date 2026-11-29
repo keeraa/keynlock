@@ -18,7 +18,7 @@ test('a 60 FPS cap draws every other refresh of a 120 Hz screen and every refres
   assert.equal(count(120, 0), 120, 'no cap draws every refresh');
 });
 
-test('levels set the pixel ratio, smoothing and normal pass; the lab bounds the ratio', () => {
+test('levels set the pixel ratio, smoothing and normal pass', () => {
   const renderer = fakeRenderer();
   const seen = [];
   const quality = createQuality({ renderer, outline: { setQuality: options => seen.push(options) }, devicePixelRatio: 2 });
@@ -29,8 +29,7 @@ test('levels set the pixel ratio, smoothing and normal pass; the lab bounds the 
   assert.equal(renderer.ratio, 1);
   assert.deepEqual(seen.at(-1), { samples: 0, normals: false });
   quality.setMode('high');
-  quality.setLabOpen(true);
-  assert.equal(renderer.ratio, 1.35);
+  assert.equal(renderer.ratio, 1.75);
   quality.setMode('nonsense');
   assert.equal(quality.state().mode, 'auto');
 });

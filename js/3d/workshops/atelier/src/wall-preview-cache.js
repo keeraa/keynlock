@@ -1,5 +1,10 @@
 // @ts-check
+/// <reference types="vite/client" />
 import { t } from './i18n.js';
+
+const bundledPreviews = import.meta.env
+  ? import.meta.glob('./assets/wall-previews/*.webp', { eager: true, query: '?url&no-inline', import: 'default' })
+  : {};
 /** Small wall thumbnails are independent of the easel texture cache. */
 export function createWallPreviewCache({ THREE, renderer, maxConcurrent = 5 }) {
   const previews = new Map();
@@ -7,21 +12,27 @@ export function createWallPreviewCache({ THREE, renderer, maxConcurrent = 5 }) {
   const concurrency = Math.max(1, Math.floor(maxConcurrent));
   let active = 0;
 
+  function loadImage(url, id) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      const timer = setTimeout(() => {
+        image.onload = image.onerror = null;
+        image.src = '';
+        reject(new Error(`Painting timed out: ${id}`));
+      }, 12000);
+      image.onload = () => { clearTimeout(timer); resolve(image); };
+      image.onerror = () => { clearTimeout(timer); reject(new Error(`Painting unavailable: ${id}`)); };
+      image.src = url;
+    });
+  }
+
   async function load(art) {
     let picture;
     try {
-      picture = await new Promise((resolve, reject) => {
-        const image = new Image();
-        image.crossOrigin = 'anonymous';
-        const timer = setTimeout(() => {
-          image.onload = image.onerror = null;
-          image.src = '';
-          reject(new Error(`Painting timed out: ${art.id}`));
-        }, 12000);
-        image.onload = () => { clearTimeout(timer); resolve(image); };
-        image.onerror = () => { clearTimeout(timer); reject(new Error(`Painting unavailable: ${art.id}`)); };
-        image.src = art.image;
-      });
+      const preview = bundledPreviews[`./assets/wall-previews/${art.id}.webp`];
+      const loadOriginal = () => loadImage(art.image, art.id);
+      picture = preview ? await loadImage(preview, art.id).catch(loadOriginal) : await loadOriginal();
     } catch (error) { console.warn('Не удалось загрузить миниатюру на стену', error); }
 
     const aspect = picture ? picture.naturalWidth / picture.naturalHeight : 1;

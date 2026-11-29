@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {openRoom,openZone} from './harness.mjs';
+import {openRoom,openZone,enterAlchemy,settleAlchemyCamera} from './harness.mjs';
+
+test('the current alchemy table retains its painted decoration and seven bottles have no metal hoops',async t=>{
+ const page=await openRoom(t);
+ await enterAlchemy(page);await settleAlchemyCamera(page);
+ const result=await page.evaluate(()=>{
+  const scene=window.__keynlockDebug.host.renderer.getUnifiedScene();
+  const bottles=scene.getObjectsByProperty('isGroup',true).filter(object=>object.name.startsWith('alchemy-bottle-')&&object.children.some(child=>child.name==='alchemy-bottle-glass'));
+  let metalHoops=0;
+  for(const bottle of bottles)bottle.traverse(object=>{if(object.isMesh&&object.geometry.type==='TorusGeometry'&&object.material.metalness>.2)metalHoops++;});
+  const decoration=['alchemy-table-gilding','alchemy-apron-engraving','alchemy-table-wear'].map(name=>{
+   const object=scene.getObjectByName(name);return Boolean(object?.material?.map);
+  });
+  return {bottles:bottles.length,metalHoops,decoration};
+ });
+ assert.deepEqual(result,{bottles:7,metalHoops:0,decoration:[true,true,true]});
+ await page.screenshot({path:'/private/tmp/keynlock-current-alchemy-1129.png',timeout:60000});
+});
 
 test('the painting archive door opens the real archive from walking mode',async t=>{
  const page=await openRoom(t,{startOnFoot:true});

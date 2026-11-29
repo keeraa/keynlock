@@ -788,6 +788,54 @@
       "importedBy": [
         "js/3d/workshops/atelier"
       ]
+    },
+    {
+      "id": "table-apron-scrollwork",
+      "category": "decoration",
+      "path": "js/3d/shared/materials/decoration/table-apron-scrollwork.webp",
+      "bytes": 27228,
+      "sha256": "21819a9d0b42ded38f83880e7c58e13cde45bb31500a1e9cce884363abe7a61c",
+      "gitBlobSha": "a9601fcf4dcb806e84ccc0756e85a9eb9a66b0d6",
+      "consumers": [],
+      "importedBy": [
+        "js/3d/workshops/alchemy/src/alchemy.js"
+      ]
+    },
+    {
+      "id": "table-gilt-cartouche",
+      "category": "decoration",
+      "path": "js/3d/shared/materials/decoration/table-gilt-cartouche.webp",
+      "bytes": 88148,
+      "sha256": "f7098a728fc67866f4e3b5bf8fccb81357fc6665fb2da2b8025fcba44be1e748",
+      "gitBlobSha": "97f36467698a704a77cd20b7ae93e4a9458024da",
+      "consumers": [],
+      "importedBy": [
+        "js/3d/workshops/alchemy/src/alchemy.js"
+      ]
+    },
+    {
+      "id": "table-wear-atlas",
+      "category": "decoration",
+      "path": "js/3d/shared/materials/decoration/table-wear-atlas.webp",
+      "bytes": 24716,
+      "sha256": "5463b291cd336331508b1abbc1a551ae698b9cfc88b0493bb9319d5afd585102",
+      "gitBlobSha": "453b148398ad8e46322dd886a487d9ccaabb6bbc",
+      "consumers": [],
+      "importedBy": [
+        "js/3d/workshops/alchemy/src/alchemy.js"
+      ]
+    },
+    {
+      "id": "wood-gouache-ebony",
+      "category": "wood",
+      "path": "js/3d/shared/materials/wood/wood-gouache-ebony.webp",
+      "bytes": 9572,
+      "sha256": "b56b809847237e6e607b39a91832054e76470eab51dd9abd96682cc11fc65c30",
+      "gitBlobSha": "72e27702d9f8bcdb747fb5e1ce2b90b26a9e3919",
+      "consumers": [],
+      "importedBy": [
+        "js/3d/workshops/alchemy/src/wood-textures.js"
+      ]
     }
   ]
 }

@@ -1,11 +1,13 @@
 import {createGameSession} from '../../../core/game/session.js';
 import * as THREE from 'three';
+import { markWalkCollider } from '../../../core/navigation/walk-collider.js';
 import { REAGENTS, emptyMixture, addDose, mixtureInfo, pigmentColor } from './mixing.js';
 import { pouringPose } from './pouring.js';
 import { createAlchemyFilters } from './look/alchemy-filters.js';
 import { createGlassContour, sideContourVisibility } from './glass-contour.js';
 import { createSlosh, stepSlosh, splashSlosh, follow } from './fluid-physics.js';
-import { createLiquidJet, outflowRate, emitLiquid, advanceLiquidJet } from './liquid-jet.js';
+import { createLiquidJet, outflowRate, emitLiquid, advanceLiquidJet, JET_INTERVAL } from './liquid-jet.js';
+import { createPourStream } from './pour-stream.js';
 import { BOTTLE_GLASS_PROFILE, liquidRadiusAt, liquidRingAt } from './liquid-shape.js';
 import { makeMetalLiquidTexture, makePigmentLiquidTexture, makeMixedLiquidTexture, makeWorkshopReflectionMap, METAL_LIQUID_FINISHES } from './metal-liquids.js';
 import { makeGouacheWallTexture, WALL_TILE_PALETTES } from './wall-tiles.js';
@@ -17,12 +19,12 @@ import { makePerforatedRackShelf } from './rack-shelf.js';
 import { createGeometryCache } from './geometry-cache.js';
 import { circleSamples } from './circle-samples.js';
 import { createStopwatch } from './stopwatch.js';
-import { createCandleFlame, createCandleFlameMaterial } from './candle-flame.js';
+import { createCandleFlame, createCandleFlameCoverage, createCandleFlameMaterial } from './candle-flame.js';
 import { BOTTLE_STICKER_IMAGES, createBottleStickerGeometry } from './bottle-sticker.js';
 import { generateRecipe, evaluateRecipe, observeRecipeStages, RECIPE_LEVELS, PIGMENT_SWATCHES, PLANETARY_METALS, METAL_REFERENCE_ORDER } from './recipes.js';
 import { createRecipeSheetTexture } from './recipe-sheet.js';
 import { createAlchemyRuntime } from './runtime-host.js';
-import { ALCHEMY_TABLE } from './table-dimensions.js';
+import { ALCHEMY_LAIR_SCALE, ALCHEMY_TABLE } from './table-dimensions.js';
 import { getWorkshopHost, publishWorkshopApi } from '../../../core/host/workshop-host.js';
 import { mergeStaticMeshes } from '../../../core/rendering/merge-static.js';
 import { createDust } from '../../../core/rendering/dust.js';
@@ -45,7 +47,7 @@ const $ = id => id === 'experience' && alchemyRoot !== document
   ? alchemyRoot
   : alchemyRoot.querySelector(`#${id}`);
 const queryAll = selector => alchemyRoot.querySelectorAll(selector);
-const canvas = $('scene');
+const canvas = $('alchemy-scene');
 let labDust = null;
 const runtime = createAlchemyRuntime({ THREE, canvas,
   onActiveChange: active => lair?.alchemy.reportStatus?.({ active }),
@@ -54,6 +56,8 @@ const inputSurface = runtime.embedded
   ? lair?.alchemy.inputPlane || canvas
   : canvas;
 const renderer = runtime.renderer;
+// The table and camera shift together; wall-mounted props retain their anchors.
+const wallMountZ = runtime.embedded ? ALCHEMY_TABLE.lairWallShift / ALCHEMY_LAIR_SCALE : 0;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ALCHEMY_LOOK.renderer.pixelRatioCap));
 renderer.setSize(innerWidth, innerHeight);
 applyAlchemyRendererLook(THREE,renderer);
@@ -123,6 +127,8 @@ const CORK_SEAT_Y = 1.17;
 // The 160 ml mixing vessels should read as modestly larger than the 91 ml
 // reagent bottles, with their complete glass and metal cages in proportion.
 const RECEIVER_SCALE = .52;
+const RECEIVER_Z = .10;
+const TUBE_RACK = Object.freeze({ scale: .8, z: -.39, tubeXs: [-1.38, -.46, .46, 1.38] });
 const parchment = new THREE.MeshStandardMaterial({ color: 0xb7a67d, roughness: .94, side: THREE.DoubleSide });
 const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xe5f8f5, transparent: true, opacity: .027, roughness: .04, metalness: .02, clearcoat: 1, clearcoatRoughness: .02, side: THREE.DoubleSide, depthWrite: false });
 const glassEdgeMat = new THREE.MeshPhysicalMaterial({ color: 0xe0f1e9, transparent: true, opacity: .34, roughness: .1, metalness: .05, clearcoat: .95, depthWrite: false });
@@ -154,6 +160,8 @@ let blurBackground = true;
 const pearlUniform = { value: 0 };
 const candleTimeUniform = { value: 0 };
 const candleFlameMaterial = createCandleFlameMaterial(THREE, candleTimeUniform);
+const candleFlameCoverage = runtime.embedded ? createCandleFlameCoverage(THREE, candleTimeUniform) : null;
+const unregisterMasks = [];
 const candleFlameGeometry = new THREE.PlaneGeometry(.34, .68);
 const liquidShadowTexture = makeLiquidShadowTexture();
 const glassLoader = new THREE.TextureLoader();
@@ -198,14 +206,14 @@ const {sunbeams,backgroundEffects} = look;
 
 buildRoom();
 buildTable();
-stopwatch = createStopwatch(THREE, scene, { brass, darkWood }, [2.58, 3.555, -4.20]);
+stopwatch = createStopwatch(THREE, scene, { brass, darkWood }, [2.58, 3.555, -4.20 + wallMountZ]);
 buildDecor();
 buildRack();
 buildBigVessel('left', -3.95);
 buildBigVessel('right', 3.95);
 buildBurner();
 buildDrainValve();
-for (let i = 0; i < 4; i++) buildSourceTube(REAGENTS[i], [-1.38, -.46, .46, 1.38][i]);
+for (let i = 0; i < 4; i++) buildSourceTube(REAGENTS[i], TUBE_RACK.tubeXs[i]);
 for (let i = 0; i < 7; i++) buildBottle(REAGENTS[i + 4], (i - 3) * 1.17);
 const animatedLiquidTextures = [...pigmentAppearanceCache.values(), ...metalAppearanceCache.values()].map(appearance => appearance.texture);
 buildDust();
@@ -213,15 +221,22 @@ buildDust();
 // before the filters, which add an outline shell per mesh.
 // Most part names only describe; these are found by code and the Lair's tests.
 const FOUND_BY_NAME = new Set(['alchemy-main-tabletop', 'alchemy-lower-tabletop', 'table-foot',
-  'alchemy-wall-shelf', 'alchemy-shelf-bracket', 'extended-back-wall', 'recipe-parchment']);
+  'alchemy-wall-shelf', 'alchemy-shelf-bracket', 'extended-back-wall', 'recipe-parchment',
+  'alchemy-table-gilding', 'alchemy-apron-engraving', 'alchemy-table-wear', 'alchemy-rack-base', 'alchemy-front-apron', 'alchemy-table-riser']);
 const keep = part => FOUND_BY_NAME.has(part.name);
 mergeStaticMeshes(scene, { keep });
 mergeStaticMeshes(backgroundScene, { keep });
+const contours = [...glassContours, ...liquidContours];
 const visuals = createAlchemyFilters({scene,renderer,
   materials:{iron,oldBrass,brass,polishedBrass,wood,darkWood,blackWood,corkMat},
-  document,textureLoader:new THREE.TextureLoader(),contours:[...glassContours,...liquidContours],
-  // In the Lair the room's one outline draws wood and metal; see visuals.js.
-  meshOutlines:!runtime.embedded});
+  document,textureLoader:new THREE.TextureLoader(),contours,embedded:runtime.embedded});
+const unregisterInk = lair?.alchemy.registerTransparentInk?.({
+  setStyle({ enabled, width, color }) {
+    for (const contour of contours) contour.setStyle(enabled, width, color);
+    contoursInitialized = false;
+  },
+  updateCamera: updateGlassContours,
+});
 for (const id of Object.keys(GLASS_FINISHES)) $('glass-' + id).addEventListener('click', () => {
   selectGlassFinish(id);
 });
@@ -240,14 +255,13 @@ const visualPanel = createVisualPanel({$,queryAll,visuals,woodAssets:WOOD_FINISH
 visualPanel.bind();
 if (runtime.embedded) selectWallFinish(lair?.alchemy.getWallFinish?.() ?? 'sage');
 bindRecipeBook();
-// In the Lair the room is lit once, by the room: the lab keeps only the light
-// of its own things (candles, burner) and drops its key, fill and sky lights
-// and its sunbeams; the room's window light comes in from the side it is on.
+// The Lair lights the embedded lab. Flames and other animated meshes still
+// supply their own visible glow, while all source lights stay off.
 if (runtime.embedded) {
   setSunbeam('left', false);
   setSunbeam('right', false);
   for (const root of [scene, backgroundScene]) root.traverse(object => {
-    if (object.isLight && !object.isPointLight) object.visible = false;
+    if (object.isLight) object.visible = false;
   });
 }
 selectGlassFinish('watercolor');
@@ -291,6 +305,9 @@ runtime.start(render, {
       inputSurface.releasePointerCapture(pointerId);
     }
     closeRecipeBook();
+    cancelPour();
+    restoreAllSources(true);
+    setHover(null);
   },
 });
 
@@ -308,6 +325,9 @@ const alchemyApi = {
     isActive: runtime.isActive,
     dispose() {
       timer.dispose();
+      unregisterInk?.();
+      for (const unregister of unregisterMasks) unregister();
+      candleFlameCoverage?.dispose();
       runtime.dispose();
     },
   },
@@ -486,6 +506,8 @@ function mesh(geometry, material, parent = scene, x = 0, y = 0, z = 0, shadow = 
   object.position.set(x, y, z);
   object.castShadow = shadow;
   object.receiveShadow = shadow;
+  // Picking uses the explicit raycast list, independently of render visibility.
+  if (material === hitMat) object.visible = false;
   parent.add(object);
   return object;
 }
@@ -532,6 +554,7 @@ function makeDarkDrainTexture() {
 
 function buildRoom() {
   const room = new THREE.Group();
+  room.position.z = wallMountZ;
   backgroundScene.add(room);
   const tiledWall = box(WALL_SIZE.width, WALL_SIZE.height, .28, wallMaterial, room, 0, 3.2, -5.25);
   tiledWall.name = 'extended-back-wall';
@@ -556,7 +579,7 @@ function buildRoom() {
   }
   // The recipe is printed on a real piece of parchment in the room.
   const parchmentFrame = new THREE.Group();
-  parchmentFrame.position.set(0, 3.915, -4.38);
+  parchmentFrame.position.set(0, 3.915, -4.38 + wallMountZ);
   parchmentFrame.rotation.x = -.065;
   // Paintings in the foreground scene bypass the room's adjustable defocus;
   // the formula stays readable even when background blur is enabled.
@@ -584,24 +607,39 @@ function buildRoom() {
 function buildTable() {
   // Two physically separate tiers: the seven metal bottles stand on the
   // lowered front bench, while mixing flasks keep their original level.
-  // A deeper slab, grown downwards so all flasks stay at their original height.
-  const workingTop = box(ALCHEMY_TABLE.width, .72, 4.68, wood, scene, 0, ALCHEMY_TABLE.topY - .36, -1.16);
+  const thickness = .28, topDepth = 4.68;
+  const workingTop = box(ALCHEMY_TABLE.width, thickness, topDepth, wood, scene, 0, ALCHEMY_TABLE.topY - thickness / 2, -1.16);
   workingTop.name = 'alchemy-main-tabletop';
+  markWalkCollider(workingTop);
   workingTop.receiveShadow = true;
-  box(14.6, .13, 4.72, brass, scene, 0, -.745, -1.16);
-  const lowTop = box(ALCHEMY_TABLE.width, .40, 1.82, wood, scene, 0, -.70, 2.09);
+  const riserDepth = thickness;
+  const jointBack = workingTop.position.z + topDepth / 2 - riserDepth;
+  const shelfFront = 3;
+  const shelfBottom = ALCHEMY_TABLE.bottleShelfY - thickness;
+  const lowTop = box(ALCHEMY_TABLE.width, thickness, shelfFront - jointBack, wood, scene,
+    0, ALCHEMY_TABLE.bottleShelfY - thickness / 2, (shelfFront + jointBack) / 2);
   lowTop.name = 'alchemy-lower-tabletop';
+  markWalkCollider(lowTop);
   lowTop.receiveShadow = true;
-  box(14.6, .12, 1.9, brass, scene, 0, -.99, 2.09);
-  box(14.2, .54, .13, darkWood, scene, 0, -1.13, 3.04);
-  box(14.2, .046, .14, polishedBrass, scene, 0, -.925, 3.04);
-  box(14.25, .73, .10, darkWood, scene, 0, -.325, 1.19);
-  box(14.3, .035, .10, polishedBrass, scene, 0, -.68, 1.20);
+  // An inset apron meets the underside. Each tabletop has a single outer edge.
+  const apronDepth = .13;
+  const apronHeight = .42;
+  const apron = box(14.2, apronHeight, apronDepth, darkWood, scene, 0, shelfBottom - apronHeight / 2 + .005, 2.90);
+  apron.name = 'alchemy-front-apron';
+  const underside = ALCHEMY_TABLE.topY - thickness;
+  const step = underside - ALCHEMY_TABLE.bottleShelfY;
+  const riserZ = jointBack + riserDepth / 2;
+  const riserY = underside - step / 2;
+  // These faces meet edge-to-edge. Continue the paint sampling across the joint.
+  const riser = geometryCache.woodBox(ALCHEMY_TABLE.width, step, riserDepth, {
+    y: riserY - workingTop.position.y, z: riserZ - workingTop.position.z,
+  });
+  mesh(riser, wood, scene, 0, riserY, riserZ).name = 'alchemy-table-riser';
   const footY = runtime.embedded ? ALCHEMY_TABLE.lairFootY : ALCHEMY_TABLE.standaloneFootY;
   const legBase = footY + ALCHEMY_TABLE.footHeight - .005;
   const legWidthScale = runtime.embedded ? .5 : 1;
   for (const x of [-6.2, 6.2]) {
-    for (const [z, top] of [[2.1, -.60], [-3.15, -.40]]) {
+    for (const [z, top] of [[2.1, shelfBottom + .01], [-3.15, underside + .01]]) {
       const length = top - legBase;
       const leg = box(.6 * legWidthScale, length, .65 * legWidthScale, darkWood, scene, x, (top + legBase) / 2, z);
       leg.name = 'table-leg';
@@ -610,17 +648,58 @@ function buildTable() {
       foot.name = 'table-foot';
     }
   }
-  // A faint alchemical engraving is cut into the tabletop.
-  ring(1.72, .012, new THREE.MeshBasicMaterial({ color: 0xc8b384, transparent: true, opacity: .18, depthWrite: false }), scene, 0, .067, -.6);
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4;
-    const glyph = box(.2, .015, .015, polishedBrass, scene, Math.cos(a) * 1.84, .071, -.6 + Math.sin(a) * 1.84);
-    glyph.rotation.y = -a;
+  buildTableDecals(apron.position.y, apron.position.z + apronDepth / 2);
+}
+
+function buildTableDecals(apronY, apronFront) {
+  function decalMaterial(url, opacity, metalness = 0) {
+    const map = woodTextureLoader.load(url);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return new THREE.MeshStandardMaterial({
+      map, roughness: .91, metalness, opacity, transparent: true, alphaTest: .015,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    });
+  }
+
+  function stamp(name, geometry, material, x, y, z, flat = true, angle = 0) {
+    const decal = mesh(geometry, material, scene, x, y, z, false);
+    decal.name = name;
+    decal.receiveShadow = true;
+    decal.userData.surfaceDecal = true;
+    if (flat) decal.rotation.set(-Math.PI / 2, 0, angle);
+  }
+
+  const gilding = decalMaterial(new URL('../../../shared/materials/decoration/table-gilt-cartouche.webp', import.meta.url).href, .76, .05);
+  const apronGilt = decalMaterial(new URL('../../../shared/materials/decoration/table-apron-scrollwork.webp', import.meta.url).href, .78, .05);
+  const wear = decalMaterial(new URL('../../../shared/materials/decoration/table-wear-atlas.webp', import.meta.url).href, .34);
+  stamp('alchemy-table-gilding', new THREE.PlaneGeometry(5.85, 2.45), gilding, 0, ALCHEMY_TABLE.topY + .003, -.15);
+  for (const [x, width] of [[-4.65, 2.65], [0, 3.75], [4.65, 2.65]]) {
+    stamp('alchemy-apron-engraving', new THREE.PlaneGeometry(width, .30), apronGilt, x, apronY, apronFront + .003, false);
+  }
+
+  // Each of the six atlas cells represents a different kind of wear.
+  const main = ALCHEMY_TABLE.topY + .003;
+  const shelf = ALCHEMY_TABLE.bottleShelfY + .003;
+  for (const [x, y, z, width, height, angle, tile] of [
+    [-4.82, main, .40, 1.32, .84, .18, 0],
+    [-2.52, main, .73, .90, .49, -.17, 1],
+    [4.18, main, -.50, 1.75, .95, -.13, 2],
+    [-5.04, shelf, 2.39, 1.36, .72, .16, 3],
+    [5.12, shelf, 2.83, 1.57, .36, -.04, 4],
+    [5.52, main, .67, 1.81, .61, .09, 5],
+  ]) {
+    const geometry = new THREE.PlaneGeometry(width, height);
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (uv.getX(i) + tile % 3) / 3, (uv.getY(i) + 1 - Math.floor(tile / 3)) / 2);
+    }
+    stamp('alchemy-table-wear', geometry, wear, x, y, z, true, angle);
   }
 }
 
 function buildDecor() {
-  for (let x of [-6.3, 6.3]) makeCandle(x, -.1, 1.1);
+  for (let x of [-6.3, 6.3]) makeCandle(x, -.52, 1.1);
   // Mortar and a small brass spoon on the far side.
   cyl(.47, .35, .28, darkWood, scene, -3.02, .26, -2.32);
   ring(.43, .048, oldBrass, scene, -3.02, .43, -2.32);
@@ -654,6 +733,9 @@ function makeCandle(x, z, size) {
   const flame = createCandleFlame(THREE, candleFlameMaterial, candleFlameGeometry);
   flame.position.set(x, 1.04 + size, z);
   scene.add(flame);
+  if (candleFlameCoverage && lair?.alchemy.registerPostEffectMask) {
+    for (const plane of flame.children) unregisterMasks.push(lair.alchemy.registerPostEffectMask(plane, candleFlameCoverage));
+  }
   const glow = new THREE.PointLight(0xffb968, 10, 4.8, 2);
   glow.position.set(x, .90 + size, z);
   scene.add(glow);
@@ -663,15 +745,14 @@ function makeCandle(x, z, size) {
 function buildRack() {
   const rack = new THREE.Group();
   scene.add(rack);
-  rack.position.set(0, 0, -1.04);
-  box(4.15, .24, 1.25, wood, rack, 0, .16, 0);
-  box(4.26, .055, 1.29, brass, rack, 0, .30, 0);
-  box(4.10, .15, 1.2, wood, rack, 0, .39, 0);
+  rack.position.set(0, ALCHEMY_TABLE.topY * (1 - TUBE_RACK.scale), TUBE_RACK.z);
+  rack.scale.setScalar(TUBE_RACK.scale);
+  box(4.15, .425, 1.25, wood, rack, 0, ALCHEMY_TABLE.topY + .2125, 0).name = 'alchemy-rack-base';
   for (let x of [-1.88, 1.88]) {
-    cyl(.075, .11, 2.1, oldBrass, rack, x, 1.35, -.09);
-    cyl(.13, .13, .10, polishedBrass, rack, x, 2.44, -.09);
+    cyl(.075, .11, 2.1, wood, rack, x, 1.35, -.09);
+    cyl(.13, .13, .10, wood, rack, x, 2.44, -.09);
   }
-  const tubeXs = [-1.38, -.46, .46, 1.38];
+  const { tubeXs } = TUBE_RACK;
   const woodShelfGeometry = makePerforatedRackShelf(THREE, 4.03, 1.0, .15, tubeXs);
   const rackUvs = woodShelfGeometry.getAttribute('uv');
   for (let i = 0; i < rackUvs.count; i++) {
@@ -685,9 +766,6 @@ function buildRack() {
   for (const x of tubeXs) {
     ring(.315, .018, polishedBrass, rack, x, 2.09, 0);
     ring(.245, .015, oldBrass, rack, x, .47, 0);
-  }
-  for (let i = 0; i < 13; i++) {
-    box(.014, .04, .014, polishedBrass, rack, -1.78 + i * .3, .325, .61);
   }
 }
 
@@ -714,18 +792,21 @@ function makeGlassContainer(parent, radius, height, shape = 'tube', contourScale
   const geometry = geometryCache.glass(radius, height, shape, profile);
   const outer = mesh(geometry, glassMat, parent, 0, 0, 0, false);
   outer.renderOrder = 7;
-  const refracted = mesh(geometry, backgroundEffects.makeGlassMaterial(), parent, 0, 0, 0, false);
-  refracted.scale.set(1.004, 1, 1.004);
-  refracted.renderOrder = 7.5;
-  // Dedicated second-pass lens, reading the complete image BEHIND the glass.
-  refracted.layers.set(1);
-  const projectedCenter = new THREE.Vector3();
-  refracted.onBeforeRender = (_, __, activeCamera, ___, material) => {
-    projectedCenter.set(0, height * .52, 0);
-    refracted.localToWorld(projectedCenter).project(activeCamera);
-    material.uniforms.uCenter.value.set(projectedCenter.x * .5 + .5, projectedCenter.y * .5 + .5);
-    material.uniforms.uFluidY.value = outer.userData.fluid?.shown ?? -1;
-  };
+  if (lair?.alchemy.registerPostEffectMask) unregisterMasks.push(lair.alchemy.registerPostEffectMask(outer));
+  if (!runtime.embedded) {
+    // The standalone glass pass samples the background on layer 1.
+    const refracted = mesh(geometry, backgroundEffects.makeGlassMaterial(), parent, 0, 0, 0, false);
+    refracted.scale.set(1.004, 1, 1.004);
+    refracted.renderOrder = 7.5;
+    refracted.layers.set(1);
+    const projectedCenter = new THREE.Vector3();
+    refracted.onBeforeRender = (_, __, activeCamera, ___, material) => {
+      projectedCenter.set(0, height * .52, 0);
+      refracted.localToWorld(projectedCenter).project(activeCamera);
+      material.uniforms.uCenter.value.set(projectedCenter.x * .5 + .5, projectedCenter.y * .5 + .5);
+      material.uniforms.uFluidY.value = outer.userData.fluid?.shown ?? -1;
+    };
+  }
   const gouache = mesh(geometry, shape === 'bottle' || radius < .4 ? glassPaintSmall : glassPaintLarge, parent, 0, 0, 0, false);
   gouache.scale.set(1.008, 1, 1.008);
   gouache.renderOrder = 8;
@@ -736,11 +817,12 @@ function makeGlassContainer(parent, radius, height, shape = 'tube', contourScale
     lip.castShadow = false;
     lip.renderOrder = 9;
   }
-  glassContours.push(createGlassContour(parent, profile, rimRadius, rimY,
-    { thicknessScale: contourScale, drawRim: true, silhouetteGeometry: geometry }));
+  glassContours.push(createGlassContour(parent, rimRadius, rimY, {
+    thicknessScale: contourScale,
+    silhouetteGeometry: lair?.alchemy.registerPostEffectMask ? null : geometry,
+  }));
   const streak = mesh(geometryCache.glassStreak(shape, radius, height), glintMat, parent, 0, shape === 'bottle' ? .46 : height / 2 + .15, 0, false);
   streak.renderOrder = 10;
-  outer.userData.lens = refracted;
   return outer;
 }
 
@@ -807,7 +889,13 @@ function createHoverSheen(parent, geometry) {
   const surface = mesh(geometry, material, parent, 0, 0, 0, false);
   surface.scale.set(1.014, 1, 1.014);
   surface.renderOrder = 10;
-  return { surface, material };
+  surface.visible = false;
+  return surface;
+}
+
+function updateFadedMesh(mesh, targetOpacity, dt, speed) {
+  mesh.material.opacity = follow(mesh.material.opacity, targetOpacity, dt, speed);
+  mesh.visible = mesh.material.opacity > .001;
 }
 
 function enablePearlescentLiquid(material) {
@@ -841,7 +929,8 @@ function addFluid(parent, radius, maxHeight, maxAmount, initialAmount, colorHex,
   });
   fluidMaterial.userData.preserveLiquidFinish = true;
   enablePearlescentLiquid(fluidMaterial);
-  const segments = 48, layers = 22;
+  const segments = kind === 'large' ? 40 : 36;
+  const layers = kind === 'bottle' ? 14 : 16;
   const circle = circleSamples(segments);
   const positions = new Float32Array((layers + 1) * (segments + 1) * 3);
   const uvs = new Float32Array((layers + 1) * (segments + 1) * 2);
@@ -880,7 +969,7 @@ function addFluid(parent, radius, maxHeight, maxAmount, initialAmount, colorHex,
   top.renderOrder = 4;
   // A deformable tube follows the exact same sloped perimeter as the fluid.
   // The former static torus lagged behind when the vessel moved.
-  const contourSides = 10;
+  const contourSides = 6;
   const contourCircle = circleSamples(contourSides);
   const contourPositions = new Float32Array((segments + 1) * contourSides * 3);
   const contourIndices = [];
@@ -902,7 +991,7 @@ function addFluid(parent, radius, maxHeight, maxAmount, initialAmount, colorHex,
   }), parent, 0, 0, 0, false);
   meniscus.renderOrder = 5;
   // Two camera-facing silhouettes use the same animated profile as the liquid.
-  const sideSegments = 10;
+  const sideSegments = 6;
   const sideCircle = circleSamples(sideSegments);
   const sidePositions = new Float32Array(2 * (layers + 1) * sideSegments * 3);
   const sideIndices = [];
@@ -941,13 +1030,17 @@ function addFluid(parent, radius, maxHeight, maxAmount, initialAmount, colorHex,
     lastSide: { level: NaN, slopeX: NaN, slopeZ: NaN, shift: NaN, yaw: NaN, width: NaN }
   };
   liquidContours.push({
+    updateCamera(displayCamera) {
+      const { slopeX, slopeZ } = state.lastRendered;
+      renderLiquidSideContours(state, slopeX, slopeZ, false, displayCamera);
+    },
     setStyle(active, width, color) {
       state.outlineVisible = active;
       state.outlineWidth = width;
       state.meniscus.material.color.copy(color);
       state.sideOutline.material.color.copy(color);
       state.meniscus.visible = active && state.amount > .05;
-      state.sideOutline.visible = state.meniscus.visible;
+      state.sideOutline.visible = state.meniscus.visible && state.kind !== 'bottle';
       renderFluidSurface(state, state.slopeX, state.slopeZ, true);
     }
   });
@@ -977,7 +1070,8 @@ function updateFluid(state, amount, colorHex = state.hex, appearance = state.app
   state.hex = colorHex;
   const shown = amount > .05;
   state.inner.visible = state.top.visible = shown;
-  state.meniscus.visible = state.sideOutline.visible = shown && state.outlineVisible;
+  state.meniscus.visible = shown && state.outlineVisible;
+  state.sideOutline.visible = state.meniscus.visible && state.kind !== 'bottle';
   if (state.bottomCap) state.bottomCap.visible = shown;
   if (!shown) return;
   state.fluidMaterial.color.set(appearance && !appearance.tint ? '#ffffff' : colorHex);
@@ -1046,10 +1140,19 @@ function renderFluidSurface(state, slopeX = 0, slopeZ = 0, force = false) {
   renderLiquidSideContours(state, sx, sz, true);
 }
 
-function renderLiquidSideContours(state, sx, sz, force = false) {
+function updateGlassContours(displayCamera) {
+  const movingVessel = Boolean(animation || press || sourceObjects.some(source =>
+    source.motion.dragging || source.motion.returning));
+  if (contoursInitialized && !movingVessel && lastContourCameraMatrix.equals(displayCamera.matrixWorld)) return;
+  for (const contour of liquidContours) contour.updateCamera(displayCamera);
+  lastContourCameraMatrix.copy(displayCamera.matrixWorld);
+  contoursInitialized = true;
+}
+
+function renderLiquidSideContours(state, sx, sz, force = false, displayCamera = runtime.embedded ? lair?.camera ?? camera : camera) {
   if (!state.sideOutline.visible) return;
   state.parent.updateWorldMatrix(true, false);
-  const eye = state.parent.worldToLocal(camera.getWorldPosition(state.eye));
+  const eye = state.parent.worldToLocal(displayCamera.getWorldPosition(state.eye));
   const yaw = Math.atan2(eye.x, eye.z);
   const elevation = Math.atan2(Math.max(0, eye.y - state.shown * .5), Math.hypot(eye.x, eye.z));
   state.sideOutline.material.opacity = .85 * sideContourVisibility(elevation);
@@ -1112,12 +1215,13 @@ function makeReceiverLiquidShadow(x, z) {
   const shadow = mesh(new THREE.PlaneGeometry(shadowSize, shadowSize), material, scene, x, .052, z, false);
   shadow.rotation.x = -Math.PI / 2;
   shadow.renderOrder = 1;
+  shadow.visible = false;
   return shadow;
 }
 
 function buildBigVessel(id, x) {
   const root = new THREE.Group();
-  root.position.set(x, id === 'right' ? .95 : .17, -.55);
+  root.position.set(x, id === 'right' ? .95 : .17, RECEIVER_Z);
   root.scale.setScalar(RECEIVER_SCALE);
   scene.add(root);
   // The right vessel is suspended over the burner; its bottom stays exposed.
@@ -1152,8 +1256,9 @@ function buildBigVessel(id, x) {
 }
 
 function buildBurner() {
+  const vessel = receivers.find(receiver => receiver.id === 'right');
   const root = new THREE.Group();
-  root.position.set(3.95, .065, -.55);
+  root.position.set(vessel.root.position.x, .065, vessel.root.position.z);
   root.scale.set(.78, 1.60, .78);
   scene.add(root);
   cyl(.54, .68, .13, iron, root, 0, .075, 0);
@@ -1179,6 +1284,7 @@ function buildBurner() {
     color: 0xffe6aa, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
   }), switchPivot, .36, 0, 0, false);
   handleGlow.renderOrder = 12;
+  handleGlow.visible = false;
   const leverHit = mesh(new THREE.SphereGeometry(.29, 16, 12), hitMat, switchPivot, .35, 0, 0, false);
   leverHit.userData.interaction = { kind: 'burner' };
   interactionMeshes.push(leverHit);
@@ -1200,7 +1306,6 @@ function buildBurner() {
   light.position.set(0, .52, 0);
   root.add(light);
   // Tiny heated bubbles use one instanced draw call inside the right flask.
-  const vessel = receivers.find(r => r.id === 'right');
   // The support cage and the burner are mechanically connected by three
   // outward-splayed iron stays. Their endpoints meet the existing burner
   // crown and receiving vessel's lower brass hoop exactly in world space.
@@ -1266,6 +1371,7 @@ function buildDrainValve() {
     color: 0xffe8b8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
   }), pivot, -.34, 0, .07, false);
   handleGlow.renderOrder = 12;
+  handleGlow.visible = false;
   const hit = mesh(new THREE.SphereGeometry(.31, 14, 12), hitMat, pivot, -.34, 0, .07, false);
   hit.userData.interaction = { kind: 'drain' };
   interactionMeshes.push(hit);
@@ -1516,7 +1622,10 @@ function animateHeatedBubbles() {
 
 function buildSourceTube(data, x) {
   const root = new THREE.Group();
-  root.position.set(x, .22, -1.04);
+  const { scale, z } = TUBE_RACK;
+  const surface = ALCHEMY_TABLE.topY;
+  root.position.set(x * scale, surface + (.22 - surface) * scale, z);
+  root.scale.setScalar(scale);
   scene.add(root);
   const initial = data.amount;
   const color = pigmentColor(data.parts).hex;
@@ -1525,55 +1634,27 @@ function buildSourceTube(data, x) {
   const fluid = addFluid(root, .21, 1.38, initial, initial, color, .095, 'tube', getPigmentAppearance(data));
   glass.userData.fluid = fluid;
   // The mouth is part of the glass mesh itself, without a separate neck ring.
-  const halo = ring(.32, .02, new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0, depthWrite: false }), root, 0, .24, 0);
-  halo.castShadow = false;
   const hit = cyl(.34, .34, 2.55, hitMat, root, 0, 1.24, 0, 12);
   hit.userData.interaction = { kind: 'source', id: data.id };
   hit.castShadow = hit.receiveShadow = false;
   interactionMeshes.push(hit);
-  sourceObjects.push({ data, root, initial, amount: initial, fluid, halo, hover, hit, height: 2.3, original: root.position.clone(), color, motion: makeSourceMotion(root) });
-}
-
-function buildBottleHolder(data, x, y, z) {
-  const holder = new THREE.Group();
-  holder.name = `bottle-holder-${data.id}`;
-  holder.position.set(x, y, z);
-  scene.add(holder);
-  // The stand belongs to the table, not to the movable bottle.
-  const hoop = ring(.462, .024, iron, holder, 0, .30, 0);
-  hoop.name = 'bottle-holding-ring';
-  const post = cyl(.042, .052, .66, iron, holder, 0, .20, -.72, 16);
-  post.name = 'bottle-support-post';
-  const foot = cyl(.14, .14, .065, oldBrass, holder, 0, -.10, -.72);
-  foot.name = 'bottle-support-foot';
-  const upward = new THREE.Vector3(0, 1, 0);
-  for (const side of [-1, 1]) {
-    const from = new THREE.Vector3(side * .14, .30, -.72);
-    const to = new THREE.Vector3(side * .17, .30, -.43);
-    const displacement = to.clone().sub(from);
-    const brace = cyl(.026, .028, displacement.length(), oldBrass, holder,
-      (from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2, 12);
-    brace.quaternion.setFromUnitVectors(upward, displacement.normalize());
-    brace.name = 'bottle-support-brace';
-  }
-  // Seven circular projected shadows on the tabletop looked like dark stains.
-  // The visible rods and hoops remain, but do not cast these oversized rings.
-  holder.traverse(part => { if (part.isMesh) part.castShadow = false; });
-  return holder;
+  sourceObjects.push({ data, root, initial, amount: initial, fluid, hover, hit, height: 2.3, original: root.position.clone(), color, motion: makeSourceMotion(root) });
 }
 
 function buildBottle(data, x) {
   const root = new THREE.Group();
-  root.position.set(x, -.39, 2.10);
+  root.name = `alchemy-bottle-${data.id}`;
+  root.position.set(x, ALCHEMY_TABLE.bottleShelfY - BOTTLE_GLASS_PROFILE[0][1], 2.10);
   scene.add(root);
-  const holder = buildBottleHolder(data, x, root.position.y, root.position.z);
   const initial = data.amount;
   const color = data.hex;
   const glass = makeGlassContainer(root, .41, 1.21, 'bottle');
+  glass.name = 'alchemy-bottle-glass';
   const hover = createHoverSheen(root, glass.geometry);
   const fluid = addFluid(root, .355, .676, initial, initial, color, .12, 'bottle', getMetalAppearance(data));
   glass.userData.fluid = fluid;
   const stopper = new THREE.Group();
+  stopper.name = 'alchemy-bottle-stopper';
   stopper.position.y = CORK_SEAT_Y;
   root.add(stopper);
   // A single gouache cork material, including its wider hand-pulled crown.
@@ -1593,13 +1674,11 @@ function buildBottle(data, x) {
   const label = mesh(bottleStickerGeometry, labelMaterial, root, 0, 0, 0, false);
   label.name = 'illustrated-sticker-' + data.id;
   label.renderOrder = 11;
-  const halo = ring(.51, .02, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }), root, 0, .12, 0);
-  halo.castShadow = false;
   const hit = cyl(.50, .50, 1.48, hitMat, root, 0, .72, 0, 12);
   hit.userData.interaction = { kind: 'source', id: data.id };
   hit.castShadow = hit.receiveShadow = false;
   interactionMeshes.push(hit);
-  sourceObjects.push({ data, root, holder, stopper, initial, amount: initial, fluid, halo, hover, hit, height: 1.20, original: root.position.clone(), color, motion: makeSourceMotion(root) });
+  sourceObjects.push({ data, root, stopper, initial, amount: initial, fluid, hover, hit, height: 1.20, original: root.position.clone(), color, motion: makeSourceMotion(root) });
 }
 
 function makeSourceMotion(root) {
@@ -1898,12 +1977,6 @@ function moveTooltip(event) {
 
 function updateHighlights(dragTarget = null) {
   dragHoverTarget = dragTarget;
-  for (const s of sourceObjects) {
-    // The source itself brightens gently on hover; no selected-area halo.
-    s.halo.material.opacity = 0;
-  }
-  // The complete large vessel brightens through its glass surface in render().
-  // No circular area indicators are drawn on the table.
 }
 
 function pour(source, target) {
@@ -1917,15 +1990,16 @@ function pour(source, target) {
     targetZ: target.root.position.z,
     targetRimY: target.root.position.y + target.glassHeight * RECEIVER_SCALE,
     targetRadius: .72 * RECEIVER_SCALE,
-    sourceHeight: source.height,
+    sourceHeight: source.height * source.root.scale.y,
     side
   });
   const to = new THREE.Vector3(pose.x, pose.y, pose.z);
   const angle = pose.angle;
-  const skin = createJetSkin(source.fluid.fluidMaterial);
   source.motion.dragging = source.motion.returning = false;
   animation = {
-    source, target, available, jet: createLiquidJet(available), skin,
+    source, target, available, jet: createLiquidJet(available),
+    stream: createPourStream(scene, source.color, source.fluid.appearance),
+    mouth: new THREE.Vector3(), direction: new THREE.Vector3(), launchSpeed: .62,
     to, angle, phase: source.stopper ? 'uncork' : 'tilt', phaseTime: 0,
     from: source.root.position.clone(), startAngle: source.root.rotation.z,
     baseRate: available / .79, recorded: false
@@ -1939,124 +2013,36 @@ function pour(source, target) {
 }
 
 const ease = t => t * t * (3 - 2 * t);
-const JET_SIDES = 10, JET_MAX_RINGS = 180;
+const POUR_SPEED = 2;
 
-function createJetSkin(material) {
-  const coords = new Float32Array(JET_MAX_RINGS * JET_SIDES * 3);
-  const uvs = new Float32Array(JET_MAX_RINGS * JET_SIDES * 2);
-  const geometry = new THREE.BufferGeometry();
-  const attribute = new THREE.BufferAttribute(coords, 3);
-  const uvAttribute = new THREE.BufferAttribute(uvs, 2);
-  attribute.setUsage(THREE.DynamicDrawUsage);
-  uvAttribute.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('position', attribute);
-  geometry.setAttribute('uv', uvAttribute);
-  const indices = [];
-  for (let ring = 0; ring < JET_MAX_RINGS - 1; ring++) for (let side = 0; side < JET_SIDES; side++) {
-    const a = ring * JET_SIDES + side, b = (ring + 1) * JET_SIDES + side;
-    const c = ring * JET_SIDES + (side + 1) % JET_SIDES;
-    const d = (ring + 1) * JET_SIDES + (side + 1) % JET_SIDES;
-    indices.push(a, b, c, b, d, c);
-  }
-  geometry.setIndex(indices);
-  geometry.setDrawRange(0, 0);
-  const stream = mesh(geometry, material, scene, 0, 0, 0, false);
-  stream.renderOrder = 6;
-  stream.frustumCulled = false;
-  stream.visible = false;
-  const tip = mesh(new THREE.SphereGeometry(1, 12, 9), material, scene, 0, 0, 0, false);
-  tip.renderOrder = 6;
-  tip.visible = false;
-  return {
-    stream, tip, coords, attribute, uvs, uvAttribute,
-    side: new THREE.Vector3(), tangent: new THREE.Vector3(), forward: new THREE.Vector3()
-  };
+function endPour() {
+  animation.stream.dispose();
+  animation = null;
+  $('experience').classList.remove('pouring');
+  updateHighlights();
 }
 
-function updateJetSkin(a) {
-  const { source, jet, skin } = a;
-  const points = [];
-  const mouthRadius = source.data.kind === 'tube' ? .209 : .132;
-  if (jet.flowing && jet.parcels.length) {
-    source.root.updateMatrix();
-    const insideY = source.data.kind === 'tube'
-      ? source.height - .17
-      : source.height - .18;
-    const liquidRadius = liquidRadiusAt(source.fluid.kind, insideY, source.fluid.radius, source.fluid.bottom);
-    points.push({ point: new THREE.Vector3(0, insideY, 0).applyMatrix4(source.root.matrix), radius: Math.min(mouthRadius, liquidRadius) });
-    points.push({ point: new THREE.Vector3(0, source.height + .013, 0).applyMatrix4(source.root.matrix), radius: mouthRadius });
-  }
-  for (let i = jet.parcels.length - 1; i >= 0; i--) {
-    const p = jet.parcels[i];
-    // Conservation of flux: the jet narrows naturally as its parcels accelerate.
-    const launchSpeed = .82;
-    const currentSpeed = Math.max(launchSpeed, Math.hypot(p.vx, p.vy, p.vz));
-    const radius = Math.max(.043, mouthRadius * Math.sqrt(launchSpeed / currentSpeed));
-    points.push({ point: new THREE.Vector3(p.x, p.y, p.z), radius });
-  }
-  // Keep the skinned column visibly connected to the actual fluid surface.
-  // Its last point is the measured impact of ballistic parcels, not a floating
-  // tip at the receiver's upper rim.
-  if (jet.touched && jet.lastImpact && jet.parcels.length && points.length) {
-    const impact = new THREE.Vector3(jet.lastImpact.x,
-      a.target.root.position.y + (a.target.fluid.shown + a.target.fluid.shift) * RECEIVER_SCALE,
-      jet.lastImpact.z);
-    if (impact.y <= points[points.length - 1].point.y + .1) {
-      points.push({ point: impact, radius: .039 });
-    }
-  }
-  skin.tip.visible = points.length > 0 && !jet.touched;
-  if (skin.tip.visible) {
-    skin.tip.position.copy(points[points.length - 1].point);
-    skin.tip.scale.setScalar(points[points.length - 1].radius * .85);
-  }
-  if (points.length < 2) { skin.stream.visible = false; return; }
-  const path = [points[0]];
-  for (let i = 1; i < points.length && path.length < JET_MAX_RINGS; i++) {
-    const from = points[i - 1], to = points[i];
-    const segments = Math.max(1, Math.min(12, Math.ceil(from.point.distanceTo(to.point) / .065)));
-    for (let j = 1; j <= segments && path.length < JET_MAX_RINGS; j++) {
-      const t = j / segments;
-      path.push({ point: from.point.clone().lerp(to.point, t), radius: THREE.MathUtils.lerp(from.radius, to.radius, t) });
-    }
-  }
-  const { side, tangent, forward } = skin;
-  const crossSection = circleSamples(JET_SIDES);
-  for (let i = 0; i < path.length; i++) {
-    const previous = path[Math.max(i - 1, 0)].point, next = path[Math.min(i + 1, path.length - 1)].point;
-    tangent.copy(next).sub(previous).normalize();
-    side.set(tangent.y, -tangent.x, 0);
-    if (side.lengthSq() < .00001) side.set(1, 0, 0);
-    side.normalize();
-    forward.crossVectors(tangent, side).normalize();
-    const radius = path[i].radius * (1 + .018 * Math.sin(i * 1.39 + elapsed * 16));
-    for (let k = 0; k < JET_SIDES; k++) {
-      const index = (i * JET_SIDES + k) * 3;
-      const ca = radius * crossSection.cos[k], sa = radius * crossSection.sin[k];
-      skin.coords[index] = path[i].point.x + side.x * ca + forward.x * sa;
-      skin.coords[index + 1] = path[i].point.y + side.y * ca + forward.y * sa;
-      skin.coords[index + 2] = path[i].point.z + side.z * ca + forward.z * sa;
-      skin.uvs[(i * JET_SIDES + k) * 2] = k / JET_SIDES;
-      skin.uvs[(i * JET_SIDES + k) * 2 + 1] = i / Math.max(1, path.length - 1) * 1.35;
-    }
-  }
-  skin.attribute.needsUpdate = true;
-  skin.uvAttribute.needsUpdate = true;
-  skin.stream.geometry.setDrawRange(0, (path.length - 1) * JET_SIDES * 6);
-  skin.stream.geometry.computeVertexNormals();
-  skin.stream.visible = true;
+function setReceiverFill(receiver, volume) {
+  receiver.shownVolume = volume;
+  const info = mixtureInfo(receiver.state);
+  updateFluid(receiver.fluid, volume, info.hex, getReceiverAppearance(info));
 }
 
-function cleanPour(a) {
-  scene.remove(a.skin.stream, a.skin.tip);
-  a.skin.stream.geometry.dispose();
-  a.skin.tip.geometry.dispose();
-  a.jet.parcels.length = 0;
-}
-
-function updatePour(dt) {
+function cancelPour() {
   if (!animation) return;
-  const a = animation;
+  const { source, target, jet } = animation;
+  // Return the liquid that was still in the air. Deposited and spilled
+  // quantities have already left the source and remain accounted for.
+  source.amount += jet.parcels.reduce((volume, parcel) => volume + parcel.amount, 0);
+  endPour();
+  restoreSource(source, true);
+  source.fluid.slosh = createSlosh();
+  source.fluid.slopeX = source.fluid.slopeZ = 0;
+  updateFluid(source.fluid, source.amount, source.color);
+  setReceiverFill(target, target.state.volume);
+}
+
+function stepPour(a, dt) {
   const { source: s, target: r } = a;
   a.phaseTime += dt;
   if (a.phase === 'uncork') {
@@ -2090,20 +2076,14 @@ function updatePour(dt) {
     positionPourLiquid(s, 1);
     // Both the jet and the receiving vessel are expressed in laboratory coordinates.
     s.root.updateMatrix();
-    const mouth = new THREE.Vector3(0, s.height + .009, 0).applyMatrix4(s.root.matrix);
-    const outside = new THREE.Vector3(0, s.height + 1.009, 0).applyMatrix4(s.root.matrix);
-    const direction = outside.sub(mouth).normalize();
+    a.mouth.set(0, s.height + .009, 0).applyMatrix4(s.root.matrix);
+    a.direction.set(0, 1, 0).transformDirection(s.root.matrix);
     const head = s.amount / Math.max(1, s.initial);
-    // A gentle exit speed keeps the gravity-curved stream inside the glass
-    // all the way from the mouth to the receiving liquid.
-    const speed = .62 + .11 * Math.sqrt(head);
+    // Keep the gravity-curved stream inside the glass.
+    a.launchSpeed = .62 + .11 * Math.sqrt(head);
     const rate = outflowRate(s.root.rotation.z, head, a.baseRate);
-    const emitted = emitLiquid(a.jet, mouth, direction, speed, rate, dt);
-    if (emitted > 0) {
-      s.amount = Math.max(0, s.amount - emitted);
-      updateFluid(s.fluid, s.amount, s.color);
-      positionPourLiquid(s, 1);
-    }
+    const emitted = emitLiquid(a.jet, a.mouth, a.direction, a.launchSpeed, rate, dt);
+    s.amount = Math.max(0, s.amount - emitted);
     if (a.jet.emitted >= a.available - 1e-5 || a.phaseTime > 2.30) {
       a.jet.flowing = false;
       a.phase = 'return';
@@ -2136,37 +2116,55 @@ function updatePour(dt) {
       a.phase = 'settle'; a.phaseTime = 0;
     }
   }
-  const result = advanceLiquidJet(a.jet, dt, {
+  return advanceLiquidJet(a.jet, dt, {
     x: r.x, z: r.root.position.z,
     rimY: r.root.position.y + (r.glassHeight - .14) * RECEIVER_SCALE,
-    surfaceY: r.root.position.y + (r.fluid.shown + r.fluid.shift) * RECEIVER_SCALE,
+    surfaceY: receiverSurfaceY(r),
     radius: .72 * RECEIVER_SCALE, floorY: -.3
-  });
-  if (result.received > 0) {
-    addDose(r.state, s.data, result.received, { mergeLast: a.recorded });
-    if (r.id === 'right') {
+  }).received;
+}
+
+function receiverSurfaceY(receiver) {
+  return receiver.root.position.y + (receiver.fluid.shown + receiver.fluid.shift) * RECEIVER_SCALE;
+}
+
+function updatePour(dt) {
+  if (!animation || dt <= 0) return;
+  const a = animation;
+  const { source, target, jet } = a;
+  const amountBefore = source.amount;
+  const delta = dt * POUR_SPEED;
+  const steps = Math.ceil(delta / JET_INTERVAL);
+  let received = 0;
+  // Step the jet at its emission cadence so the shorter animation keeps
+  // the same trajectory and volume, even if the renderer drops a frame.
+  for (let step = 0; step < steps; step++) received += stepPour(a, delta / steps);
+
+  if (source.amount !== amountBefore) {
+    updateFluid(source.fluid, source.amount, source.color);
+    positionPourLiquid(source, 1);
+  }
+  if (received > 0) {
+    addDose(target.state, source.data, received, { mergeLast: a.recorded });
+    if (target.id === 'right') {
       recipeResult = null;
-      // A pour can last hundreds of frames; remember it as one measured
-      // addition, in order, so intermediate heating can be assessed.
+      // Keep one measured addition per pour for the recipe's stage checks.
       if (!a.recipeEvent) {
-        a.recipeEvent = { kind: 'add', id: s.data.id, amount: 0 };
+        a.recipeEvent = { kind: 'add', id: source.data.id, amount: 0 };
         recipeTimeline.push(a.recipeEvent);
       }
-      a.recipeEvent.amount += result.received;
+      a.recipeEvent.amount += received;
     }
     a.recorded = true;
-    splashSlosh(r.fluid.slosh, .11);
-    r.glow.color.set(mixtureInfo(r.state).hex);
+    splashSlosh(target.fluid.slosh, .11);
+    target.glow.color.set(mixtureInfo(target.state).hex);
   }
-  updateJetSkin(a);
-  if (a.phase === 'settle' && a.jet.parcels.length === 0) {
-    const color = mixtureInfo(r.state);
-    if (a.jet.received > 0) showToast(t('{source} → {colour} · {amount} мл', { source: s.data.name, colour: color.name.toLowerCase(), amount: Math.round(a.jet.received) }));
+
+  if (a.phase === 'settle' && jet.parcels.length === 0) {
+    const color = mixtureInfo(target.state);
+    if (jet.received > 0) showToast(t('{source} → {colour} · {amount} мл', { source: source.data.name, colour: color.name.toLowerCase(), amount: Math.round(jet.received) }));
     else showToast(t('Эссенция пролилась мимо сосуда'));
-    cleanPour(a);
-    animation = null;
-    $('experience').classList.remove('pouring');
-    updateHighlights();
+    endPour();
   }
 }
 
@@ -2178,12 +2176,7 @@ function showToast(message) {
 }
 
 function clearAlchemistTable() {
-  if (animation) {
-    resetStopper(animation.source);
-    cleanPour(animation);
-    animation = null;
-  }
-  $('experience').classList.remove('pouring');
+  if (animation) endPour();
   press = selected = hoverObject = null;
   restoreAllSources(true);
   for (const source of sourceObjects) {
@@ -2270,7 +2263,7 @@ function render() {
   for (const [index, source] of sourceObjects.entries()) {
     const fluid = source.fluid;
     const hovered = source === hoverObject && !press && !animation;
-    source.hover.material.opacity = follow(source.hover.material.opacity, hovered ? .115 : 0, dt, 7.8);
+    updateFadedMesh(source.hover, hovered ? .115 : 0, dt, 7.8);
     stepSlosh(fluid.slosh, source.root.position, source.root.rotation.z, dt);
     const inBottle = source.data.kind === 'bottle';
     fluid.slopeX = fluid.slosh.slopeX + (inBottle ? .04 : .004) * Math.sin(elapsed * .81 + index * 1.6);
@@ -2280,43 +2273,36 @@ function render() {
   }
   for (const [index, receiver] of receivers.entries()) {
     const hovered = (receiver === hoverObject || receiver === dragHoverTarget) && !animation;
-    receiver.hover.material.opacity = follow(receiver.hover.material.opacity, hovered ? .19 : 0, dt, 8);
+    updateFadedMesh(receiver.hover, hovered ? .19 : 0, dt, 8);
     const intended = receiver.state.volume;
     if (Math.abs(receiver.shownVolume - intended) > .08) {
-      receiver.shownVolume = THREE.MathUtils.lerp(receiver.shownVolume, intended, Math.min(1, dt * 6));
-      const info = mixtureInfo(receiver.state);
-      const appearance = getReceiverAppearance(info);
-      updateFluid(receiver.fluid, receiver.shownVolume, info.hex, appearance);
+      const fillRate = animation?.target === receiver ? 6 * POUR_SPEED : 6;
+      setReceiverFill(receiver, THREE.MathUtils.lerp(receiver.shownVolume, intended, Math.min(1, dt * fillRate)));
     }
     receiver.glow.intensity = THREE.MathUtils.lerp(receiver.glow.intensity, intended > 0 ? 1.0 : 0, Math.min(1, dt * 1.8));
     const shadowOpacity = intended > 0 ? .09 + .14 * Math.min(1, intended / receiver.state.capacity) : 0;
-    receiver.liquidShadow.material.opacity = follow(receiver.liquidShadow.material.opacity, shadowOpacity, dt, 4);
+    updateFadedMesh(receiver.liquidShadow, shadowOpacity, dt, 4);
     const fluid = receiver.fluid;
     stepSlosh(fluid.slosh, receiver.root.position, 0, dt);
     fluid.slopeX = fluid.slosh.slopeX + .003 * Math.sin(elapsed * .64 + index);
     fluid.slopeZ = fluid.slosh.slopeZ + .003 * Math.sin(elapsed * .79 + index);
     renderFluidSurface(fluid, fluid.slopeX, fluid.slopeZ);
   }
+  if (animation) {
+    const { stream, jet, mouth, source, launchSpeed, target } = animation;
+    const radius = (source.data.kind === 'tube' ? .145 : .095) * source.root.scale.x;
+    stream.update(jet, mouth, radius, launchSpeed, receiverSurfaceY(target));
+  }
   animateHeatedBubbles();
   const leverAngle = burner.switchPivot.rotation.z;
   burner.switchPivot.rotation.z = follow(leverAngle, burner.active ? .47 : -.38, dt, 9.5);
   if (Math.abs(burner.switchPivot.rotation.z - leverAngle) > .005) renderer.shadowMap.needsUpdate = true;
-  burner.handleGlow.material.opacity = follow(burner.handleGlow.material.opacity,
-    hoverObject === burner ? .36 : 0, dt, 11);
-  drainValve.handleGlow.material.opacity = follow(drainValve.handleGlow.material.opacity,
-    hoverObject === drainValve ? .38 : 0, dt, 11);
+  updateFadedMesh(burner.handleGlow, hoverObject === burner ? .36 : 0, dt, 11);
+  updateFadedMesh(drainValve.handleGlow, hoverObject === drainValve ? .38 : 0, dt, 11);
   drainValve.pivot.rotation.z = follow(drainValve.pivot.rotation.z,
     drainValve.draining ? 1.06 : 0, dt, 8);
   camera.updateMatrixWorld(true);
-  const movingVessel = Boolean(animation || press || sourceObjects.some(source =>
-    source.motion.dragging || source.motion.returning));
-  const displayCamera = runtime.embedded ? lair?.camera || camera : camera;
-  displayCamera.updateMatrixWorld(true);
-  if (!contoursInitialized || movingVessel || !lastContourCameraMatrix.equals(displayCamera.matrixWorld)) {
-    for (const contour of glassContours) contour.updateCamera(displayCamera);
-    lastContourCameraMatrix.copy(displayCamera.matrixWorld);
-    contoursInitialized = true;
-  }
+  if (!runtime.embedded) updateGlassContours(camera);
   if (burner.active) {
     burner.light.intensity = 9.5 + Math.sin(elapsed * 14) * 1.5;
     burner.tongues.forEach((tongue, i) => {

@@ -44,8 +44,8 @@ test('three unchanged source scenes occupy one physically connected world',()=>{
   assert.ok(sources.atelier.camera.getWorldPosition(new THREE.Vector3()).x<8.55);
   assert.ok(sources.alchemy.camera.getWorldPosition(new THREE.Vector3()).x<8.39,
     'the source alchemy camera must be inside the Lair, facing the right tiled wall');
-  const sourceAlchemyWallX=WORKSHOP_PLACEMENTS.alchemy.position[0]
-    - (-5.25)*WORKSHOP_PLACEMENTS.alchemy.scale;
+  const lab = WORKSHOP_PLACEMENTS.alchemy;
+  const sourceAlchemyWallX = lab.position[0] + 5.25 * lab.scale - ALCHEMY_TABLE.lairWallShift;
   assert.ok(sourceAlchemyWallX>8.25 && sourceAlchemyWallX<8.39,
     'original tiled backdrop aligns with the Lair right wall');
   assert.ok(sources.workbench.camera.getWorldPosition(new THREE.Vector3()).x>8.55);
@@ -103,36 +103,25 @@ test('alchemy furniture feet rest on the Lair floor and the camera uses the orig
   assert.equal(pose.fov,37,'preserve original laboratory field of view');
 });
 
-test('embedded lab suppresses its second background rig and scales point lights only during drawing',()=>{
-  const registry=createWorldWorkshopRegistry(new THREE.Scene());
-  const foreground=new THREE.Scene(),background=new THREE.Scene();
-  const bulb=new THREE.PointLight(0xffffff,10,4,2);
-  const backdrop=new THREE.HemisphereLight(0xffffff,0x222222,2.5);
+test('the embedded lab keeps its source lights off while its furniture stays in the room', () => {
+  const world = new THREE.Scene();
+  const roomLight = new THREE.HemisphereLight(0xffffff, 0x222222, 2.5);
+  world.add(roomLight);
+  const registry = createWorldWorkshopRegistry(world);
+  const foreground = new THREE.Scene(), background = new THREE.Scene();
+  const bulb = new THREE.PointLight(0xffffff, 10, 4, 2);
+  const backdrop = new THREE.HemisphereLight(0xffffff, 0x222222, 2.5);
   foreground.add(bulb);
   background.add(backdrop);
-  registry.register('alchemy',{scene:foreground,additionalScenes:[background],
-    camera:new THREE.PerspectiveCamera()});
+  registry.register('alchemy', { scene: foreground, additionalScenes: [background],
+    camera: new THREE.PerspectiveCamera() });
   registry.update();
   registry.setLighting('alchemy');
-  assert.equal(bulb.visible,true);
-  assert.equal(backdrop.visible,false,
-    'background-only source lights must not illuminate the combined Lair twice');
-  registry.prepareLightsForRender();
-  assert.ok(Math.abs(bulb.intensity-10*.28**2)<1e-8);
-  assert.ok(Math.abs(bulb.distance-4*.28)<1e-8);
-  registry.restoreLightsAfterRender();
-  assert.equal(bulb.intensity,10,'restore the source simulation intensity after drawing');
-  assert.equal(bulb.distance,4);
-  bulb.intensity=12;
-  registry.prepareLightsForRender();
-  assert.ok(Math.abs(bulb.intensity-12*.28**2)<1e-8,
-    'new source candle intensity is scaled for each rendered frame');
-  registry.restoreLightsAfterRender();
-  assert.equal(bulb.intensity,12);
-  registry.setLighting(null);
-  assert.equal(bulb.visible,false);
+  assert.equal(bulb.visible, false);
+  assert.equal(backdrop.visible, false);
+  assert.equal(roomLight.visible, true);
+  assert.equal(registry.roots.get('alchemy').visible, true);
 });
-
 
 test('the shared room renderer can read workbench geometry from an embedded window', () => {
   const world = new THREE.Scene();

@@ -6,13 +6,13 @@
   background: #3b342b;
 }
 
-#scene {
+#atelier-scene {
   position: absolute;
   inset: 0;
   touch-action: pan-y;
 }
 
-#scene canvas {
+#atelier-scene canvas {
   display: block;
   width: 100%;
   height: 100%;

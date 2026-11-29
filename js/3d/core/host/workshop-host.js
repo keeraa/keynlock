@@ -43,6 +43,11 @@
  * @property {(gesture: { zoom?: number, panX?: number, panY?: number, rotateX?: number, rotateY?: number }) => void} [manipulate]
  *   Move the room camera around the lab.
  * @property {() => void} [resetCamera] Return the room camera to the lab's start view.
+ * @property {(ink: { setStyle: (style: { enabled: boolean, width: number, color: import('three').Color }) => void,
+ *   updateCamera: (camera: import('three').PerspectiveCamera) => void }) => () => void} [registerTransparentInk]
+ *   Let the room style the contours of transparent alchemy objects.
+ * @property {(source: any, coverageMaterial?: import('three').ShaderMaterial) => () => void} [registerPostEffectMask]
+ *   Keep the registered transparent surface sharp and hide the ink behind it.
  * @property {(change: Partial<WorkshopStatus>) => void} [reportStatus]
  */
 

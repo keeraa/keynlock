@@ -16,6 +16,18 @@ function meshTriangles(mesh) {
   return Math.floor(vertices / 3) * (mesh.isInstancedMesh ? mesh.count : 1);
 }
 
+const isCountedMesh = object => object.isMesh && !object.userData?.atmosphere;
+
+/** Count the totals without building the breakdown used by the tooltip. */
+export function getSceneStats(scene) {
+  let triangles = 0, lights = 0;
+  scene.traverseVisible(object => {
+    if (isCountedMesh(object)) triangles += meshTriangles(object);
+    if (object.isPointLight && object.intensity > 0) lights++;
+  });
+  return { triangles, lights };
+}
+
 /**
  * Where the scene's triangles are: visible meshes grouped by workshop or the
  * room, and within it by the outermost named group, or the geometry type when
@@ -26,12 +38,12 @@ export function getTriangleBreakdown(scene, { limit = 6 } = {}) {
   const workshopNames = WORKSHOP_NAMES();
   const totals = new Map();
   let total = 0;
-  scene.traverse(object => {
-    if (!object.isMesh || object.userData?.atmosphere) return;
-    // A hidden ancestor hides the mesh, and the walk up gives its owner.
+  const roomName = t('Комната');
+  scene.traverseVisible(object => {
+    if (!isCountedMesh(object)) return;
+    // Walk up to find the outermost named part and its workshop.
     let workshop = null, part = '', named = object.name || '';
     for (let node = object; node; node = node.parent) {
-      if (!node.visible) return;
       const match = WORKSHOP_ROOT.exec(node.name || '');
       if (match) { workshop = match[1]; break; }
       if (!named && node.name) named = node.name;
@@ -39,7 +51,7 @@ export function getTriangleBreakdown(scene, { limit = 6 } = {}) {
     }
     const triangles = meshTriangles(object);
     if (!triangles) return;
-    const owner = workshop ? workshopNames[workshop] : t('Комната');
+    const owner = workshop ? workshopNames[workshop] : roomName;
     const label = `${owner} · ${part || named || object.geometry?.type || '?'}`;
     totals.set(label, (totals.get(label) ?? 0) + triangles);
     total += triangles;
@@ -56,6 +68,10 @@ export function mountPerformancePanel({ document, renderer, scene, canvas }) {
   const panel = $('perf-panel');
   const trianglesRow = $('perf-triangles-row');
   const breakdown = $('perf-breakdown');
+  const list = $('perf-breakdown-list');
+  const fps = $('fps'), triangles = $('triangles');
+  const sceneTriangles = $('perf-scene-triangles'), drawCalls = $('perf-calls'), cpu = $('perf-cpu');
+  const lightCount = $('perf-lights'), memory = $('perf-memory'), resolution = $('perf-resolution');
   const number = new Intl.NumberFormat(document.documentElement.lang || 'ru');
   let frames = 0, seconds = 0, cpuTotal = 0, cpuPeak = 0, calls = 0, lastTriangles = 0;
 
@@ -72,7 +88,6 @@ export function mountPerformancePanel({ document, renderer, scene, canvas }) {
 
   function showBreakdown() {
     const { total, groups } = getTriangleBreakdown(scene);
-    const list = $('perf-breakdown-list');
     list.replaceChildren(...groups.map(group => {
       const item = document.createElement('li');
       const share = total ? Math.round(group.triangles / total * 100) : 0;
@@ -92,19 +107,16 @@ export function mountPerformancePanel({ document, renderer, scene, canvas }) {
   trianglesRow.addEventListener('blur', () => { breakdown.hidden = true; });
 
   function details() {
-    let lights = 0, sceneTriangles = 0;
-    scene.traverse(object => {
-      if (object.isPointLight && object.visible && object.intensity > 0) lights++;
-    });
-    sceneTriangles = getTriangleBreakdown(scene, { limit: 0 }).total;
-    const width = Math.round(canvas.clientWidth * renderer.getPixelRatio());
-    const height = Math.round(canvas.clientHeight * renderer.getPixelRatio());
-    $('perf-scene-triangles').textContent = number.format(sceneTriangles);
-    $('perf-calls').textContent = frames ? number.format(Math.round(calls / frames)) : '—';
-    $('perf-cpu').textContent = frames ? `${(cpuTotal / frames).toFixed(1)} / ${cpuPeak.toFixed(1)} ${t('мс')}` : '—';
-    $('perf-lights').textContent = String(lights);
-    $('perf-memory').textContent = `${renderer.info.memory.geometries} / ${renderer.info.memory.textures}`;
-    $('perf-resolution').textContent = `${width} × ${height}`;
+    const stats = getSceneStats(scene);
+    const ratio = renderer.getPixelRatio();
+    const width = Math.round(canvas.clientWidth * ratio);
+    const height = Math.round(canvas.clientHeight * ratio);
+    sceneTriangles.textContent = number.format(stats.triangles);
+    drawCalls.textContent = frames ? number.format(Math.round(calls / frames)) : '—';
+    cpu.textContent = frames ? `${(cpuTotal / frames).toFixed(1)} / ${cpuPeak.toFixed(1)} ${t('мс')}` : '—';
+    lightCount.textContent = String(stats.lights);
+    memory.textContent = `${renderer.info.memory.geometries} / ${renderer.info.memory.textures}`;
+    resolution.textContent = `${width} × ${height}`;
   }
 
   /**
@@ -117,8 +129,8 @@ export function mountPerformancePanel({ document, renderer, scene, canvas }) {
     cpuTotal += cpuMs; cpuPeak = Math.max(cpuPeak, cpuMs);
     calls += drawn.calls; lastTriangles = drawn.triangles;
     if (seconds < .65) return;
-    $('fps').textContent = String(Math.round(frames / seconds));
-    $('triangles').textContent = number.format(lastTriangles);
+    fps.textContent = String(Math.round(frames / seconds));
+    triangles.textContent = number.format(lastTriangles);
     if (!panel.hidden) details();
     frames = 0; seconds = 0; cpuTotal = 0; cpuPeak = 0; calls = 0;
   }

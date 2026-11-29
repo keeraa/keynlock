@@ -1,8 +1,8 @@
 :root{color-scheme:dark;--ink:#151b1c;--cream:#e7dfcf;--faint:#a4a499;--gold:#ba9b69;--line:rgba(205,194,167,.24)}
 *{box-sizing:border-box}html,body{width:100%;height:100%;padding:0;margin:0;overflow:hidden;background:#101719;font-family:Georgia,'Times New Roman',serif;color:var(--cream)}button{font:inherit}
 .experience{position:relative;width:100vw;height:100dvh;min-height:570px;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse 65% 80% at 50% 46%,#3a3930 0%,#161d1d 65%,#0a1012 100%)}
-#scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
-#scene:active{cursor:grabbing}
+#alchemy-scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#alchemy-scene:active{cursor:grabbing}
 .vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 78% 85% at 50% 50%,transparent 49%,rgba(3,9,12,.25) 86%,rgba(3,8,10,.6) 100%);z-index:1}
 .topbar{position:absolute;z-index:8;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;height:88px;padding:0 clamp(22px,4.3vw,68px);border-bottom:1px solid rgba(221,212,185,.14);background:linear-gradient(180deg,rgba(9,17,18,.92),rgba(9,17,18,.68) 75%,transparent)}
 .brand{display:flex;align-items:center;gap:15px;min-width:224px}.brand-mark{width:44px;height:44px;display:grid;place-items:center;border:1px solid #a98b5e;color:#dbbc83;line-height:1;font-family:Georgia,serif;font-size:27px;position:relative}.brand-mark:before{content:'';position:absolute;inset:4px;border:1px solid rgba(200,159,95,.34)}.brand-mark span{font-size:14px;position:absolute;right:5px;bottom:5px}.brand-copy strong{display:block;font:600 18px/1.1 Georgia,serif;letter-spacing:.23em}.brand-copy small{display:block;color:#b0a58a;letter-spacing:.2em;font:9px/2 Arial,sans-serif;margin-top:3px}
@@ -35,7 +35,7 @@
 .scene-stage,.scene-overlays{position:absolute;top:0;bottom:0;left:0;right:var(--panel-width)}
 .scene-stage{z-index:0;overflow:hidden}
 .scene-overlays{z-index:3;pointer-events:none}
-.scene-stage #scene{width:100%;height:100%}
+.scene-stage #alchemy-scene{width:100%;height:100%}
 .scene-stage .vignette{z-index:1}
 .visual-panel{position:absolute;z-index:7;top:88px;right:0;bottom:66px;width:clamp(342px,27vw,402px);padding:17px 17px 28px;background:linear-gradient(120deg,rgba(12,26,33,.98),rgba(12,24,31,.99));border-left:1px solid rgba(172,191,189,.16);box-shadow:-17px 10px 35px #05101490;overflow-y:auto;overscroll-behavior:contain;transform:translateX(104%);transition:transform .25s ease;color:#c4d0d4;font:14px/1.45 Arial,Helvetica,sans-serif;scrollbar-width:thin;scrollbar-color:#49585c transparent}
 .visual-open .visual-panel{transform:translateX(0)}

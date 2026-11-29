@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markWalkCollider } from '../../../../core/navigation/walk-collider.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTexture } from './materials.js';
 
@@ -106,6 +107,7 @@ export function createRoomKit(scene, m) {
 
   function makeTable(parent, w, d, x, z, topY, floorY = .0385, tabletopThickness = .20, stretcherSide = 1) {
     const table = new THREE.Group(); table.position.set(x, floorY, z); parent.add(table);
+    markWalkCollider(table);
     const underside = topY - tabletopThickness / 2;
     box(table, w, tabletopThickness, d, m.walnut, 0, topY, 0, .04);
     box(table, w - .16, .12, d - .16, m.darkWood, 0, underside - .05, 0);

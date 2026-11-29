@@ -34,10 +34,10 @@ export function createInitialLoadingGate({
 
 /**
  * @param {{ loading: HTMLElement, atelierStatus: Status, alchemyStatus: Status, onAtelierModelsReady: () => void,
- *   onAlchemyReady: () => void, precompileWorkshopLighting: () => Promise<void> }} options
+ *   onAlchemyReady: () => void, precompileScene: () => Promise<void> }} options
  */
 export function mountInitialLoading({ loading, atelierStatus, alchemyStatus,
-  onAtelierModelsReady, onAlchemyReady, precompileWorkshopLighting }) {
+  onAtelierModelsReady, onAlchemyReady, precompileScene }) {
   const bar = /** @type {HTMLElement} */ (loading.querySelector('.loading-line i'));
   const status = loading.querySelector('small');
   let galleryLoaded = false;
@@ -62,7 +62,7 @@ export function mountInitialLoading({ loading, atelierStatus, alchemyStatus,
       bar.style.width = '94%';
       return;
     }
-    void precompileWorkshopLighting()
+    void precompileScene()
       .catch(error => console.warn('Shader warm-up failed:', error))
       .finally(() => gate.finish());
   }

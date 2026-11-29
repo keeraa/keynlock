@@ -116,7 +116,7 @@ test('gallery camera follows the horizontal columns, focuses artwork and returns
     const stage = node('.stage');
     stage.clientWidth = 1400;
     stage.clientHeight = 850;
-    const sceneHost = node('#scene');
+    const sceneHost = node('#atelier-scene');
     sceneHost.clientWidth = 1400;
     sceneHost.clientHeight = 850;
     sceneHost.closest = () => stage;
@@ -205,7 +205,7 @@ test('manually panning down to the easels automatically and smoothly restores wo
       update() { camera.lookAt(this.target); },
     };
     const stage = node('.stage');
-    const sceneHost = node('#scene');
+    const sceneHost = node('#atelier-scene');
     sceneHost.clientWidth = 914;
     sceneHost.clientHeight = 1150;
     sceneHost.closest = () => stage;

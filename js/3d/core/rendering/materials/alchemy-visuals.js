@@ -34,7 +34,7 @@ export function blendPaintTileSeams(pixels, width, height) {
   return pixels;
 }
 
-export function createPaintedVisualSystem({THREE,scene,renderer,metals,documentRef,textureLoader=new THREE.TextureLoader(),extraContours=[],finishUrls,finishPalettes,defaults,meshOutlines=true}) {
+export function createPaintedVisualSystem({THREE,scene,renderer,metals,documentRef,textureLoader=new THREE.TextureLoader(),extraContours=[],finishUrls,finishPalettes,defaults,meshOutlines=true,embedded=false}) {
  const FINISH_URLS=finishUrls, FINISH_PALETTES=finishPalettes, VISUAL_DEFAULTS=defaults;
 // Pixel-space brush expressiveness and mirrored repeats are matched to the lock prototype.
 function paintPixels(input, intensity, palette, saturation = 1) {
@@ -133,7 +133,7 @@ function outlineGeometry(geometry) {
   const solids = [];
   const outlinedMaterials = new Set([...groups.frame, ...groups.accents, metals.darkWood, metals.blackWood, metals.wood, metals.corkMat]);
   const outlineTargets = [];
-  scene.traverse(object => {
+  if(!embedded) scene.traverse(object => {
     if (!object.isMesh || !object.material?.isMeshStandardMaterial || object.material.transparent) return;
     solids.push({ mesh: object, base: object.material });
     if (meshOutlines && outlinedMaterials.has(object.material)) outlineTargets.push(object);
@@ -181,7 +181,7 @@ function outlineGeometry(geometry) {
     return shell;
   });
 
-  const gradient = makeGradientMap();
+  const gradient = embedded ? null : makeGradientMap();
   const toonCopies = new Map();
   const paintTextures = new Map();
 
@@ -226,6 +226,7 @@ function outlineGeometry(geometry) {
   }
 
   function syncToon() {
+    if(embedded)return;
     fillGradient(gradient, state.toonStrength, state.toonSteps);
     for (const { mesh, base } of solids) {
       // Liquid metals retain their physical roughness, clearcoat and actual
@@ -247,6 +248,7 @@ function outlineGeometry(geometry) {
   }
 
   function syncOutlines() {
+    if(embedded)return;
     ink.uniforms.uWidth.value = state.outlineWidth;
     const power = state.outlineSaturation / 100;
     ink.uniforms.uColor.value.setRGB(.53 - .51 * power, .56 - .52 * power, .54 - .49 * power);
@@ -275,6 +277,7 @@ function outlineGeometry(geometry) {
 
   function set(property, value) {
     if (!(property in state)) return false;
+    if(embedded&&['drawing','toon','toonStrength','toonSteps','outline','outlineSaturation','outlineWidth'].includes(property))return false;
     if (property === 'brushDetail') return value === 0;
     if ((property === 'frame' || property === 'accents') && !FINISH_URLS[value]) return false;
     state[property] = value;

@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { enterAlchemy, openRoom, openZone, viewport } from './harness.mjs';
 
+test('the gallery opens with bundled previews before requesting full reproductions', async t => {
+  const images = new Set();
+  const page = await openRoom(t, { beforeLoad: page => {
+    page.on('request', request => {
+      if (request.resourceType() === 'image') images.add(request.url());
+    });
+  } });
+  const artworkIds = await page.evaluate(() => window.__keynlockDebug.host.renderer.getUnifiedScene()
+    .getObjectByName('restored-frames').children.map(frame => frame.name.replace(/^restored-/, '')));
+  const filenames = [...images].map(url => new URL(url).pathname.split('/').at(-1));
+  assert.equal(artworkIds.length, 30);
+  assert.ok(artworkIds.every(id => filenames.some(name => name.startsWith(`${id}-`) && name.endsWith('.webp'))));
+  assert.equal([...images].some(url => url.includes('/assets/restoration/')), false);
+});
+
 test('an English browser gets the Lair in English, with a language switch', async t => {
   const page = await openRoom(t, { locale: 'en-US' });
   assert.equal(await page.title(), "KEYNLOCK · The team's lair");
@@ -59,8 +74,10 @@ test('an English page shows the player in English', async t => {
   assert.equal(await page.locator('#lair-music').getByRole('button', { name: 'Next track' }).count(), 1);
 });
 
-test('the room draws once per frame: no transmission pass and no per-frame shadow map', async t => {
+test('the idle room draws without a transmission pass or periodic shadow updates', async t => {
   const page = await openRoom(t);
+  await page.waitForFunction(() => window.__keynlockDebug.host.renderer.getUnifiedScene()
+    .getObjectByName('planning-vase-ceramic'));
   const state = await page.evaluate(() => {
     const scene = window.__keynlockDebug.host.renderer.getUnifiedScene();
     const transmissive = [];
@@ -72,8 +89,7 @@ test('the room draws once per frame: no transmission pass and no per-frame shado
   });
   // Any transmission material makes Three.js draw every opaque object again each frame.
   assert.deepEqual(state.transmissive, []);
-  // Count steady-state draws between shadow refreshes. Slow software WebGL can
-  // take over a second between frames, so control the clock used by the renderer.
+  // Advance past the former shadow refresh interval on every sampled frame.
   const passes = await page.evaluate(async () => {
     const gl = document.querySelector('#scene').getContext('webgl2');
     let target = null;
@@ -91,11 +107,11 @@ test('the room draws once per frame: no transmission pass and no per-frame shado
       await new Promise(requestAnimationFrame);
     };
     try {
-      await nextFrame(1100); // Allow the scheduled shadow refresh before sampling.
+      await nextFrame(1100); // Allow pending setup to render before sampling.
       await nextFrame(25);
       draws.clear();
       const frames = 3;
-      for (let index = 0; index < frames; index++) await nextFrame(25);
+      for (let index = 0; index < frames; index++) await nextFrame(1100);
       const totals = [...draws.values()].sort((a, b) => b - a);
       const threshold = (totals[0] ?? 0) * .3;
       const scenePasses = totals.filter(total => total >= threshold).length;
@@ -293,7 +309,8 @@ test('both SIKISI bird models load and the flock flies outside at different heig
 });
 
 test('the settings choose a quality level and a 60 FPS cap, and remember them', async t => {
-  const page = await openRoom(t);
+  // Exercise the actual change in buffer size between minimal and high quality.
+  const page = await openRoom(t, { deviceScaleFactor: 1 });
   await page.locator('#lair-visual-toggle').click();
   await page.locator('#quality-mode').waitFor();
   assert.deepEqual(await page.locator('#lair-visual-panel .visual-section > h3').allTextContents(), [
@@ -309,7 +326,22 @@ test('the settings choose a quality level and a 60 FPS cap, and remember them', 
   await page.waitForFunction(() => /Высокое/.test(document.querySelector('#quality-now').textContent));
   assert.ok(await bufferWidth() > minimal, 'a higher level draws more pixels');
   await page.locator('#fps-cap').check();
+  await page.evaluate(() => {
+    const { outlines } = window.__keynlockDebug;
+    window.outlineSettingsUpdates = [];
+    for (const key of ['setEnabled', 'setWidth', 'setMist']) {
+      const apply = outlines[key];
+      outlines[key] = value => {
+        window.outlineSettingsUpdates.push(key);
+        return apply(value);
+      };
+    }
+  });
+  await page.locator('#light-mist').press('ArrowRight');
+  assert.deepEqual(await page.evaluate(() => window.outlineSettingsUpdates), ['setMist']);
+  assert.equal(await page.locator('#light-mist-output').textContent(), '5%');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('keynlock-lair-visual-v1')));
   assert.equal(saved['quality-mode'], 'high');
   assert.equal(saved['fps-cap'], true);
+  assert.equal(saved['light-mist'], 5);
 });

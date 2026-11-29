@@ -1,7 +1,7 @@
 import { ATELIER_LAIR_EASEL_SCALE } from '@keynlock/atelier/room-assets';
 import { WORKSHOPS } from '../workshops/workshop-overlay.js';
 import { t } from '../i18n.js';
-import { ALCHEMY_Z, ATELIER_Z, ROOM_END, ROOM_FLOOR_Y, WORKBENCH_Z } from '../room-layout.js';
+import { ALCHEMY_X, ALCHEMY_Z, ATELIER_Z, ROOM_END, ROOM_FLOOR_Y, WORKBENCH_Z } from '../room-layout.js';
 
 const easelViewHeight = height => ROOM_FLOOR_Y + (height - ROOM_FLOOR_Y) * ATELIER_LAIR_EASEL_SCALE;
 export const ATELIER_EASELS = {
@@ -38,7 +38,7 @@ export const zoneDefinitions = {
     link: WORKSHOPS.alchemy.sourceUrl,
     // Fallback only. The loaded source laboratory supplies its actual orbit
     // position, pivot and 37° field of view when entering this workshop.
-    camera: [3.08, 2.45, ALCHEMY_Z], target: [6.99, 1.45, ALCHEMY_Z],
+    camera: [ALCHEMY_X - 3.78, 2.45, ALCHEMY_Z], target: [ALCHEMY_X + .13, 1.45, ALCHEMY_Z],
   },
   gramophone: {
     number: '05', kicker: t('СКРЫТАЯ КОЛЛЕКЦИЯ'), title: t('Музыка в Логове'),

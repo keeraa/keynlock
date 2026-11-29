@@ -1,9 +1,9 @@
 /* Focused painting view. */
-#scene canvas {
+#atelier-scene canvas {
   cursor: grab;
 }
 
-#scene canvas:active {
+#atelier-scene canvas:active {
   cursor: grabbing;
 }
 

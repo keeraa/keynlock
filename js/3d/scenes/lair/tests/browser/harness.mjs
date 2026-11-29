@@ -13,6 +13,7 @@ let server;
 let browser;
 let baseUrl;
 const channel = process.env.PLAYWRIGHT_CHROMIUM_CHANNEL;
+const testDeviceScaleFactor = Number(process.env.LAIR_TEST_DEVICE_SCALE_FACTOR) || 1;
 const webglArgs = process.platform === 'darwin'
   ? ['--enable-gpu', '--use-angle=metal']
   : ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
@@ -77,13 +78,16 @@ export async function expectSoon(check, message, timeout = 30000) {
   }
 }
 
-export async function openRoom(t, { locale = 'ru-RU', pointerLock = false, beforeLoad, startOnFoot = false } = {}) {
+export async function openRoom(t, {
+  locale = 'ru-RU', pointerLock = false, beforeLoad, startOnFoot = false,
+  deviceScaleFactor = testDeviceScaleFactor,
+} = {}) {
   // The headless shell rejects native pointer lock. Use full Chromium for that case.
   const roomBrowser = pointerLock && !channel
     ? await chromium.launch({ channel: 'chromium', args: browserArgs })
     : browser;
   if (roomBrowser !== browser) t.after(() => roomBrowser.close());
-  const context = await roomBrowser.newContext({ viewport, locale });
+  const context = await roomBrowser.newContext({ viewport, locale, deviceScaleFactor });
   if (roomBrowser === browser) t.after(() => context.close());
   await servePaintingsLocally(context);
   const page = await context.newPage();

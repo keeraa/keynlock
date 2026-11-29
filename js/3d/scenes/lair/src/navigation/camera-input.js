@@ -36,7 +36,7 @@ export function createCameraInput({ camera, controls, roomWalk, atelierView, han
   }
 
   function update(delta, now) {
-    updateApproach(delta);
+    updateApproach(delta, now);
     if (mode === 'walk') roomWalk.update(delta);
     else if (mode === 'room' || mode === 'atelier') {
       if (!atelierView.updateFlight(now)) controls.update();

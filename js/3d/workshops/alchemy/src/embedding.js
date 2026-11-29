@@ -30,6 +30,7 @@ export function createAlchemyEmbedding({ host }) {
     root.classList.add('lair-alchemy-embedded');
     root.inert = true;
     root.querySelectorAll('script').forEach(script => script.remove());
+    root.querySelector('#alchemy-drawing-settings')?.remove();
     translator.translateTree(root);
 
     inputPlane = document.createElement('div');

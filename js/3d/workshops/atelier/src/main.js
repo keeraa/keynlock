@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markWalkCollider } from '../../../core/navigation/walk-collider.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCartoonFilter } from './effects/cartoon-filter.js';
 import { WALL_COLUMNS, wallPaintingCategory } from './wall-layout.js';
@@ -44,7 +45,7 @@ const rendererHost = directRoot ? lair.renderer : null;
 const embedded = Boolean(rendererHost);
 let inRoomActive = false;
 const isRestorationActive = () => !embedded || inRoomActive;
-const stage = $('scene');
+const stage = $('atelier-scene');
 const performanceHUD = createPerformanceHUD({ fpsElement: $('fps-value'), polygonsElement: $('poly-value') });
 const excludedGalleryCategories = new Set(lair?.atelier.excludedGalleryCategories);
 const galleryColumns = WALL_COLUMNS.filter(({ id }) => !excludedGalleryCategories.has(id));
@@ -160,6 +161,7 @@ if (embedded) {
   // Their original tools and painting meshes stay in the same coordinate space.
   const bounds = new THREE.Box3();
   for (const { root } of [leftEasel, rightEasel]) {
+    markWalkCollider(root);
     root.position.z = -3.25;
     root.scale.setScalar(ATELIER_LAIR_EASEL_SCALE);
     root.position.y += .0385 - bounds.setFromObject(root, true).min.y;
@@ -371,8 +373,8 @@ document.addEventListener('visibilitychange', () => {
 function showToast(message) {
   clearTimeout(toastTimeout);
   $('toast-text').textContent = message;
-  $('toast').classList.add('show');
-  toastTimeout = setTimeout(() => $('toast').classList.remove('show'), 3400);
+  $('atelier-toast').classList.add('show');
+  toastTimeout = setTimeout(() => $('atelier-toast').classList.remove('show'), 3400);
 }
 
 // A small API for keyboard access to the original source controls. All UI
@@ -615,11 +617,11 @@ async function init() {
       await materialsReady;
       navigation.resize();
       requestAnimationFrame(animate);
-      setTimeout(() => $('loading').classList.add('hide'), 420);
+      setTimeout(() => $('atelier-loading').classList.add('hide'), 420);
     }
   } catch (error) {
     console.error('Ошибка загрузки репродукций:', error);
-    if (!embedded) $('loading').querySelector('small').textContent = t('НЕ УДАЛОСЬ ЗАГРУЗИТЬ КАРТИНЫ');
+    if (!embedded) $('atelier-loading').querySelector('small').textContent = t('НЕ УДАЛОСЬ ЗАГРУЗИТЬ КАРТИНЫ');
     lair?.atelier.reportStatus?.({ error: error?.message || t('Не удалось загрузить картину') });
   }
 }

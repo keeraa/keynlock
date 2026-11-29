@@ -7,22 +7,22 @@ export function wireWorkshopUI({ cartoonFilter, navigation, restorationInput, co
   leaveEaselFocus = () => navigation.leaveFocus() }) {
   function updateVisualSettings() {
     const toonOn = $('toon-enabled').checked;
-    const outlineOn = $('outline-enabled').checked;
+    const outlineOn = $('atelier-outline-enabled').checked;
     $('visual-master').checked = toonOn || outlineOn;
     $('toon-effect').classList.toggle('is-disabled', !toonOn);
     $('outline-effect').classList.toggle('is-disabled', !outlineOn);
-    for (const id of ['toon-strength', 'toon-steps']) $(id).disabled = !toonOn;
-    for (const id of ['outline-saturation', 'outline-thickness']) $(id).disabled = !outlineOn;
-    $('toon-strength-value').textContent = `${$('toon-strength').value}%`;
-    $('toon-steps-value').textContent = t('{steps} ступ.', { steps: $('toon-steps').value });
-    $('outline-saturation-value').textContent = `${$('outline-saturation').value}%`;
+    for (const id of ['atelier-toon-strength', 'atelier-toon-steps']) $(id).disabled = !toonOn;
+    for (const id of ['atelier-outline-saturation', 'outline-thickness']) $(id).disabled = !outlineOn;
+    $('toon-strength-value').textContent = `${$('atelier-toon-strength').value}%`;
+    $('toon-steps-value').textContent = t('{steps} ступ.', { steps: $('atelier-toon-steps').value });
+    $('outline-saturation-value').textContent = `${$('atelier-outline-saturation').value}%`;
     $('outline-thickness-value').textContent = `${$('outline-thickness').value} px`;
     cartoonFilter.setOptions({
       toon: toonOn,
-      toonStrength: Number($('toon-strength').value) / 100,
-      bands: Number($('toon-steps').value),
+      toonStrength: Number($('atelier-toon-strength').value) / 100,
+      bands: Number($('atelier-toon-steps').value),
       outline: outlineOn,
-      outlineStrength: Number($('outline-saturation').value) / 100,
+      outlineStrength: Number($('atelier-outline-saturation').value) / 100,
       outlineWidth: Number($('outline-thickness').value),
     });
   }
@@ -36,10 +36,10 @@ export function wireWorkshopUI({ cartoonFilter, navigation, restorationInput, co
   $('visual-master').addEventListener('input', () => {
     const enabled = $('visual-master').checked;
     $('toon-enabled').checked = enabled;
-    $('outline-enabled').checked = enabled;
+    $('atelier-outline-enabled').checked = enabled;
     updateVisualSettings();
   });
-  for (const id of ['toon-enabled', 'outline-enabled', 'toon-strength', 'toon-steps', 'outline-saturation', 'outline-thickness']) {
+  for (const id of ['toon-enabled', 'atelier-outline-enabled', 'atelier-toon-strength', 'atelier-toon-steps', 'atelier-outline-saturation', 'outline-thickness']) {
     $(id).addEventListener('input', updateVisualSettings);
   }
   updateVisualSettings();

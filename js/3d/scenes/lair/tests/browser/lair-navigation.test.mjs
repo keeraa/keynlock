@@ -49,6 +49,22 @@ test('first-person walking slides against furniture and walls, interacts, and re
   await page.keyboard.down('KeyW');
   await page.waitForFunction(z => window.__keynlockDebug.host.camera.position.z < z - .45, spawn[2]);
   await page.keyboard.up('KeyW');
+  await page.waitForFunction(() =>
+    window.__keynlockDebug.host.renderer.getUnifiedScene().getObjectByName('planning-chair'));
+  await page.evaluate(() => {
+    const { walk, host } = window.__keynlockDebug;
+    const renamed = [];
+    host.renderer.getUnifiedScene().traverse(object => {
+      if (!object.userData.walkCollider) return;
+      renamed.push([object, object.name]);
+      object.name = '';
+    });
+    try {
+      walk.refreshObstacles();
+    } finally {
+      for (const [object, name] of renamed) object.name = name;
+    }
+  });
   await page.evaluate(y => window.__keynlockDebug.host.camera.position.set(.25, y, 4.16), spawn[1]);
   await page.keyboard.down('KeyW');
   await page.waitForFunction(() => window.__keynlockDebug.host.camera.position.z < 4.05);
@@ -202,6 +218,17 @@ test('the Lair starts on foot and a zone opened from the walk returns to it', as
   await page.locator('#lair-music .music-controls__track-button').nth(2).dispatchEvent('click');
   assert.equal(await page.locator('#lair-music .music-controls__track[aria-current="true"]').count(), 1);
   assert.match(await page.locator('#lair-music .music-controls__track[aria-current="true"]').innerText(), /си-бемоль/);
+
+  // A zone chosen during the return flight supersedes the queued walk.
+  await page.evaluate(() => {
+    const { zones } = window.__keynlockDebug;
+    zones.open('gramophone');
+    zones.reset();
+    zones.open('alchemy');
+  });
+  await settleAlchemyCamera(page);
+  assert.equal(await page.locator('#room-walk-toggle').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('#alchemy-input-plane').isVisible(), true);
 });
 
 test('unlocked mouse movement turns the walker and real steps match the floor surface', async t => {
@@ -212,7 +239,8 @@ test('unlocked mouse movement turns the walker and real steps match the floor su
     const fetch = window.fetch.bind(window);
     window.fetch = async (...args) => {
       const response = await fetch(...args);
-      const surface = new URL(String(args[0]), location.href).pathname.match(/\/(wood|rug)-\d[^/]*\.wav$/)?.[1];
+      const recording = new URL(String(args[0]), location.href).pathname.match(/\/(wood-step|rug)-\d[^/]*\.wav$/)?.[1];
+      const surface = recording === 'wood-step' ? 'wood' : recording;
       if (surface) {
         const read = response.arrayBuffer.bind(response);
         response.arrayBuffer = async () => {
@@ -227,7 +255,10 @@ test('unlocked mouse movement turns the walker and real steps match the floor su
     BaseAudioContext.prototype.decodeAudioData = function (bytes, ...args) {
       return decode.call(this, bytes, ...args).then(async buffer => {
         const surface = files.get(bytes);
-        if (surface === 'wood') await woodReady;
+        if (surface === 'wood') {
+          await woodReady;
+          window.woodStepDecoded = true;
+        }
         if (surface) samples.set(buffer, surface);
         return buffer;
       });
@@ -253,8 +284,11 @@ test('unlocked mouse movement turns the walker and real steps match the floor su
   });
   await page.keyboard.down('KeyW');
   await page.waitForFunction(z => window.__keynlockDebug.host.camera.position.z < z - 1.25, startZ);
+  await page.keyboard.up('KeyW');
   assert.deepEqual(await page.evaluate(() => window.stepSurfaces), []);
   await page.evaluate(() => window.releaseWoodSteps());
+  await page.waitForFunction(() => window.woodStepDecoded);
+  await page.keyboard.down('KeyW');
   await page.waitForFunction(() => window.stepSurfaces.includes('wood'));
   await page.keyboard.up('KeyW');
 

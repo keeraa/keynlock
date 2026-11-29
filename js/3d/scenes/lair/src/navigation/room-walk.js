@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { createFootsteps } from '../../../../core/audio/footsteps.js';
+import { createLairFootsteps } from '../audio/lair-footsteps.js';
 import { t } from '../i18n.js';
 import { ROOM_END, ROOM_FLOOR_Y, ROOM_LENGTH } from '../room-layout.js';
 
@@ -12,30 +12,25 @@ const bodyRadius = .32;
 const lookSpeed = .0027;
 const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 const sprintKeys = new Set(['ShiftLeft', 'ShiftRight']);
-const furniture = new Set([
-  'main-arched-window-sill',
-  'planning-main-table', 'planning-chair', 'planning-sofa', 'gramophone-table', 'workbench-right-of-alchemy',
-  'planning-chair-right', 'planning-sofa-left', 'planning-armchair', 'planning-side-table', 'planning-bookcase',
-  'restoration-left-easel', 'restoration-right-easel',
-  'alchemy-main-tabletop', 'alchemy-lower-tabletop',
-]);
-
 /** @param {THREE.Scene} scene */
 function measureRoom(scene) {
-  const bounds = name => new THREE.Box3().setFromObject(scene.getObjectByName(name));
+  // Restoring can happen before the first render updates nested wall transforms.
+  scene.updateMatrixWorld(true);
+  const surfaces = {};
   const obstacles = [];
   scene.traverseVisible(object => {
-    if (furniture.has(object.name) || object.name.startsWith('planning-side-table-') ||
-      object.name.startsWith('leaning-canvas-back-')) {
-      obstacles.push(new THREE.Box3().setFromObject(object));
-    }
+    const role = object.userData.walkCollider;
+    if (!role) return;
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (role === 'obstacle') obstacles.push(bounds);
+    else surfaces[role] = bounds;
   });
   return {
-    minX: bounds('lair-wainscot-left-cap').max.x + bodyRadius,
-    maxX: bounds('lair-wainscot-right-cap').min.x - bodyRadius,
-    minZ: bounds('lair-wainscot-back-cap').max.z + bodyRadius,
-    maxZ: ROOM_END - bodyRadius,
-    rug: bounds('planning-rug'),
+    minX: surfaces['left-wall'].max.x + bodyRadius,
+    maxX: surfaces['right-wall'].min.x - bodyRadius,
+    minZ: surfaces['back-wall'].max.z + bodyRadius,
+    maxZ: surfaces['entrance-wall'].min.z - bodyRadius,
+    rug: surfaces.rug,
     obstacles,
   };
 }
@@ -73,7 +68,7 @@ export function createRoomWalk({ scene, camera, interaction, onMenu, onInteract 
   const lookHint = document.getElementById('room-walk-look');
   const targetHint = document.getElementById('room-walk-target');
   const keys = new Set();
-  const footsteps = createFootsteps(window);
+  const footsteps = createLairFootsteps(window);
   const rotation = new THREE.Euler(0, 0, 0, 'YXZ');
   const hasLock = () => document.pointerLockElement === interaction;
   const mouseAvailable = window.matchMedia('(any-pointer: fine)');

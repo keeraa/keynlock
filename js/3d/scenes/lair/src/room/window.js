@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markWalkCollider } from '../../../../core/navigation/walk-collider.js';
 import { makeCurtainLinenTexture } from './materials.js';
 import { loadCityWindowTextures } from './window-city-art.js';
 import { ROOM_WINDOW_WALL_Z } from '../room-layout.js';
@@ -112,7 +113,9 @@ export function buildWindow(kit) {
   }
   makeArchTrim(halfWidth - .05, straightHeight, archRise, .15, m.walnut, .19).name = 'main-arched-window-frame';
   makeArchTrim(halfWidth - .22, straightHeight - .05, archRise - .16, .048, m.oldBrass, .32);
-  box(window, 8.65, .22, .38, m.walnut, 0, -.02, .32, .035).name = 'main-arched-window-sill';
+  const sill = box(window, 8.65, .22, .38, m.walnut, 0, -.02, .32, .035);
+  sill.name = 'main-arched-window-sill';
+  markWalkCollider(sill);
   box(window, 8.01, .085, .13, m.oldBrass, 0, .13, .35);
   // All mullions meet the arched glazing: no floating rectangular top rail.
   for (const x of MULLION_X) {
@@ -150,8 +153,8 @@ export function buildWindow(kit) {
     cloth.name = `window-curtain-${sideName}`;
     cloth.userData.windAnimated = true;
     cloth.position.set(sign * 3.78, (curtainTop + curtainBottom) / 2, poleDepth + .01);
-    // The cloth sways every frame, but the shadow map is refreshed about once
-    // a second (lair-frame-loop.js): a casting curtain would leave a stepping shadow.
+    // The moving curtain is lit by the room, but does not cast into the
+    // cached contact shadow map.
     cloth.castShadow = false;
     cloth.receiveShadow = true;
     cloth.frustumCulled = false;

@@ -3,7 +3,7 @@
 // The renderer skins them into a single continuous jet; parcels are removed
 // only after crossing the receiver's open rim or spilling onto the table.
 export const JET_INTERVAL = 1 / 100;
-const GRAVITY = 9.81;
+export const JET_GRAVITY = 9.81;
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
 export function createLiquidJet(quota) {
@@ -55,9 +55,9 @@ export function advanceLiquidJet(jet, dt, receiver) {
       p.vx *= drag;
       p.vz *= drag;
       p.x += p.vx * h;
-      p.y += p.vy * h - GRAVITY * h * h * .5;
+      p.y += p.vy * h - JET_GRAVITY * h * h * .5;
       p.z += p.vz * h;
-      p.vy -= GRAVITY * h;
+      p.vy -= JET_GRAVITY * h;
       p.age += h;
 
       // Passing through the rim grants access to the *inside* of the vessel.

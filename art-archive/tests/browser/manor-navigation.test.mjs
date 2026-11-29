@@ -98,7 +98,7 @@ test('Lair → archive → Lair → archive retains paintings, modes and both ca
  await page.locator('#return-to-lair').click();await page.waitForURL(url=>url.pathname==='/lair/',{waitUntil:'commit'});await room();
  assert.equal(await page.locator('#room-walk-toggle').getAttribute('aria-pressed'),'true');
  const restored=await page.evaluate(()=>window.__keynlockDebug.host.camera.position.toArray());
- assert(restored.every((value,index)=>Math.abs(value-lairPosition[index])<.02),'walking position restored');
+ assert(restored.every((value,index)=>Math.abs(value-lairPosition[index])<.02),'walking position restored '+JSON.stringify({saved:lairPosition,restored}));
  await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/',{waitUntil:'commit'});await archive();
  assert.deepEqual(await page.evaluate(()=>({hanging:localStorage.getItem('keynlock-art-hanging-v1'),selection:localStorage.getItem('keynlock-painting-archive-1500-v1')})),progress);
  const returned=await page.evaluate(()=>window.archiveInspect().position);

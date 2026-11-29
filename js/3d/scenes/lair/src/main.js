@@ -14,6 +14,7 @@ import { ROOM_CENTER_Z, ROOM_END } from './room-layout.js';
 import { mountVisualSettings } from './ui/visual-settings.js';
 import { createSceneOutline } from './rendering/scene-outline.js';
 import { createQuality } from './rendering/quality.js';
+import { createAlchemyBackground } from './rendering/alchemy-background.js';
 import { mountWorkshopOverlay } from './workshops/workshop-overlay.js';
 import { createAtelierEmbedding } from '@keynlock/atelier/embedding';
 import { createAlchemyEmbedding } from '@keynlock/alchemy/embedding';
@@ -27,6 +28,7 @@ import { mountMusicDock } from './audio/music-dock.js';
 import { startLairFrames } from './lair-frame-loop.js';
 import './ui/performance.css';
 import { createZoneTransitions } from './navigation/zone-transitions.js';
+import { createAlchemyCamera, createWorkshopRoutes } from './navigation/workshop-routes.js';
 import { ATELIER_EASELS } from './navigation/zone-definitions.js';
 import { createRoomWalk } from './navigation/room-walk.js';
 import { createCameraInput } from './navigation/camera-input.js';
@@ -80,8 +82,7 @@ function setup() {
   renderer.toneMappingExposure = 1.10;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // Almost nothing in the room moves, so the shadow map is not redrawn every
-  // frame; lair-frame-loop refreshes it (see refreshShadows there).
+  // Keep the baked view until a caster or the active zone changes.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
 
@@ -112,7 +113,6 @@ function setup() {
   controls.zoomSpeed = .70;
 
   const lighting = addRoomLighting({ THREE, scene });
-  const roomLights = scene.children.filter(child => child.isLight);
   const { materials, visual } = createMaterials();
   const room = buildLair(scene, materials);
   room.animated.push(mountWindowBirds(scene, renderer, room.windowLight.birdPositions));
@@ -140,11 +140,17 @@ function setup() {
   // One full-screen ink pass for everything on screen (the Key Archive's outline).
   const outlines = createSceneOutline({ renderer, scene, camera });
   window.__keynlockDebug.outlines = outlines;
+  host.alchemy.registerTransparentInk = outlines.registerTransparentInk;
+  host.alchemy.registerPostEffectMask = outlines.registerPostEffectMask;
   // Pixel ratio, smoothing, the outline's normal pass and the 60 FPS cap.
   const quality = createQuality({ renderer, outline: outlines });
   quality.apply();
   const performancePanel = mountPerformancePanel({ document, renderer, scene, canvas });
-  const dayNight = createDayNight(night => { room.setNight(night); lighting.setNight(night); });
+  const dayNight = createDayNight(night => {
+    room.setNight(night);
+    lighting.setNight(night);
+    outlines.setMistNight(night);
+  });
   const roomWalk = createRoomWalk({
     scene, camera, interaction,
     onMenu: open => visualUI.setOpen(open),
@@ -191,20 +197,29 @@ function setup() {
     handleZoneKey: event => zoneTransitions.handleKey(event),
     handleAtelierKey: event => getWorkshopApi('atelier')?.input?.handleKey(event),
     handleAlchemyKey: event => getWorkshopApi('alchemy')?.input?.handleKey(event),
-    updateApproach: delta => zoneTransitions.updateApproach(delta),
+    updateApproach: (delta, now) => zoneTransitions.updateApproach(delta, now),
   });
   host.atelier.setStrokeInputBlocked = blocked => cameraInput.setAtelierInputBlocked('stroke', blocked);
   let archiveLocation=null;
+  const alchemyCamera = createAlchemyCamera({ camera, controls, canvas, rendererHost });
+  const alchemyBackground = createAlchemyBackground({ camera, outlines, focusTarget: controls.target });
+  const workshopRoutes = createWorkshopRoutes({ scene, atelierView, alchemyCamera, alchemyBackground, app });
   const zoneTransitions = createZoneTransitions({
     openLocation:id=>id==='paintingArchive'&&(archiveLocation?.open()??false),
-    scene, camera, controls, canvas, interaction, renderer, rendererHost,
-    workshopOverlay, atelierView, visualUI, homePosition, homeTarget, roomMinDistance,
-    roomLights, cameraInput, quality, outlines,
+    camera, controls, interaction, rendererHost, workshopOverlay, workshopRoutes,
+    visualUI, homePosition, homeTarget, roomMinDistance, cameraInput,
+    cancelWorkshopFlight: atelierView.cancelFlight, leaveGallery: atelierView.leaveGallery,
   });
   window.__keynlockDebug.zones = zoneTransitions;
-  host.alchemy.manipulate = zoneTransitions.manipulateAlchemy;
-  host.alchemy.setBackgroundBlur = zoneTransitions.setAlchemyBackgroundBlur;
-  host.alchemy.resetCamera = zoneTransitions.resetAlchemyCamera;
+  host.alchemy.manipulate = gesture => {
+    if (zoneTransitions.current() === 'alchemy' && !zoneTransitions.isTransitioning()) alchemyCamera.manipulate(gesture);
+  };
+  host.alchemy.setBackgroundBlur = alchemyBackground.setLabBlur;
+  host.alchemy.resetCamera = () => {
+    if (zoneTransitions.current() !== 'alchemy') return;
+    const pose = alchemyCamera.getPose();
+    if (pose) zoneTransitions.jumpToPose(pose);
+  };
   // Let the overlay register workshop readiness before the loading screen
   // starts warming up their shaders.
   mountInitialLoading({
@@ -223,7 +238,7 @@ function setup() {
       roomWalk.refreshObstacles();
       visual.adoptPaintedMaterials(getWorkshopApi('alchemy')?.look?.paintedMaterials?.());
     },
-    precompileWorkshopLighting: zoneTransitions.precompileWorkshopLighting,
+    precompileScene: outlines.compileScene,
   });
   atelierView.bind();
   // The game starts on foot at the entrance; ?start=overview opens the
@@ -248,7 +263,7 @@ function setup() {
   resize();
   archiveLocation=mountArchiveLocation({window,document,camera,controls,cameraInput,roomWalk,zoneTransitions});
   const returnButton = createReturnButton({ button: document.querySelector('#reset-camera'), t });
-  const frames=startLairFrames({ scene, camera, controls, renderer, rendererHost, room, outlines, quality, dayNight,
+  const frames=startLairFrames({ scene, camera, renderer, rendererHost, room, outlines, quality, dayNight,
     zoneTransitions, zoneInteraction, cameraInput, atelierView, workshopOverlay, visualUI, performancePanel,
     returnButton });
   const lifecycle=createSceneLifecycle({enter:()=>{frames.setPaused(false);roomWalk.setMenuOpen(false);},pause:()=>{frames.setPaused(true);roomWalk.setMenuOpen(true);},save:()=>archiveLocation.capture(),dispose:()=>{archiveLocation.dispose();frames.dispose();workshopOverlay.dispose();playerPanel.dispose();renderer.dispose();renderer.forceContextLoss();}});

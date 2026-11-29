@@ -35,6 +35,68 @@ test('the built Lair pours reagents into a vessel on its transformed alchemy tab
   assert.ok(Math.abs(sources.find(source => source.id === 'red').volume - 75) < .1);
 });
 
+test('leaving alchemy mid-pour restores the source and keeps the deposited liquid', async t => {
+  const page = await openRoom(t);
+  await enterAlchemy(page);
+  await settleAlchemyCamera(page);
+
+  await page.evaluate(() => {
+    const debug = window.__keynlockDebug;
+    const api = debug.workshop('alchemy');
+    const host = debug.host.renderer;
+    const lab = host.getUnifiedScene().getObjectByName('keynlock-world-alchemy:main');
+    const bottle = lab.getObjectByName('alchemy-bottle-stannum');
+    const stopper = bottle.getObjectByName('alchemy-bottle-stopper');
+    const snapshot = () => {
+      const { receivers, sources, recipeTimeline } = api.getState();
+      return {
+        source: sources.find(item => item.id === 'stannum').volume,
+        received: receivers.find(item => item.id === 'right').volume,
+        stopped: stopper.parent === bottle,
+        position: bottle.position.toArray(),
+        angle: bottle.rotation.z,
+        stream: Boolean(lab.getObjectByName('alchemy-pour-stream')?.visible),
+        timeline: recipeTimeline,
+      };
+    };
+    window.pourBefore = snapshot();
+    window.readPourState = snapshot;
+    const step = host.stepWorldRuntime;
+    window.resumePourSimulation = () => { host.stepWorldRuntime = step; };
+    host.stepWorldRuntime = now => {
+      if (window.pourInFlight && api.lifecycle.isActive()) return;
+      step(now);
+      const state = snapshot();
+      if (state.stream && state.received > 0 && state.received < 20) window.pourInFlight = state;
+    };
+    api.transfer('stannum', 'right');
+  });
+  await page.waitForFunction(() => window.pourInFlight);
+  const { before, inFlight } = await page.evaluate(() => ({
+    before: window.pourBefore, inFlight: window.pourInFlight,
+  }));
+  assert.equal(inFlight.stopped, false);
+  assert.notEqual(inFlight.angle, 0);
+  assert.ok(before.source - inFlight.source > inFlight.received);
+
+  await page.getByRole('button', { name: 'Вернуться в логово' }).click();
+  const exited = await page.evaluate(() => window.readPourState());
+  assert.equal(exited.stream, false);
+  assert.equal(exited.stopped, true);
+  assert.equal(exited.angle, 0);
+  assert.deepEqual(exited.position, before.position);
+  assert.equal(exited.received, inFlight.received);
+  assert.deepEqual(exited.timeline, inFlight.timeline);
+  assert.ok(Math.abs(exited.source + exited.received - before.source) < .001);
+
+  await page.evaluate(() => window.resumePourSimulation());
+  await enterAlchemy(page);
+  assert.deepEqual(await page.evaluate(() => window.readPourState()), exited);
+  assert.equal(await page.evaluate(() => window.__keynlockDebug.workshop('alchemy').transfer('red', 'right')), true);
+  await page.waitForFunction(volume => window.__keynlockDebug.workshop('alchemy').getState()
+    .receivers.find(item => item.id === 'right').volume >= volume + 24.9, exited.received);
+});
+
 test('the burner accounts for active time when returning to the lab', async t => {
   const page = await openRoom(t);
   await enterAlchemy(page);
@@ -176,8 +238,43 @@ test('switching workshops returns the shared camera, input, and lights to the ro
   const lab = await page.evaluate(readRoom);
   assert.equal(lab.controls.enabled, false);
   assert.deepEqual(lab.roomLights, home.roomLights, "the room lights the lab too (one set of lights)");
-  assert.ok(lab.alchemyLights > 0);
+  assert.equal(lab.alchemyLights, 0, 'the embedded lab uses the room lights alone');
   assert.equal(lab.atelierLights, 0);
+  assert.equal(await page.locator('#alchemy-drawing-settings').count(), 0);
+  const bottles = await page.evaluate(() => {
+    const { host } = window.__keynlockDebug;
+    const lab = host.renderer.getUnifiedScene().getObjectByName('keynlock-world-alchemy');
+    const table = lab.getObjectByName('alchemy-lower-tabletop');
+    const worldY = (mesh, edge) => {
+      mesh.geometry.computeBoundingBox();
+      return mesh.localToWorld(mesh.position.clone().set(0, mesh.geometry.boundingBox[edge].y, 0)).y;
+    };
+    const tabletop = worldY(table, 'max');
+    const gaps = [];
+    let holders = 0, toonMeshes = 0;
+    lab.traverse(object => {
+      if (object.name === 'alchemy-bottle-glass') gaps.push(worldY(object, 'min') - tabletop);
+      if (object.name.startsWith('bottle-holder-')) holders++;
+      if (object.material?.isMeshToonMaterial) toonMeshes++;
+    });
+    return { gaps, holders, toonMeshes };
+  });
+  assert.equal(bottles.holders, 0);
+  assert.equal(bottles.toonMeshes, 0);
+  assert.equal(bottles.gaps.length, 7);
+  assert.ok(bottles.gaps.every(gap => Math.abs(gap) < .001), 'all seven glass bases meet the shelf');
+  const glassInk = () => page.evaluate(() => window.__keynlockDebug.workshop('alchemy').getState().glassOutlineVisible);
+  async function enableRoomInk(enabled) {
+    await page.locator('#outline-enabled').evaluate((input, checked) => {
+      input.checked = checked;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, enabled);
+  }
+  assert.equal(await glassInk(), true);
+  await enableRoomInk(false);
+  assert.equal(await glassInk(), false);
+  await enableRoomInk(true);
+  assert.equal(await glassInk(), true);
   // The lab's «Размытие фона» is the shared depth blur of the Lair's outline pass.
   const blurred = () => window.__keynlockDebug.outlines.isBackgroundBlurred();
   await page.waitForFunction(blurred);
@@ -212,7 +309,23 @@ test('switching workshops returns the shared camera, input, and lights to the ro
   await reset.click();
   await assertHome();
 
-  await enterAlchemy(page);
+  // A slow frame must not extend the second entry into a long camera flight.
+  const secondEntry = await page.evaluate(() => {
+    const { zones, host, workshop } = window.__keynlockDebug;
+    const startOrientation = host.camera.quaternion.clone();
+    zones.open('alchemy');
+    const started = performance.now();
+    zones.updateApproach(.05, started + 100);
+    const firstTurn = startOrientation.angleTo(host.camera.quaternion);
+    const stillApproaching = zones.isTransitioning();
+    zones.updateApproach(.05, started + 900);
+    const totalTurn = startOrientation.angleTo(host.camera.quaternion);
+    return { firstTurn, totalTurn, stillApproaching,
+      arrived: !zones.isTransitioning(), active: workshop('alchemy').lifecycle.isActive() };
+  });
+  const { firstTurn, totalTurn, ...entryStatus } = secondEntry;
+  assert.deepEqual(entryStatus, { stillApproaching: true, arrived: true, active: true });
+  assert.ok(firstTurn > 0 && firstTurn < totalTurn * .12, 'the camera eases into the turn');
   await page.getByRole('button', { name: 'Вернуться в логово' }).click();
   await assertHome();
 
@@ -240,6 +353,16 @@ test('the room hosts both workshops on one canvas through the host contract', as
   await page.waitForFunction(() => window.__keynlockDebug.workshop('atelier')?.bridge?.isReady()
     && window.__keynlockDebug.workshop('atelier')?.status.get().galleryReady
     && window.__keynlockDebug.workshop('alchemy')?.status.get().ready);
+  const duplicateIds = await page.evaluate(() => {
+    const seen = new Set();
+    const duplicates = new Set();
+    for (const { id } of document.querySelectorAll('[id]')) {
+      if (seen.has(id)) duplicates.add(id);
+      seen.add(id);
+    }
+    return [...duplicates];
+  });
+  assert.deepEqual(duplicateIds, [], 'the room and both workshop interfaces have distinct DOM IDs');
   // One visible WebGL canvas: the workshops draw through the room's renderer.
   const visibleCanvases = await page.evaluate(() => [...document.querySelectorAll('canvas')].filter(canvas => {
     const box = canvas.getBoundingClientRect();
@@ -288,6 +411,11 @@ test('the room hosts both workshops on one canvas through the host contract', as
     const alchemyTable = scene.getObjectByName('alchemy-main-tabletop');
     const alchemyTop = range(alchemyTable, 'y').max;
     const alchemySpan = range(alchemyTable, 'z');
+    const lowerTable = scene.getObjectByName('alchemy-lower-tabletop');
+    const lowerDepth = range(lowerTable, 'x');
+    const riserDepth = range(scene.getObjectByName('alchemy-table-riser'), 'x');
+    const jointOverlap = Math.min(lowerDepth.max, riserDepth.max) - Math.max(lowerDepth.min, riserDepth.min);
+    const tableWallGap = range(scene.getObjectByName('lair-wainscot-right-panel'), 'x').min - range(alchemyTable, 'x').max;
     const shift = 1.5 * (alchemySpan.max - alchemySpan.min);
     const center = name => scene.getObjectByName(name).getWorldPosition(point).z;
     const easelNames = ['restoration-left-easel', 'restoration-right-easel'];
@@ -325,6 +453,9 @@ test('the room hosts both workshops on one canvas through the host contract', as
       alchemyTableOnFloor: alchemyFeet.length === 4
         && alchemyFeet.every(foot => Math.abs(range(foot, 'y').min - .0385) < .005),
       alchemyTableLowered: Math.abs(alchemyTop - .0385 - .95) < .005,
+      alchemyTableJoin: jointOverlap > .07 &&
+        Math.abs(alchemyTable.geometry.parameters.height - lowerTable.geometry.parameters.height) < .001,
+      alchemyTableAtWall: Math.abs(tableWallGap - .10) < .01,
       workshopSpacing: Math.abs(easelCenter - (10.35 - shift)) < .01
         && Math.abs(center('alchemy-main-tabletop') - (11.20 - shift)) < .01
         && Math.abs(center(workbench.name) - center('alchemy-main-tabletop') - 4.90) < .01
@@ -335,7 +466,8 @@ test('the room hosts both workshops on one canvas through the host contract', as
   });
   assert.deepEqual(supports, {
     galleryFitsBelowBeam: true, shelfBrackets: true, galleryColumns: 8, galleryMounted: true, atelierTableRemoved: true, smallerEaselsOnFloor: true,
-    alchemyTableOnFloor: true, alchemyTableLowered: true, workshopSpacing: true, roomShortened: true,
+    alchemyTableOnFloor: true, alchemyTableLowered: true, alchemyTableJoin: true, alchemyTableAtWall: true,
+    workshopSpacing: true, roomShortened: true,
   });
 
   // The FPS button opens the performance panel; the triangle row shows where they are.

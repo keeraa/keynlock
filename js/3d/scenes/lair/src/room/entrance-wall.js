@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { markWalkCollider } from '../../../../core/navigation/walk-collider.js';
 import { ROOM_END, ROOM_FLOOR_Y, ROOM_WALL_BASE_Y, ROOM_WALL_TOP_Y } from '../room-layout.js';
 import { t } from '../i18n.js';
 
@@ -88,6 +89,7 @@ export function buildEntranceWall(kit) {
   uv.needsUpdate = true;
   const wall = new THREE.Mesh(geometry, m.plaster);
   wall.name = 'lair-entrance-wall-plaster';
+  markWalkCollider(wall, 'entrance-wall');
   wall.position.z = -THICKNESS / 2;
   wall.receiveShadow = true;
   group.add(wall);

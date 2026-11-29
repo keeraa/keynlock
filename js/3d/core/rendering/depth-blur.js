@@ -31,7 +31,8 @@ const vertexShader = /* glsl */`
 
 const fragmentShader = /* glsl */`
   uniform sampler2D tSource;
-  uniform sampler2D tDepth;
+  uniform sampler2D tDepth, tSharpMask;
+  uniform float uHasSharpMask;
   uniform vec2 uTexel;
   uniform vec2 uDirection;
   uniform float uNear, uFar, uFocus, uBlurRadius, uBlurNear, uBlurFar, uPremultiplied;
@@ -46,6 +47,7 @@ const fragmentShader = /* glsl */`
     vec4 color = texture2D(tSource, uv);
     if (uPremultiplied > 0.5) return color;
     float mask = keynlockBackgroundMask(eyeDepth(uv), uFocus, uBlurNear, uBlurFar);
+    if (uHasSharpMask > .5) mask *= 1.0 - texture2D(tSharpMask, uv).a;
     return vec4(color.rgb * mask, mask);
   }
   void main() {
@@ -74,7 +76,7 @@ export function createDepthBlur({ THREE, renderer }) {
   });
   const horizontal = makeTarget(), vertical = makeTarget();
   const uniforms = {
-    tSource: { value: null }, tDepth: { value: null },
+    tSource: { value: null }, tDepth: { value: null }, tSharpMask: { value: null }, uHasSharpMask: { value: 0 },
     uTexel: { value: new THREE.Vector2(1, 1) }, uDirection: { value: new THREE.Vector2(1, 0) },
     uNear: { value: .1 }, uFar: { value: 100 }, uFocus: { value: 0 },
     uBlurRadius: { value: 6 }, uBlurNear: { value: 1 }, uBlurFar: { value: 3 }, uPremultiplied: { value: 0 },
@@ -97,11 +99,13 @@ export function createDepthBlur({ THREE, renderer }) {
 
   /**
    * @param {{ color: import('three').Texture, depth: import('three').Texture, camera: import('three').PerspectiveCamera,
-   *   focus: number, radius: number, near: number, far: number }} pass
+   *   focus: number, radius: number, near: number, far: number, sharpMask?: import('three').Texture | null }} pass
    *   radius in CSS pixels; near/far: how far past the focus the blur begins and is full.
    */
-  function render({ color, depth, camera, focus, radius, near, far }) {
+  function render({ color, depth, camera, focus, radius, near, far, sharpMask = null }) {
     uniforms.tDepth.value = depth;
+    uniforms.tSharpMask.value = sharpMask;
+    uniforms.uHasSharpMask.value = sharpMask ? 1 : 0;
     uniforms.uNear.value = camera.near;
     uniforms.uFar.value = camera.far;
     uniforms.uFocus.value = focus;

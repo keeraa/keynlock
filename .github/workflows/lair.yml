@@ -1,8 +1,10 @@
 name: Lair and workshops
 on:
   push:
+    branches: [main]
     paths:
       - 'js/3d/scenes/lair/**'
+      - 'js/3d/scenes/workbench/**'
       - 'js/3d/workshops/**'
       - 'js/3d/core/**'
       - 'js/3d/shared/materials/**'
@@ -12,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'js/3d/scenes/lair/**'
+      - 'js/3d/scenes/workbench/**'
       - 'js/3d/workshops/**'
       - 'js/3d/core/**'
       - 'js/3d/shared/materials/**'
@@ -19,11 +22,20 @@ on:
       - 'js/3d/package-lock.json'
       - '.github/workflows/lair.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lair:
     runs-on: ubuntu-latest
-    # Software WebGL makes each browser test take minutes on CI.
-    timeout-minutes: 40
+    # Each shard gets its own runner because software WebGL is CPU-bound.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: Lair browser (${{ matrix.shard }}/3)
     # js/3d is an npm workspace: the Lair and the workshop packages share one install.
     defaults:
       run:
@@ -52,4 +64,7 @@ jobs:
       - name: Install Chromium and system libraries
         run: npx playwright install --with-deps chromium
       - name: Browser tests
-        run: npm run test:browser -w keynlock-lair
+        working-directory: js/3d/scenes/lair
+        run: |
+          npm run build
+          node --test --test-shard=${{ matrix.shard }}/3 tests/browser/*.test.mjs

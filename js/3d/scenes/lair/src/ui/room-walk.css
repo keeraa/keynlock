@@ -50,30 +50,27 @@
   gap: 6px 16px;
   padding: 8px 12px;
   max-width: 100%;
-  border: 1px solid #99815a80;
-  border-radius: 5px;
-  background: #1b221ee8;
-  color: #e9d9bc;
+  color: #f1e3c6;
+  text-shadow: 0 1px 2px #0c1210, 0 0 8px #0c1210cc;
   font-size: 12px;
   line-height: 1.3;
 }
 
 .room-walking .scene-hotspots,
 .room-walking .interaction-hint,
-.room-walking .zone-nav,
 .room-walking #wall-collection-entry {
   display: none;
 }
 
 .room-walking #scene-interaction {
-  cursor: grab !important;
+  cursor: none !important;
 }
 
-.room-walk-locked #scene-interaction {
-  cursor: none !important;
+.room-walk-paused #scene-interaction {
+  cursor: default !important;
 }
 
 @media (max-width: 730px) {
   #room-walk-toggle { font-size: 9px; }
-  #room-walk-instructions:not([hidden]) { font-size: 10px; }
+  #room-walk-instructions:not([hidden]) { padding-inline: 76px; font-size: 10px; }
 }

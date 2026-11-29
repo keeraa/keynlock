@@ -1,3 +1,4 @@
+import {workbenchRendererHost} from './renderer-host-bridge.js';
 import * as THREE from '../vendor/three.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {RoundedBoxGeometry} from '../vendor/RoundedBoxGeometry.js';
@@ -42,7 +43,8 @@ function makeTextLabel(THREE,text,color='#d5bd8c'){
 }
 
 export function createWorkshopScene(canvas){
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  const host=workbenchRendererHost();
+  const renderer=host?.createRenderer('workbench',canvas)||new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));
   renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
   renderer.setClearColor(0x101f25,1);
@@ -53,7 +55,8 @@ export function createWorkshopScene(canvas){
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x14242b,.023);
   const camera=new THREE.PerspectiveCamera(40,canvas.clientWidth/canvas.clientHeight,.04,100);
-  const assemblyOutline=createCartoonFilter({THREE,renderer,scene,camera});
+  host?.registerWorldScene('workbench',{scene,camera});
+  const assemblyOutline=host?{setOptions(){},resize(){},dispose(){},render(){renderer.render(scene,camera);return {triangles:renderer.info.render.triangles};}}:createCartoonFilter({THREE,renderer,scene,camera});
   assemblyOutline.setOptions({toon:false,outline:true,outlineStrength:.85,outlineWidth:1.3});
   const assemblySnow=createFloatingParticles({THREE,scene,pixelRatio:renderer.getPixelRatio()});
   assemblySnow.particles.visible=false;

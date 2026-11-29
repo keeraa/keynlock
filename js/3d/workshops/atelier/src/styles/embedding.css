@@ -55,7 +55,7 @@
   min-height: 0;
 }
 #atelier-embedded-app .main {overflow: visible}
-#atelier-embedded-app .workbench {overflow: visible; border: 0; box-shadow: none}
+#atelier-embedded-app .workbench {position: relative; overflow: visible; border: 0; box-shadow: none}
 #atelier-embedded-app .workbench-toggle {display: flex !important; top:-29px}
 #atelier-embedded-app .workbench-content {
   display: block;
@@ -66,10 +66,54 @@
 #atelier-embedded-app .workbench-content[hidden] {display: none !important}
 #atelier-embedded-app .workbench-intro {display: none}
 #atelier-embedded-app .workbench-main {
-  grid-template-columns: repeat(3,minmax(0,1fr)) minmax(150px,.6fr);
-  gap: 18px;
-  padding: 13px 2.1% 14px;
+  /* Three colour sliders, the likeness and the overall readiness (moved here
+     from the restoration row by the Lair, atelier-view.js). */
+  grid-template-columns: repeat(3,minmax(0,1fr)) minmax(150px,.55fr) minmax(120px,.45fr);
+  gap: 22px;
+  padding: 8px 2.1% 9px;
+  width: 82%;
 }
+#atelier-embedded-app .slider-panel {padding-top: 2px}
+#atelier-embedded-app .slider-header {margin-bottom: 10px}
+#atelier-embedded-app .slider-ends {display: none}
+#atelier-embedded-app .score-line {margin: 3px 0 5px}
+#atelier-embedded-app .score-line strong {font-size: 34px}
+#atelier-embedded-app .score-comment {margin-top: 4px}
+#atelier-embedded-app .workbench-main .restoration-feedback {
+  align-self: stretch;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  padding-left: 22px;
+  border-left: 1px solid #d7c8ad;
+}
+#atelier-embedded-app .workbench-main .restoration-feedback strong {font-size: 34px; line-height: .9}
+#atelier-embedded-app .restoration-feedback small,
+#atelier-embedded-app .restoration-row-heading {display: none}
+/* The tab sits behind the panel: the panel's top edge runs across its foot. */
+#atelier-embedded-app {border-top: 0}
+#atelier-embedded-app .workbench::before {
+  content: "";
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #c9ae7b;
+  box-shadow: 0 -3px 9px #2b1b1430;
+  pointer-events: none;
+}
+#atelier-embedded-app .workbench.is-collapsed::before {display: none}
+/* In the Lair: no painting thumbnails (the collection chooses); the colours
+   and the reset live in the top right corner; the hints are 20 % smaller and
+   the Lair's original/copy stepper sits beside them. */
+#atelier-embedded-app .art-list, #atelier-embedded-app .workbench-footer {display: none}
+#atelier-embedded-app .restoration-row .keyboard-tip {margin-left: auto}
+#atelier-embedded-app .keyboard-tip {gap: 8px; font-size: 8px}
+#atelier-embedded-app .keyboard-tip .keycap {padding: 3px 6px; font-size: 7px}
 #atelier-embedded-app .restoration-row {padding: 8px 2.1%; gap: 12px; min-height: 0}
 #atelier-embedded-app .workbench-footer {padding: 7px 2.1% 9px; min-height: 0; gap: 10px}
 #atelier-embedded-app:has(.workbench.is-collapsed) {
@@ -111,8 +155,41 @@
     inset: auto 0 0;
     width: 100%;
   }
-  #atelier-embedded-app .workbench-main {grid-template-columns: repeat(2,minmax(0,1fr));gap:12px;padding:12px 10px}
+  #atelier-embedded-app .workbench-main {grid-template-columns: repeat(2,minmax(0,1fr));gap:12px;padding:12px 10px;width:100%}
+  #atelier-embedded-app .workbench-main .restoration-feedback {padding-left:12px}
   #atelier-embedded-app .workbench-content {max-height:60vh}
   #atelier-embedded-app .restoration-row {padding:8px 10px}
   #atelier-embedded-app .workbench-footer {padding:8px 10px}
+}
+
+/* Controls the Atelier puts into the Lair's places (embedded-layout.js). */
+.atelier-slot--header #collection-footer {
+  border: 1px solid rgba(223,195,144,.32); color: #e2ceaa; background: rgba(16,24,21,.78);
+  padding: 0 15px; font: 700 10px Manrope, Arial, sans-serif; letter-spacing: .10em; white-space: nowrap; cursor: pointer;
+}
+.atelier-slot--header #collection-footer:hover {background: #342c21}
+.atelier-slot--header #collection-footer .collection-total {color: #bc9a68; margin: 0 3px}
+.atelier-slot--corner {color: #f3e1c0; text-shadow: 0 1px 3px #160e0bf0, 0 2px 10px #160e0b}
+.atelier-slot--corner .wood-pickers {display: flex; gap: 14px}
+.atelier-slot--corner .wood-picker {display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0}
+.atelier-slot--corner .wood-picker-title {font: 700 8px/1.3 Manrope, Arial, sans-serif; letter-spacing: .13em; color: #e2c595; padding: 0}
+.atelier-slot--corner .wood-options {display: flex; gap: 4px}
+.atelier-slot--corner .wood-option {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none;
+  color: #d7c3a2; opacity: .62; cursor: pointer; text-shadow: inherit; transition: opacity .17s;
+}
+.atelier-slot--corner .wood-option:hover, .atelier-slot--corner .wood-option.selected {opacity: 1}
+.atelier-slot--corner .wood-option.selected small {color: #fff0d0; font-weight: 700}
+.atelier-slot--corner .wood-option img {display: block; width: 30px; height: 24px; object-fit: cover; border: 0; box-shadow: 0 1px 5px #160e0b99}
+.atelier-slot--corner .wood-option[data-wood="0"] img {filter: saturate(.71) contrast(.94)}
+.atelier-slot--corner .wood-option[data-wood="1"] img {filter: saturate(.91) contrast(.72) brightness(1.03)}
+.atelier-slot--corner .wood-option small {font: 8px/1 Manrope, Arial, sans-serif}
+.atelier-slot--corner #reset-button {
+  align-self: center; border: 0; background: none; padding: 4px 0; color: #f0dab7; text-shadow: inherit;
+  font: 700 9px Manrope, Arial, sans-serif; letter-spacing: .12em; cursor: pointer;
+}
+.atelier-slot--corner #reset-button:hover {color: #fff0cf; text-decoration: underline}
+@media (max-width: 660px) {
+  .atelier-slot--corner .wood-pickers {gap: 8px}
+  .atelier-slot--corner .wood-option img {width: 24px; height: 19px}
 }

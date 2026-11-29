@@ -57,6 +57,7 @@ test('mouse gestures pan empty assembly and gear space while preserving part ges
     filing:false,cameraDragging:false};
   let hit=null;
   const scene={
+    setFiling:()=>{},
     hitTest:()=>hit,
     beginCameraPan:(...args)=>{calls.push(['begin',...args]);return true;},
     moveCameraPan:(...args)=>calls.push(['move',...args]),
@@ -121,7 +122,7 @@ test('remounting while a camera gesture is active releases the captured pointer'
   canvas.releasePointerCapture=id=>captured.delete(id);
   let ended=0;
   const state={mode:'assembly',testing:false,cameraDragging:false};
-  const scene={beginCameraPan:()=>true,endCameraPan:()=>{ended++;}};
+  const scene={setFiling:()=>{},beginCameraPan:()=>true,endCameraPan:()=>{ended++;}};
   const dispose=installWorkbenchInput({canvas,state,scene,save:()=>{},toast:()=>{},
     measuredCuts:()=>[],inspectCurrentKey:()=>({brokenAt:-1}),selectCut:()=>{},
     renderCuts:()=>{},releaseCapture:id=>canvas.releasePointerCapture(id),

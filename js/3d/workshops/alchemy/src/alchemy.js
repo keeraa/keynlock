@@ -24,6 +24,7 @@ import { createAlchemyRuntime } from './runtime-host.js';
 import { ALCHEMY_TABLE } from './table-dimensions.js';
 import { getWorkshopHost, publishWorkshopApi } from '../../../core/host/workshop-host.js';
 import { mergeStaticMeshes } from '../../../core/rendering/merge-static.js';
+import { createDust } from '../../../core/rendering/dust.js';
 import { t, translator } from './i18n.js';
 
 // The standalone page translates itself; in the Lair the embedding has
@@ -44,6 +45,7 @@ const $ = id => id === 'experience' && alchemyRoot !== document
   : alchemyRoot.querySelector(`#${id}`);
 const queryAll = selector => alchemyRoot.querySelectorAll(selector);
 const canvas = $('scene');
+let labDust = null;
 const runtime = createAlchemyRuntime({ THREE, canvas,
   onActiveChange: active => lair?.alchemy.reportStatus?.({ active }),
 });
@@ -158,7 +160,6 @@ const stickerLoader = new THREE.TextureLoader();
 const stickerTextureCache = new Map();
 let currentGlassFinish = 'watercolor';
 const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
-const particles = [];
 const interactionMeshes = [];
 const sourceObjects = [];
 const receivers = [];
@@ -188,7 +189,6 @@ let elapsed = 0;
 let toastTimer = 0;
 let fpsWindow = 0;
 let fpsFrames = 0;
-let particleStepAccumulated = 0;
 const lastContourCameraMatrix = new THREE.Matrix4();
 let contoursInitialized = false;
 
@@ -218,12 +218,16 @@ mergeStaticMeshes(scene, { keep });
 mergeStaticMeshes(backgroundScene, { keep });
 const visuals = createAlchemyFilters({scene,renderer,
   materials:{iron,oldBrass,brass,polishedBrass,wood,darkWood,blackWood,corkMat},
-  document,textureLoader:new THREE.TextureLoader(),contours:[...glassContours,...liquidContours]});
+  document,textureLoader:new THREE.TextureLoader(),contours:[...glassContours,...liquidContours],
+  // In the Lair the room's one outline draws wood and metal; see visuals.js.
+  meshOutlines:!runtime.embedded});
 for (const id of Object.keys(GLASS_FINISHES)) $('glass-' + id).addEventListener('click', () => {
   selectGlassFinish(id);
 });
 const visualPanel = createVisualPanel({$,queryAll,visuals,woodAssets:WOOD_FINISH_ASSETS,
-  selectWallFinish,selectWoodFinish,setLightDirection,setLightStrength,setSunbeam,setBackgroundBlur,
+  selectWallFinish,selectWoodFinish,
+  // In the Lair the tile buttons paint the room's right wall too.
+  chooseWallFinish:id=>{selectWallFinish(id);if(runtime.embedded)lair?.alchemy.setWallFinish?.(id);},setLightDirection,setLightStrength,setSunbeam,setBackgroundBlur,
   isSunbeamVisible:side=>sunbeams[side].visible,isBlurred:()=>blurBackground,
   resetCamera:()=>{
     orbit.yaw=0;orbit.pitch=.251;orbit.zoom=1;
@@ -233,7 +237,18 @@ const visualPanel = createVisualPanel({$,queryAll,visuals,woodAssets:WOOD_FINISH
   },
   onResize,viewportWidth:()=>innerWidth});
 visualPanel.bind();
+if (runtime.embedded) selectWallFinish(lair?.alchemy.getWallFinish?.() ?? 'sage');
 bindRecipeBook();
+// In the Lair the room is lit once, by the room: the lab keeps only the light
+// of its own things (candles, burner) and drops its key, fill and sky lights
+// and its sunbeams; the room's window light comes in from the side it is on.
+if (runtime.embedded) {
+  setSunbeam('left', false);
+  setSunbeam('right', false);
+  for (const root of [scene, backgroundScene]) root.traverse(object => {
+    if (object.isLight && !object.isPointLight) object.visible = false;
+  });
+}
 selectGlassFinish('watercolor');
 for (const id of Object.keys(GLASS_FINISHES)) ensureGlassTexture(id);
 onResize();
@@ -458,6 +473,8 @@ function setSunbeam(side, visible) {
 function setBackgroundBlur(active) {
   blurBackground = Boolean(active);
   backgroundEffects.setBlur(blurBackground);
+  // In the Lair the room behind the lab is the Lair's: its outline pass blurs it.
+  if (runtime.embedded) lair?.alchemy.setBackgroundBlur?.(blurBackground);
   const button = $('background-blur');
   button.classList[blurBackground ? 'add' : 'remove']('active');
   button.setAttribute('aria-checked', String(blurBackground));
@@ -521,13 +538,9 @@ function buildRoom() {
   // a second, shorter wall here would show as a separate green panel.
   // The wall finish is then chosen in the Lair's own visual panel, so the
   // lab's tile colour buttons, which only paint this hidden wall, are hidden too.
-  if (runtime.embedded) {
-    tiledWall.visible = false;
-    for (const choices of queryAll('.wall-choices')) {
-      choices.hidden = true;
-      if (choices.previousElementSibling?.tagName === 'H3') choices.previousElementSibling.hidden = true;
-    }
-  }
+  // In the Lair the lab's background is the room's right wall: the tile
+  // buttons paint that wall (lair.alchemy.setWallFinish) instead of this one.
+  if (runtime.embedded) tiledWall.visible = false;
   tiledWall.castShadow = false;
   tiledWall.receiveShadow = false;
   // Full-wall painting has its own low-contrast grout and no repeating joins.
@@ -585,12 +598,13 @@ function buildTable() {
   box(14.3, .035, .10, polishedBrass, scene, 0, -.68, 1.20);
   const footY = runtime.embedded ? ALCHEMY_TABLE.lairFootY : ALCHEMY_TABLE.standaloneFootY;
   const legBase = footY + ALCHEMY_TABLE.footHeight - .005;
+  const legWidthScale = runtime.embedded ? .5 : 1;
   for (const x of [-6.2, 6.2]) {
     for (const [z, top] of [[2.1, -.60], [-3.15, -.40]]) {
       const length = top - legBase;
-      const leg = box(.6, length, .65, darkWood, scene, x, (top + legBase) / 2, z);
+      const leg = box(.6 * legWidthScale, length, .65 * legWidthScale, darkWood, scene, x, (top + legBase) / 2, z);
       leg.name = 'table-leg';
-      const foot = box(.66, ALCHEMY_TABLE.footHeight, .7, oldBrass, scene,
+      const foot = box(.66 * legWidthScale, ALCHEMY_TABLE.footHeight, .7 * legWidthScale, oldBrass, scene,
         x, footY + ALCHEMY_TABLE.footHeight / 2, z);
       foot.name = 'table-foot';
     }
@@ -1590,24 +1604,11 @@ function makeSourceMotion(root) {
   return { target: root.position.clone(), dragging: false, returning: false, tilt: 0 };
 }
 
+// The game's one dust (core/rendering/dust.js). In the Lair the room's dust
+// already fills the lab's corner, so the lab adds none there.
 function buildDust() {
-  const count = 190;
-  const coords = new Float32Array(count * 3);
-  const baseX = new Float32Array(count);
-  let seed = 44421;
-  const rand = () => { seed = (Math.imul(seed, 1103515245) + 12345) | 0; return (seed >>> 0) / 4294967296; };
-  for (let i = 0; i < count; i++) {
-    coords[i * 3] = baseX[i] = (rand() - .5) * 16;
-    coords[i * 3 + 1] = .3 + rand() * 5;
-    coords[i * 3 + 2] = (rand() - .5) * 7;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(coords, 3));
-  const material = new THREE.PointsMaterial({ color: 0xf2dfb4, size: .027, transparent: true, opacity: .43, depthWrite: false, sizeAttenuation: true });
-  const points = new THREE.Points(geo, material);
-  points.frustumCulled = false;
-  scene.add(points);
-  particles.push({ coords, baseX, geo, count });
+  if (runtime.embedded) return;
+  labDust = createDust(scene, { THREE, min: [-8, .3, -3.5], max: [8, 5.3, 3.5], count: 190, seed: 44421, scale: .7, opacity: .4 });
 }
 
 function project(x, y, z) {
@@ -2327,20 +2328,7 @@ function render() {
     candle.flame.rotation.z = Math.sin(elapsed * 3.3 + candle.seed) * .055;
     candle.glow.intensity = 9.5 + fluctuation * 8;
   }
-  particleStepAccumulated += dt;
-  if (particleStepAccumulated >= 1 / 30) {
-  const particleDt = particleStepAccumulated;
-  particleStepAccumulated = 0;
-  for (const p of particles) {
-    for (let i = 0; i < p.count; i++) {
-      const index = i * 3;
-      p.coords[index] = p.baseX[i] + Math.sin(elapsed * .19 + i) * .035;
-      p.coords[index + 1] += particleDt * (.023 + (i % 9) * .006);
-      if (p.coords[index + 1] > 5.45) p.coords[index + 1] = .28;
-    }
-    p.geo.attributes.position.needsUpdate = true;
-  }
-  }
+  labDust?.update(elapsed);
   if (toastTimer > 0) {
     toastTimer -= dt;
     if (toastTimer <= 0) $('toast').classList.remove('show');

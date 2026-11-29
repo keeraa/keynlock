@@ -1,3 +1,4 @@
+import {workbenchRendererHost} from './renderer-host-bridge.js';
 import * as THREE from '../vendor/three.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {RoundedBoxGeometry} from '../vendor/RoundedBoxGeometry.js';
@@ -36,7 +37,8 @@ function arrowShape(direction){
 }
 
 export function createCodeBoxScene(canvas,{onWheel}={}){
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  const host=workbenchRendererHost();
+  const renderer=host?.createRenderer('workbench',canvas)||new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));
   renderer.setClearColor(0x101f25,1);
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -48,6 +50,7 @@ export function createCodeBoxScene(canvas,{onWheel}={}){
   const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x14242b,.023);
   const camera=new THREE.PerspectiveCamera(37,1,.05,60);
   camera.position.set(2.35,1.70,6.6);
+  host?.registerWorldScene('workbench',{scene,camera,slot:'code'});
   const controls=new OrbitControls(camera,canvas);
   controls.target.set(-.50,-.72,0);
   controls.enableDamping=true;controls.dampingFactor=.075;

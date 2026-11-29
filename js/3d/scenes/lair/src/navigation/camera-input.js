@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { constrainRoomCamera } from './room-camera-bounds.js';
 
 /** Own the active camera and input mode for the shared Lair view. */
 export function createCameraInput({ camera, controls, roomWalk, atelierView, handleZoneKey,
@@ -18,17 +19,20 @@ export function createCameraInput({ camera, controls, roomWalk, atelierView, han
     syncOrbit();
   }
 
-  function setMode(next,{requestLock=true}={}) {
+  let walkPose = null;
+  /** walkPose: resume walking where the walker left off (back from a zone). */
+  function setMode(next, { resumeWalk = false } = {}) {
     if (mode === next) return;
     const previous = mode;
     mode = next;
     if (previous === 'walk') {
+      walkPose = roomWalk.getPose();
       roomWalk.stop();
       camera.getWorldDirection(forward);
       controls.target.copy(camera.position).addScaledVector(forward, Math.max(3, controls.minDistance));
     }
     syncOrbit();
-    if (mode === 'walk') roomWalk.start({requestLock});
+    if (mode === 'walk') roomWalk.start(resumeWalk ? walkPose : null);
   }
 
   function update(delta, now) {
@@ -39,8 +43,9 @@ export function createCameraInput({ camera, controls, roomWalk, atelierView, han
     }
   }
 
-  function syncGalleryCamera() {
+  function finishFrame() {
     if (mode === 'gallery') atelierView.updateGalleryCamera();
+    if (mode !== 'walk') constrainRoomCamera(camera, controls.target);
   }
 
   function resize(fov) {
@@ -66,8 +71,14 @@ export function createCameraInput({ camera, controls, roomWalk, atelierView, han
     if (mode === 'walk') roomWalk.releaseKey(event.code);
   });
 
-  return { setMode, setAtelierInputBlocked, update, syncGalleryCamera, resize,
+  return { setMode, setAtelierInputBlocked, update, finishFrame, resize,
     isWalking: () => mode === 'walk',
+    /** Where the walker stood and looked when walking last stopped. */
+    walkPose: () => walkPose,
+    /** Where a new walk begins (room-walk.js). */
+    walkStartPose: () => roomWalk.startPose(),
+    /** On the click that starts a walk (room-walk.js). */
+    prepareWalk: () => roomWalk.prepare(),
     isGallery: () => mode === 'gallery',
     canPickZone: () => mode === 'room' || mode === 'walk',
   };

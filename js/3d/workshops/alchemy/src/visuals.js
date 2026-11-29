@@ -24,6 +24,6 @@ const FINISH_PALETTES = {
   copper: { dark: [113, 48, 40], mid: [193, 96, 65], light: [243, 162, 112] }
 };
 
-export function createVisualSystem(scene,renderer,metals,documentRef,textureLoader=new THREE.TextureLoader(),extraContours=[]) {
- return createPaintedVisualSystem({THREE,scene,renderer,metals,documentRef,textureLoader,extraContours,finishUrls:FINISH_URLS,finishPalettes:FINISH_PALETTES,defaults:VISUAL_DEFAULTS});
+export function createVisualSystem(scene,renderer,metals,documentRef,textureLoader=new THREE.TextureLoader(),extraContours=[],{meshOutlines=true}={}) {
+ return createPaintedVisualSystem({THREE,scene,renderer,metals,documentRef,textureLoader,extraContours,finishUrls:FINISH_URLS,finishPalettes:FINISH_PALETTES,defaults:VISUAL_DEFAULTS,meshOutlines});
 }

@@ -41,7 +41,8 @@ test('Lair → archive → Lair → archive retains paintings, modes and both ca
  async function room(){await page.locator('#app > #loading').waitFor({state:'hidden',timeout:180000});}
  async function archive(){await page.locator('#load-screen').waitFor({state:'hidden',timeout:180000});await page.waitForFunction(()=>window.archiveInspect?.().mode==='play');}
  await page.goto(base+'/lair/?playtest=qa',{waitUntil:'domcontentloaded'});await room();
- await page.locator('#room-walk-toggle').click();await page.keyboard.down('KeyW');await page.waitForTimeout(350);await page.keyboard.up('KeyW');
+ if(await page.locator('#room-walk-toggle').getAttribute('aria-pressed')!=='true')await page.locator('#room-walk-toggle').click();
+ await page.keyboard.down('KeyW');await page.waitForTimeout(350);await page.keyboard.up('KeyW');
  const lairPosition=await page.evaluate(()=>window.__keynlockDebug.host.camera.position.toArray());
  await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/'&&url.searchParams.get('entry')==='lair',{waitUntil:'commit'});await archive();
  assert.equal(await page.locator('#intro').isVisible(),false);

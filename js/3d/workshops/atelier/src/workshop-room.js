@@ -1,8 +1,13 @@
 // @ts-check
 import { createFrameGeometry } from './frame-geometry.js';
+import { createDust } from '../../../core/rendering/dust.js';
 
 /** Builds the static atelier and exposes its easel factory and wood surfaces. */
-export function createWorkshopRoom({ THREE, scene, mats, includeWallTrim = true, wallZ = -4.6, floorY = -.0285 }) {
+// includeShelf: the wall shelf with pigment jars (the standalone Atelier; the Lair has none).
+export function createWorkshopRoom({
+  THREE, scene, mats, includeWallTrim = true, includeShelf = true, includeDust = true,
+  wallZ = -4.6, floorY = -.0285, includeWorktable = true,
+}) {
   const floorWoodMaterials = [];
   // Static furniture repeats the same primitives dozens of times. Reuse their
   // immutable GPU buffers across both easels, planks, shelves and tools.
@@ -23,11 +28,6 @@ export function createWorkshopRoom({ THREE, scene, mats, includeWallTrim = true,
     return geometry(cylinderGeometries, `${rTop}/${rBottom}/${h}/${segments}`,
       () => new THREE.CylinderGeometry(rTop, rBottom, h, segments));
   }
-
-  const seeded = (seed) => () => {
-    seed = (1664525 * seed + 1013904223) | 0;
-    return (seed >>> 0) / 4294967296;
-  };
 
   function box(w, h, d, material, x, y, z, parent = scene) {
     const mesh = new THREE.Mesh(boxGeometry(w, h, d), material);
@@ -127,71 +127,75 @@ export function createWorkshopRoom({ THREE, scene, mats, includeWallTrim = true,
 
     // The entire rear wall is kept clear for optional hanging artworks.
 
-    // Tool shelving and glass pigment jars.
-    const shelfZ = wallZ + .285;
-    for (const y of [1.45, 2.45, 3.45]) {
-      box(2.15, .105, .58, mats.roomWood, -5.25, y, shelfZ).name = 'restoration-wall-shelf';
-      box(.08, .52, .50, mats.roomEdge, -6.1, y - .309, wallZ + .24);
-      box(.08, .52, .50, mats.roomEdge, -4.45, y - .309, wallZ + .24);
-    }
     const colors = ['#9a5342', '#b68d52', '#6a8477', '#b6a48c', '#4f6570', '#bd8557', '#6b4934', '#7c7763'];
-    // No transmission: in the Lair it makes Three.js draw every opaque object
-    // once more per frame, for eight small jars.
-    const jarGlass = new THREE.MeshPhysicalMaterial({ color: '#d9d3bd', roughness: .18,
-      transparent: true, opacity: .65 });
-    for (let i = 0; i < 8; i++) {
-      const row = Math.floor(i / 4), col = i % 4;
-      const x = -6 + col * .5, baseY = 1.5025 + row, z = shelfZ + .025;
-      cylinder(.12, .13, .37, jarGlass, x, baseY + .185, z);
-      const pigment = cylinder(.103, .103, .23, new THREE.MeshStandardMaterial({ color: colors[i], roughness: .91 }), x, baseY + .13, z);
-      pigment.userData.excludeFromInk = true;
-      pigment.castShadow = false;
-      cylinder(.125, .125, .075, mats.roomWood, x, baseY + .40, z);
+    if (includeShelf) {
+      // Tool shelving and glass pigment jars.
+      const shelfZ = wallZ + .285;
+      for (const y of [1.45, 2.45, 3.45]) {
+        box(2.15, .105, .58, mats.roomWood, -5.25, y, shelfZ).name = 'restoration-wall-shelf';
+        box(.08, .52, .50, mats.roomEdge, -6.1, y - .309, wallZ + .24);
+        box(.08, .52, .50, mats.roomEdge, -4.45, y - .309, wallZ + .24);
+      }
+      // No transmission: in the Lair it makes Three.js draw every opaque object
+      // once more per frame, for eight small jars.
+      const jarGlass = new THREE.MeshPhysicalMaterial({ color: '#d9d3bd', roughness: .18,
+        transparent: true, opacity: .65 });
+      for (let i = 0; i < 8; i++) {
+        const row = Math.floor(i / 4), col = i % 4;
+        const x = -6 + col * .5, baseY = 1.5025 + row, z = shelfZ + .025;
+        cylinder(.12, .13, .37, jarGlass, x, baseY + .185, z);
+        const pigment = cylinder(.103, .103, .23, new THREE.MeshStandardMaterial({ color: colors[i], roughness: .91 }), x, baseY + .13, z);
+        pigment.userData.excludeFromInk = true;
+        pigment.castShadow = false;
+        cylinder(.125, .125, .075, mats.roomWood, x, baseY + .40, z);
+      }
     }
 
-    // Work table, scattered brushes, palette and restoration paraphernalia.
-    const tabletopY = .91 + .13 / 2;
-    const tableFrame = new THREE.Group();
-    tableFrame.name = 'restoration-worktable';
-    scene.add(tableFrame);
-    const worktable = box(2.75, .13, 1.15, mats.roomWood, 5.17, .91, 1.0, tableFrame);
-    worktable.name = 'restoration-worktable-top';
-    const legBottom = floorY - .003, legTop = .848;
-    for (const x of [4.07, 6.21]) for (const z of [.59, 1.43]) {
-      box(.11, legTop - legBottom, .11, mats.roomEdge, x, (legTop + legBottom) / 2, z, tableFrame);
-    }
-    const brushPad = box(1.1, .06, .72, mats.linen, 5.13, tabletopY + .03, 1.03);
-    brushPad.name = 'restoration-brush-pad';
-    const brushPadY = tabletopY + .06;
-    for (let i = 0; i < 7; i++) {
-      const x = 4.63 + i * .15;
-      const handle = rod([x, brushPadY + .016, .77], [x + .10, brushPadY + .016, 1.21],
-        .016, mats.roomWood, scene, 8);
-      handle.name = `restoration-brush-${i + 1}-handle`;
-      const ferrule = rod([x + .10, brushPadY + .011, 1.21],
-        [x + .12, brushPadY + .011, 1.33], .011, mats.metal, scene, 8);
-      ferrule.name = `restoration-brush-${i + 1}-ferrule`;
-    }
-    const palette = new THREE.Group();
-    palette.name = 'restoration-palette';
-    // Extruded bevel extends .012 below the local plane; rest it on the tabletop.
-    palette.position.set(6, tabletopY + .012, 1.08);
-    const paletteShape = new THREE.Shape();
-    paletteShape.absellipse(0, 0, .42, .3, 0, Math.PI * 2, false, 0);
-    const hole = new THREE.Path();
-    hole.absellipse(.23, -.07, .075, .07, 0, Math.PI * 2, true, 0);
-    paletteShape.holes.push(hole);
-    const paletteMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(paletteShape, { depth: .028, bevelEnabled: true, bevelSize: .015, bevelThickness: .012, bevelSegments: 2 }), mats.roomWood);
-    paletteMesh.rotation.x = -Math.PI / 2;
-    palette.add(paletteMesh);
-    scene.add(palette);
-    const paintDotGeometry = new THREE.SphereGeometry(.048, 9, 6);
-    for (let i = 0; i < 5; i++) {
-      const dot = new THREE.Mesh(paintDotGeometry, new THREE.MeshStandardMaterial({ color: colors[i], roughness: 1 }));
-      dot.scale.y = .24;
-      dot.position.set(5.78 + .1 * (i % 3), tabletopY + .04 + .048 * .24,
-        .95 + .11 * Math.floor(i / 3));
-      scene.add(dot);
+    if (includeWorktable) {
+      // Work table, scattered brushes, palette and restoration paraphernalia.
+      const tabletopY = .91 + .13 / 2;
+      const tableFrame = new THREE.Group();
+      tableFrame.name = 'restoration-worktable';
+      scene.add(tableFrame);
+      const worktable = box(2.75, .13, 1.15, mats.roomWood, 5.17, .91, 1.0, tableFrame);
+      worktable.name = 'restoration-worktable-top';
+      const legBottom = floorY - .003, legTop = .848;
+      for (const x of [4.07, 6.21]) for (const z of [.59, 1.43]) {
+        box(.11, legTop - legBottom, .11, mats.roomEdge, x, (legTop + legBottom) / 2, z, tableFrame);
+      }
+      const brushPad = box(1.1, .06, .72, mats.linen, 5.13, tabletopY + .03, 1.03);
+      brushPad.name = 'restoration-brush-pad';
+      const brushPadY = tabletopY + .06;
+      for (let i = 0; i < 7; i++) {
+        const x = 4.63 + i * .15;
+        const handle = rod([x, brushPadY + .016, .77], [x + .10, brushPadY + .016, 1.21],
+          .016, mats.roomWood, scene, 8);
+        handle.name = `restoration-brush-${i + 1}-handle`;
+        const ferrule = rod([x + .10, brushPadY + .011, 1.21],
+          [x + .12, brushPadY + .011, 1.33], .011, mats.metal, scene, 8);
+        ferrule.name = `restoration-brush-${i + 1}-ferrule`;
+      }
+      const palette = new THREE.Group();
+      palette.name = 'restoration-palette';
+      // Extruded bevel extends .012 below the local plane; rest it on the tabletop.
+      palette.position.set(6, tabletopY + .012, 1.08);
+      const paletteShape = new THREE.Shape();
+      paletteShape.absellipse(0, 0, .42, .3, 0, Math.PI * 2, false, 0);
+      const hole = new THREE.Path();
+      hole.absellipse(.23, -.07, .075, .07, 0, Math.PI * 2, true, 0);
+      paletteShape.holes.push(hole);
+      const paletteMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(paletteShape, { depth: .028, bevelEnabled: true, bevelSize: .015, bevelThickness: .012, bevelSegments: 2 }), mats.roomWood);
+      paletteMesh.rotation.x = -Math.PI / 2;
+      palette.add(paletteMesh);
+      scene.add(palette);
+      const paintDotGeometry = new THREE.SphereGeometry(.048, 9, 6);
+      for (let i = 0; i < 5; i++) {
+        const dot = new THREE.Mesh(paintDotGeometry, new THREE.MeshStandardMaterial({ color: colors[i], roughness: 1 }));
+        dot.scale.y = .24;
+        dot.position.set(5.78 + .1 * (i % 3), tabletopY + .04 + .048 * .24,
+          .95 + .11 * Math.floor(i / 3));
+        scene.add(dot);
+      }
     }
 
     // Restored frames are stacked against the right wall with their painted
@@ -224,35 +228,11 @@ export function createWorkshopRoom({ THREE, scene, mats, includeWallTrim = true,
       scene.add(canvas);
     }
 
-    const dustPositions = new Float32Array(95 * 3);
-    const rng = seeded(122);
-    for (let i = 0; i < 95; i++) {
-      dustPositions[i * 3] = (rng() - .5) * 12;
-      dustPositions[i * 3 + 1] = rng() * 4.4 + .35;
-      dustPositions[i * 3 + 2] = rng() * 6 - 1.4;
-    }
-    const dustGeometry = new THREE.BufferGeometry();
-    dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3).setUsage(THREE.DynamicDrawUsage));
-    const dustCanvas = document.createElement('canvas');
-    dustCanvas.width = dustCanvas.height = 64;
-    const dustContext = dustCanvas.getContext('2d');
-    const dustGlow = dustContext.createRadialGradient(32, 32, 0, 32, 32, 31);
-    dustGlow.addColorStop(0, 'rgba(255,255,255,1)');
-    dustGlow.addColorStop(.45, 'rgba(255,255,255,.9)');
-    dustGlow.addColorStop(.8, 'rgba(255,255,255,.25)');
-    dustGlow.addColorStop(1, 'rgba(255,255,255,0)');
-    dustContext.fillStyle = dustGlow;
-    dustContext.fillRect(0, 0, 64, 64);
-    const dustTexture = new THREE.CanvasTexture(dustCanvas);
-    dustTexture.colorSpace = THREE.SRGBColorSpace;
-    const dust = new THREE.Points(dustGeometry, new THREE.PointsMaterial({
-      color: '#fff2c8', map: dustTexture, size: .033, opacity: .5,
-      transparent: true, alphaTest: .015, depthWrite: false, sizeAttenuation: true,
-    }));
-    dust.name = 'dust';
-    dust.userData.atmosphere = true;
-    scene.add(dust);
-    return dust;
+    // The game's one dust (core/rendering/dust.js); in the Lair the room's
+    // dust fills this corner, so the Atelier adds none there.
+    return includeDust
+      ? createDust(scene, { THREE, min: [-6, .35, -1.4], max: [6, 4.75, 4.6], count: 95, seed: 122, scale: .7, opacity: .42 })
+      : null;
   }
 
   function makeEasel(x, facing) {

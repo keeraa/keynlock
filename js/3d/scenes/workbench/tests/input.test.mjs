@@ -282,6 +282,7 @@ test('gear-mode pointer flow oils a wheel, turns the chain, and returns to assem
   const state={mode:'gears',testing:false,heldTool:null,wiping:false,
     filing:false,cameraDragging:false};
   const scene={
+    setFiling:()=>{},
     hitTest:()=>hovered,
     setOilerHeld:held=>actions.push(['held',held]),
     setGearHover:hit=>actions.push(['hover',hit?.kind]),

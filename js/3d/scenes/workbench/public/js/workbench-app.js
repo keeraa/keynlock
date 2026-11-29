@@ -1,3 +1,4 @@
+import {workbenchRendererHost} from './renderer-host-bridge.js';
 import {createWorkshopScene} from './scene.js';
 import {loadWorkbenchState,saveWorkbenchState} from './workbench-state.js';
 import {installWorkbenchInput} from './workbench-input.js';
@@ -18,8 +19,10 @@ export function createWorkbenchApp({root=document.querySelector('main.app')}={})
   const listen=(node,event,handler)=>{node.addEventListener(event,handler);
     hostListeners.push([node,event,handler]);};
   let disposed=false,foreground=true;
+  let detachControls=null;
   const embedded=Boolean(root.getRootNode?.()?.host);
-  const isKeyboardActive=()=>foreground&&(!embedded||keyboardOwner===root);
+  const host=workbenchRendererHost();
+  const isKeyboardActive=()=>foreground&&(!host||host.current()==='workbench')&&(!embedded||keyboardOwner===root);
   if(embedded){
     keyboardOwner=root;
     listen(root,'pointerdown',()=>{keyboardOwner=root;});
@@ -116,22 +119,18 @@ const modes={
 function setMode(mode){
   const next=modes[mode];
   if(!next)throw new RangeError(`Unknown KEYNLOCK workbench mode: ${mode}`);
-  if(mode!=='assembly'&&state.heldTool){
-    scene.setRagContact?.(false);scene.setWiping?.(false);
-    scene.setScrewdriverHeld?.(false);scene.setToolHeld?.(false);
-    scene.setOilerHeld?.(false);
-    state.heldTool=null;state.wiping=false;
-  }
-  if(state.filing||state.spaceFiling){state.filing=false;state.spaceFiling=false;
-    scene.setFiling(false);save();try{canvas.releasePointerCapture(state.filingPointer);}catch{}}
+  // A mode change must not leave an active screw, tool or camera drag behind.
+  detachControls?.cancel?.();
   modes[state.mode]?.leave();
   state.mode=mode;state.selectedPart=null;state.cameraDragging=false;
+  host?.setWorldSlotActive('workbench',mode==='mechanism'?'mechanism':mode==='code'?'code':'main');
   canvas.style.cursor='grab';
   scene.setMode(mode==='mechanism'||mode==='code'||mode==='gears'?'assembly':mode);
   scene.setGearMode?.(mode==='gears');
   scene.setSuspended(!foreground||mode==='mechanism'||mode==='code');
   root.classList.toggle('mechanism-active',mode==='mechanism');
   root.classList.toggle('code-active',mode==='code');
+  root.classList.toggle('workbench-panel-left',mode==='key'||mode==='assembly');
   $('codeWorkspace').hidden=mode!=='code';
   if(foreground)next.enter();
   query('.workspace-tab').forEach(button=>{
@@ -153,7 +152,7 @@ query('.workspace-tab').forEach(button=>listen(button,'click',()=>setMode(button
 function releaseCapture(pointerId){
   try{if(canvas.hasPointerCapture(pointerId))canvas.releasePointerCapture(pointerId);}catch{}
 }
-const detachControls=installWorkbenchInput({canvas,state,scene,save,toast,measuredCuts,
+detachControls=installWorkbenchInput({canvas,state,scene,save,toast,measuredCuts,
   inspectCurrentKey,selectCut,renderCuts,releaseCapture,inspectKeyButton:$('inspectKey'),
   onAssemblySelect:hit=>assemblyMode.selectPart(hit),
   onGearChange:gearsMode.render,
@@ -184,7 +183,7 @@ function dispose(){
 }
 return {root,getMode:()=>state.mode,getState:()=>structuredClone(state),setMode,
   setActive(value){foreground=Boolean(value);
-    if(!foreground){state.filing=false;state.spaceFiling=false;scene.setFiling(false);}
+    if(!foreground)detachControls?.cancel?.();
     scene.setSuspended(!foreground||state.mode==='mechanism'||state.mode==='code');
     if(!foreground){modes[state.mode].leave();if(keyboardOwner===root)keyboardOwner=null;}
     else {if(embedded)keyboardOwner=root;modes[state.mode].enter();}

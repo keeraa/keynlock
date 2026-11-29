@@ -13,6 +13,8 @@ export async function syncArchiveMusic(){
  const manifest=JSON.parse(await readFile(new URL('manifest.json',canonical),'utf8'));
  for(const file of [...manifest.modules,'music-controls.css'])
   await mirror(new URL(file,canonical),new URL('vendor/shared-music/'+file,root));
+ for(const asset of manifest.assets??[])
+  await mirror(new URL('../'+asset,canonical),new URL('vendor/'+asset,root));
  for(const {file} of MUSIC_TRACKS)
   await mirror(new URL(file,recordings),new URL('assets/music/'+file,root));
 }

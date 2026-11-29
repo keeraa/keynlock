@@ -7,6 +7,7 @@
     "js/3d/core",
     "js/3d/shared",
     "js/3d/scenes/lair",
+    "js/3d/scenes/workbench",
     "js/3d/workshops",
     "js/3d/scenes/key-archive/dist/assets/music"
   ],

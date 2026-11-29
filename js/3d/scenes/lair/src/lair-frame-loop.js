@@ -1,6 +1,7 @@
 import { Clock } from 'three';
+import { createFrameCap } from './rendering/quality.js';
 
-export function startLairFrames({ scene, camera, controls, renderer, rendererHost,
+export function startLairFrames({ scene, camera, controls, renderer, rendererHost, outlines, quality,
   room, dayNight, zoneTransitions, zoneInteraction, cameraInput, atelierView, workshopOverlay, returnButton,
   visualUI, performancePanel }) {
   const clock = new Clock();
@@ -23,7 +24,7 @@ export function startLairFrames({ scene, camera, controls, renderer, rendererHos
     try {
       // One look for the whole Lair: the Atelier's corner uses the room's
       // settings (outlines, gouache), with no post-processing of its own.
-      renderer.render(scene, camera);
+      if (outlines) outlines.render(); else renderer.render(scene, camera);
       drawn.triangles = renderer.info.render.triangles;
       drawn.calls = renderer.info.render.calls;
     } finally {
@@ -31,21 +32,26 @@ export function startLairFrames({ scene, camera, controls, renderer, rendererHos
     }
   }
 
+  // The optional 60 FPS cap (rendering/quality.js).
+  const capped = createFrameCap(() => quality?.fpsCap() || 0);
+
   function frame() {
     if(stopped)return;
     frameId=requestAnimationFrame(frame);
     const now = performance.now();
+    if (capped(now)) return;
     const frameDelta = clock.getDelta();
     const delta = Math.min(frameDelta, .05);
     dayNight.update(frameDelta);
     cameraInput.update(delta, now);
     rendererHost.stepWorldRuntime(now);
-    cameraInput.syncGalleryCamera();
+    cameraInput.finishFrame();
 
     for (const update of room.animated) update(clock.elapsedTime);
     const currentZone = zoneTransitions.current();
     room.windowLight?.setAirHidden(currentZone === 'atelier');
-    returnButton?.update({ zone: currentZone, walking: cameraInput.isWalking(), overlayOpen: workshopOverlay.isOpen() });
+    returnButton?.update({ zone: currentZone, walking: cameraInput.isWalking(), overlayOpen: workshopOverlay.isOpen(),
+      backToWalk: zoneTransitions.returnsToWalk() });
     const overlayOpen = workshopOverlay.isOpen();
     zoneInteraction.update(currentZone);
     atelierView.updateInterface({ zone: currentZone, visualOpen: visualUI.isOpen(), overlayOpen });
@@ -55,6 +61,7 @@ export function startLairFrames({ scene, camera, controls, renderer, rendererHos
     refreshShadows(now, currentZone);
     if (!overlayOpen || zoneTransitions.isTransitioning()) render(currentZone);
     performancePanel.frame(frameDelta, performance.now() - now, drawn);
+    quality?.sample(now, frameDelta * 1000, !document.hidden);
   }
 
   frame();

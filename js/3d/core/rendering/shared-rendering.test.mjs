@@ -10,7 +10,7 @@ const root=new URL('../../../../',import.meta.url);
 test('consolidated shaders preserve the exact approved GPU programs',()=>{
  assert.equal(sha(createDrawingFragmentShader('city')),'8001815fced7be623f0c3f105149699f6e6aafd3f6b67800620d6c81eba8a8d5');
  for(const profile of ['locks','workbench'])assert.equal(sha(createDrawingFragmentShader(profile)),'8e42b67c179c52e3ca384fc232828ead474413550beff9e2491e5a891154e95f');
- assert.equal(sha(atelier),'15d36180992f625901a77b974f04244f5ab2d9ae883ce0746352146767209645');
+ assert.equal(sha(atelier),'d5b0602121623ed29ac5a09801bc3e742b10c9800682b7d71f5268a104f786a7');
 });
 test('standalone rendering mirrors are exact and have no missing local imports',async()=>{
  for(const target of ['js/3d/scenes/city/vendor/shared-rendering/','js/3d/scenes/workbench/public/vendor/shared-rendering/']){

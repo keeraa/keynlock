@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCartoonFilter } from './effects/cartoon-filter.js';
+import { WALL_COLUMNS, wallPaintingCategory } from './wall-layout.js';
 import { createWallGallery } from './wall-gallery.js';
 import { createWallExhibitionController } from './wall-exhibition-controller.js';
 import { createWorkshopRoom } from './workshop-room.js';
+import { ATELIER_LAIR_EASEL_SCALE } from './room-assets.js';
 import { createArtworkRenderer } from './artwork-renderer.js';
 import { createPaintingTextureCache } from './painting-texture-cache.js';
 import { createPlayerProgress } from './player-progress.js';
@@ -34,7 +36,9 @@ if (!directRoot) {
 const $ = (id) => {
   if (!directRoot) return document.getElementById(id);
   const selector = `#${CSS.escape(id)}`;
-  return directRoot.querySelector(selector) || lair.atelier.feedback?.querySelector(selector);
+  // Also the places on the Lair's screen the Atelier put controls into (embedded-layout.js).
+  return directRoot.querySelector(selector) || lair.atelier.feedback?.querySelector(selector) ||
+    (lair.atelier.slots || []).map(slot => slot.querySelector(selector)).find(Boolean) || null;
 };
 const rendererHost = directRoot ? lair.renderer : null;
 const embedded = Boolean(rendererHost);
@@ -42,7 +46,12 @@ let inRoomActive = false;
 const isRestorationActive = () => !embedded || inRoomActive;
 const stage = $('scene');
 const performanceHUD = createPerformanceHUD({ fpsElement: $('fps-value'), polygonsElement: $('poly-value') });
-const playerProgress = createPlayerProgress({ paintings });
+const excludedGalleryCategories = new Set(lair?.atelier.excludedGalleryCategories);
+const galleryColumns = WALL_COLUMNS.filter(({ id }) => !excludedGalleryCategories.has(id));
+const galleryCategories = new Set(galleryColumns.map(({ id }) => id));
+const playerProgress = createPlayerProgress({
+  paintings, canPinToWall: art => galleryCategories.has(wallPaintingCategory(art)),
+});
 const state = playerProgress.state;
 let selected = playerProgress.getSelectedIndex();
 let copyMaterial;
@@ -111,7 +120,8 @@ const galleryWall = embedded && rendererHost.getUnifiedScene()?.getObjectByName(
 const galleryWallCenter = galleryWall && scene.worldToLocal(galleryWall.getWorldPosition(new THREE.Vector3()));
 const wallZ = galleryWallCenter ? galleryWallCenter.z : -4.6;
 const { dust, makeEasel, wallpaperMaterial, floorWoodMaterials } = createWorkshopRoom({
-  THREE, scene, mats, includeWallTrim: !embedded, wallZ, floorY: embedded ? .0385 : -.0285,
+  THREE, scene, mats, includeWallTrim: !embedded, includeShelf: !embedded, includeDust: !embedded, wallZ, floorY: embedded ? .0385 : -.0285,
+  includeWorktable: !embedded,
 });
 if (embedded) {
   // The standalone Atelier's angled sun is useful for its own room, but in
@@ -131,7 +141,12 @@ const woodStyle = createWoodStyle({ THREE, renderer, loader: textureLoader, mats
   floorWoodMaterials, variants: woodVariants });
 const wallGallery = createWallGallery({
   THREE, scene, camera, renderer, frameWood: mats.frameWood, wallZ: galleryWall ? wallZ : undefined,
-  wallLayout: galleryWall ? { width: galleryWall.geometry.parameters.width - 2, centerX: galleryWallCenter.x } : undefined,
+  wallLayout: galleryWall ? {
+    width: galleryWall.geometry.parameters.width - 2,
+    centerX: galleryWallCenter.x,
+    columns: galleryColumns,
+    topY: galleryWallCenter.y + galleryWall.geometry.parameters.height / 2 - .48,
+  } : undefined,
   pointerElement: embedded ? lair?.interactionElement : renderer.domElement,
   onLayout: (layout) => navigation.updateWallLayout(layout),
 });
@@ -143,8 +158,12 @@ if (embedded) {
   rightEasel.root.name = 'restoration-right-easel';
   // Align the only live pair of Atelier easels with the Lair's left wall.
   // Their original tools and painting meshes stay in the same coordinate space.
-  leftEasel.root.position.z = -3.25;
-  rightEasel.root.position.z = -3.25;
+  const bounds = new THREE.Box3();
+  for (const { root } of [leftEasel, rightEasel]) {
+    root.position.z = -3.25;
+    root.scale.setScalar(ATELIER_LAIR_EASEL_SCALE);
+    root.position.y += .0385 - bounds.setFromObject(root, true).min.y;
+  }
   // Preserve the original Atelier's camera-to-easel distance after moving the
   // pair toward the Lair wall. Otherwise the source overview no longer frames
   // the easel construction as it does in the standalone workshop.
@@ -195,9 +214,10 @@ const restorationStore = createRestorationStore({
 const restorationSessions = createRestorationSessions({ THREE, store: restorationStore });
 let exhibition;
 const collectionUI = createPaintingCollectionUI({
-  paintings, $, root: directRoot || document,
+  paintings, $, root: directRoot || document, extraRoots: lair?.atelier.slots || [],
   onOpenChange: open => directRoot?.classList.toggle('collection-expanded', open),
-  isRestored: (id) => playerProgress.isRestored(id),
+  isRestored: playerProgress.isRestored,
+  isWallEligible: playerProgress.isWallEligible,
   getWallIds: () => playerProgress.getWallIds(),
   onToggleWall: (id) => exhibition.toggleWall(id),
   onSelect: (index) => {
@@ -384,6 +404,8 @@ if (embedded) publishWorkshopApi('atelier', { bridge: {
   returnToEasels: () => leaveLairArtworkFocus(),
   resetEaselFocus: () => navigation.leaveFocus({ immediate: true }),
   focusedSide: () => navigation.focusedSide(),
+  /** The restoration panel is shown (not collapsed by its tab). */
+  isPanelOpen: () => workshopUI?.isWorkbenchVisible() ?? true,
   easelLabelPoints: () => [
     { side: 'original', mesh: leftEasel.paintingMesh, offset: -.62 },
     { side: 'copy', mesh: rightEasel.paintingMesh, offset: .62 },
@@ -456,7 +478,7 @@ async function showPainting(index) {
     const framing = framedArtwork(leftEasel, texture, width, height);
     copyMaterial = framedArtwork(rightEasel, texture, width, height).material;
     renderer.shadowMap.needsUpdate = true;
-    navigation.setPaintingCenterY(framing.centerY);
+    navigation.setPaintingCenterY(leftEasel.root.position.y + framing.centerY * leftEasel.root.scale.y);
     paintingTextureCache.trim(art.image);
   } catch (error) {
     console.error('Ошибка подготовки 3D-полотна:', art.id, error);
@@ -526,8 +548,6 @@ $('reset-button').addEventListener('click', () => {
   scheduleSurfaceSave();
 });
 
-let previousTime = performance.now();
-let dustTime = 0;
 function updateAtelier(now) {
   const cameraMoved = navigation.animate(now);
   exhibition.updateViewedArtwork(now);
@@ -536,8 +556,6 @@ function updateAtelier(now) {
 }
 
 function animate(now) {
-  const dt = Math.min(0.05, (now - previousTime) / 1000);
-  previousTime = now;
   if (embedded) {
     // Texture restoration, exhibition and camera-local animation continue.
     // The parent always renders their geometry with its freely orbiting camera.
@@ -548,20 +566,7 @@ function animate(now) {
   const cameraMoved = navigation.animate(now);
   exhibition.updateViewedArtwork(now);
   if (!collectionUI.isOpen()) {
-    // Floating dust only needs 30 updates per second; this avoids uploading
-    // its vertex buffer on every frame on high-refresh displays.
-    dustTime += dt;
-    if (dustTime >= 1 / 30) {
-      dust.rotation.y += dustTime * .003;
-      const positions = dust.geometry.attributes.position;
-      for (let i = 0; i < positions.count; i++) {
-        let y = positions.getY(i) + dustTime * (.01 + (i % 5) * .009);
-        if (y > 5.4) y = .3;
-        positions.setY(i, y);
-      }
-      positions.needsUpdate = true;
-      dustTime = 0;
-    }
+    dust?.update(now * .001);
     activeSurface?.update(now * .001);
     cartoonFilter.setFocus(camera.position.distanceTo(controls.target));
     const stats = cartoonFilter.render();

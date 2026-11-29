@@ -1,3 +1,4 @@
+import {workbenchRendererHost} from './renderer-host-bridge.js';
 import * as THREE from '../vendor/three.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {RoundedBoxGeometry} from '../vendor/RoundedBoxGeometry.js';
@@ -116,7 +117,8 @@ export function createMechanism3D(canvas,options={}){
   // Geometry belongs to one mounted sandbox; disposing another mount must not
   // invalidate any meshes that remain on screen.
   const segmentCache=new Map();
-  const renderer=options.rendererFactory?.(canvas)||new THREE.WebGLRenderer({
+  const host=workbenchRendererHost();
+  const renderer=options.rendererFactory?.(canvas)||host?.createRenderer('workbench',canvas)||new THREE.WebGLRenderer({
     canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -126,6 +128,7 @@ export function createMechanism3D(canvas,options={}){
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x0d181b);
   scene.fog=new THREE.Fog(0x0d181b,20,43);
   const camera=new THREE.PerspectiveCamera(36,1,.05,80);
+  host?.registerWorldScene('workbench',{scene,camera,slot:'mechanism'});
   const controls=options.controlsFactory?.(camera,canvas)||new OrbitControls(camera,canvas);
   controls.enableDamping=true;controls.dampingFactor=.075;controls.enablePan=true;
   controls.minDistance=10;controls.maxDistance=32;

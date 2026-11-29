@@ -7,7 +7,9 @@
 | `archive/painted-renderer.js` | Цвет, toon, depth/normal-контур, воздушная перспектива, маска пыли; `createPaintedRenderer({THREE,renderer,scene,camera,initialSettings,outline})` | Архив картин |
 | `archive/painted-shader.js`, `archive/scene-outline.js` | Шейдеры и параметры экранного контура; профиль `outline` передаётся явно | Архив картин |
 | `atelier/cartoon-filter.js` | `createCartoonFilter({THREE,renderer,scene,camera,renderScene})`, рисовка и размытие мастерской | Ателье |
-| `ink/ink-outlines.js` | `createInkOutlines(THREE, options)`, выборочные геометрические контуры | Логово |
+| `ink/ink-outlines.js` | `createInkOutlines(THREE, options)`, выборочные геометрические контуры | Совместимые адаптеры |
+| `depth-blur.js` | `createDepthBlur({THREE,renderer})`, общий depth-pass и размытие | Логово и Ателье |
+| `dust.js` | `createDust(parent,{THREE,...})`, пыль в объёме комнаты | Логово, Ателье и алхимия |
 | `ink/lair-ink.js` | `createLairInk(THREE)`, силуэты, включая instanced-геометрию | Архив картин |
 | `ink/shadow-hatch.js` | `createShadowHatch()`, независимый контроллер штриховки для каждой сцены | Архив картин |
 | `painted-texture.js` | CanvasTexture: 512px, sRGB, mirrored repeat, anisotropy 4 | Замки и алхимия |

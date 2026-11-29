@@ -6,7 +6,7 @@ const DEFAULTS = Object.freeze({
   'paint-saturation': 100, 'paint-contrast': 100, 'paint-scale': 100, 'paint-grain': 13,
   'metal-finish': 'original', 'metal-roughness': 50, 'metal-metalness': 65,
   wallpaper: 'tile', 'wall-tile': 'sage', 'outline-enabled': true, 'outline-width': 65,
-  'dust-enabled': true, 'dust-density': 65, 'window-light': 100, 'night-lighting': false,
+  'dust-enabled': true, 'dust-density': 65, 'window-light': 20, 'night-lighting': false,
   'quality-mode': 'auto', 'fps-cap': false,
 });
 

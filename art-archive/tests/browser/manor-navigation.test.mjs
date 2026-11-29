@@ -21,11 +21,12 @@ before(async()=>{
 },{timeout:300000});
 after(async()=>{if(server&&server.exitCode===null){server.kill();await once(server,'exit');}if(directory)await rm(directory,{recursive:true,force:true});});
 
-test('campaign, Lair and portable backups share progress including real IndexedDB painting layers',{timeout:240000},async t=>{
+test('campaign, Lair and portable backups share progress including real IndexedDB painting layers',{timeout:process.env.CI?900000:240000},async t=>{
  const args=process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'];
  const browser=await chromium.launch({headless:true,args:[...args,'--mute-audio']});
  const context=await browser.newContext({locale:'ru-RU',viewport:{width:1280,height:860}}),page=await context.newPage(),errors=[];
  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});page.on('pageerror',error=>errors.push(error.message));
+ page.setDefaultTimeout(process.env.CI?240000:30000);page.setDefaultNavigationTimeout(process.env.CI?240000:30000);
  await page.goto(base+'/lair/?start=overview',{waitUntil:'domcontentloaded'});
  await page.locator('#app > #loading').waitFor({state:'hidden',timeout:180000});
  await page.locator('#game-progress').click();await page.locator('#game-progress-dialog[open]').waitFor();

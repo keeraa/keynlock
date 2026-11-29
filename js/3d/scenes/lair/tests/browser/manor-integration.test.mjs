@@ -48,6 +48,12 @@ test('the embedded workbench uses current sources and the Lair renderer for ever
   await frame.locator(`.workspace-tab[data-mode="${mode}"]`).click();
   await page.waitForFunction(()=>window.__keynlockDebug.host.renderer.hasWorldScene('workbench'));
   assert.equal(await frame.locator(`.workspace-tab[data-mode="${mode}"]`).getAttribute('aria-pressed'),'true');
+  if(mode==='key'){
+   await frame.locator('[data-file-turn="1"]').click();
+   await frame.locator('#fileRollStrength').filter({hasText:'×2.5'}).waitFor();
+   await frame.locator('[data-file-turn="-1"]').click();
+   await frame.locator('#fileRollStrength').filter({hasText:'×1.0'}).waitFor();
+  }
  }
  assert.deepEqual(errors,[]);
  assert.deepEqual(await page.evaluate(()=>window.__keynlockDebug.host.renderer.stats().sort()),['alchemy','atelier','workbench']);

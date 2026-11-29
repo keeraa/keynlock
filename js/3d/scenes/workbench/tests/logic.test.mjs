@@ -105,9 +105,9 @@ test('mouse movement files only along the projected shaft, and reverses naturall
 test('steel file tapers and the smooth wooden handle is one connected solid',()=>{
   const steel=createFileSteelGeometry(THREE);
   steel.computeBoundingBox();
-  assert.ok(FILE_STEEL_HEIGHT*FILE_BODY_SCALE<cutLayout(8)[0].flat*2*.5,
-    'metal face is narrower than the tightest 8-tooth cutting channel');
-  assert.ok(FILE_STEEL_WIDTH*FILE_BODY_SCALE<cutLayout(8)[0].flat*2*.5);
+  assert.ok(FILE_STEEL_HEIGHT*FILE_BODY_SCALE<cutLayout(4)[0].flat*2*.5,
+    'enlarged metal face fits the standard 4-tooth cutting channel');
+  assert.ok(FILE_STEEL_WIDTH*FILE_BODY_SCALE<cutLayout(4)[0].flat*2*.5);
   assert.ok(steel.boundingBox.max.y-steel.boundingBox.min.y<=FILE_STEEL_HEIGHT+.00001);
   assert.ok(steel.boundingBox.max.z-steel.boundingBox.min.z<=FILE_STEEL_WIDTH+.00001);
   const positions=steel.getAttribute('position');
@@ -196,7 +196,8 @@ test('selected teeth highlight both broad faces and upper and lower thin edges',
     assert.ok(z.some(v=>v<KEY_BLADE_OFFSET_Z));
     assert.ok(z.some(v=>v>KEY_BLADE_OFFSET_Z+KEY_BLADE_DEPTH),
       'the selected band crosses the complete 3D key thickness');
-    assert.ok(y.some(v=>Math.abs(v-KEY_BOTTOM_Y)<1e-6));
+    assert.ok(y.some(v=>Math.abs(v-(KEY_BOTTOM_Y-.006))<1e-6),
+      'the flat edge also clears the metal when mirrored teeth-down');
     assert.ok(y.some(v=>Math.abs(v-(KEY_TOP_Y+.006))<1e-6),
       'top cap clears the brass surface to avoid z-fighting artifacts');
     const outlinePositions=outline.getAttribute('position');

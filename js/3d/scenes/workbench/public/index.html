@@ -244,6 +244,15 @@
       </aside>
     </div>
 
+    <div class="file-roll-indicator ui" id="fileRollIndicator" hidden>
+      <div class="file-roll-dial" aria-hidden="true"><div id="fileRollSquare"></div></div>
+      <div><span>Напильник <b id="fileRollStrength">×1.0</b></span>
+        <div class="file-pose-buttons" role="group" aria-label="Положение напильника">
+          <button type="button" data-file-turn="-1" aria-label="Повернуть напильник влево">Влево <small>Q</small></button>
+          <button type="button" data-file-turn="1" aria-label="Повернуть напильник вправо">Вправо <small>E</small></button>
+        </div>
+      </div>
+    </div>
     <div class="workbench-hint ui" id="workbenchHint" aria-label="Подсказка по выпиливанию">
       <span><span class="workbench-cursor" aria-hidden="true">↖</span> Наведите указатель на участок заготовки</span>
       <span class="workbench-hint-separator" aria-hidden="true"></span>

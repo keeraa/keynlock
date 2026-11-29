@@ -1,7 +1,7 @@
 name: Lair and workshops
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/art-archive-audio-2026-11-26']
     paths:
       - 'js/3d/scenes/lair/**'
       - 'js/3d/scenes/workbench/**'
@@ -24,7 +24,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   lair:
@@ -50,14 +50,19 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
       - name: Shared rendering and texture contracts
+        if: matrix.shard == 1
         run: npm run check:rendering
       - name: Lair syntax, unit and geometry checks
+        if: matrix.shard == 1
         run: npm run check -w keynlock-lair
       - name: Atelier tests
+        if: matrix.shard == 1
         run: npm test -w @keynlock/atelier
       - name: Single source per workshop
+        if: matrix.shard == 1
         run: npm run check:sources -w keynlock-lair
       - name: Standalone workshop sites build
+        if: matrix.shard == 1
         run: |
           npm run build -w @keynlock/alchemy
           npm run build -w @keynlock/atelier
@@ -65,6 +70,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser tests
         working-directory: js/3d/scenes/lair
+        env:
+          LAIR_TEST_DEVICE_SCALE_FACTOR: '0.7'
         run: |
           npm run build
           node --test --test-shard=${{ matrix.shard }}/3 tests/browser/*.test.mjs

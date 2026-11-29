@@ -1,3 +1,4 @@
+import {createGameSession} from '../vendor/shared-game/session.js';
 import {BREAK_CUT,MAX_CUT,DIFFICULTIES,generateBlueprint,checkSocket} from './logic.js';
 import {emptyWearProfile,normalizeWearProfile} from './key-wear.js';
 import {ALL_ASSEMBLY_SLOTS,ASSEMBLY_VARIANTS,normalizeFreeDesign,
@@ -78,7 +79,9 @@ export function loadWorkbenchState(storage){
 
 export function saveWorkbenchState(state,storage){
   try{(storage??globalThis.localStorage)?.setItem(STORAGE_KEY,
-    JSON.stringify(snapshotWorkbenchState(state)));return true;}
+    JSON.stringify(snapshotWorkbenchState(state)));
+    if(state.keyInspection?.ok)createGameSession({storage}).complete('workbench','key-'+state.signature+'-'+state.serial);
+    return true;}
   catch{return false;}
 }
 

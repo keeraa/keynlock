@@ -1,0 +1,12 @@
+{
+  "source": "js/3d/core/game",
+  "integrity": {
+    "registry.js": "62d61ce756cd1ee93113bfd0febd5a03530c0f6caf8313636cdf28684baa90b8",
+    "session.js": "1e4adffdc100ed87d29f31225306bc27056fed647eb48e17d20acad93eaab094",
+    "backup.js": "d57a4fe5d032a245d9df1383a30432930da2ca6a5ee8ddb27fb0296a330ff101",
+    "surfaces.js": "665992a4b94fff8a26113457be510f724604e9a570aeeeeece1f7e1ca2b6665e",
+    "lifecycle.js": "b0bb82c91ca517c1ab83e8137110427d98f6f2cead77a488eaf6433b240a4ebf",
+    "progress-panel.js": "b1b072d40c227ce56c8b0ecbf7bc28d8c5290a7c8bea4b39c740de1c51c5e1a2",
+    "vendor/village-versioned-save.js": "f204fa07863f87af7a8b128195d461af17ecb273e49ff9d5c0ebd10bb170747f"
+  }
+}

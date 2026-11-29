@@ -1,3 +1,4 @@
+import {createSceneLifecycle} from '../../../core/game/lifecycle.js';
 import markup from '../index.html?raw';
 import styles from './style.css?inline';
 import embeddedStyles from './styles/embedding.css?inline';
@@ -83,7 +84,7 @@ export function createAtelierEmbedding({ host, onPanelHeight, excludedGalleryCat
     void import('./main.js').catch(reportError);
   }
 
-  function setActive(active) {
+  function applyActive(active) {
     if (!root || root.classList.contains('is-active') === active) return;
     if (!active) getWorkshopApi('atelier')?.gallery?.closeCollection();
     root.classList.toggle('is-active', active);
@@ -91,5 +92,7 @@ export function createAtelierEmbedding({ host, onPanelHeight, excludedGalleryCat
     feedback.classList.toggle('is-active', active);
   }
 
-  return { mount, setActive, status, reportError };
+  const lifecycle=createSceneLifecycle({enter:()=>applyActive(true),pause:()=>applyActive(false),exit:()=>applyActive(false)});
+  const setActive=active=>active?lifecycle.enter():lifecycle.pause();
+  return { mount, setActive, lifecycle, status, reportError };
 }

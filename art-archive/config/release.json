@@ -9,7 +9,15 @@
     "js/3d/scenes/lair",
     "js/3d/scenes/workbench",
     "js/3d/workshops",
-    "js/3d/scenes/key-archive/dist/assets/music"
+    "js/3d/scenes/key-archive/dist/assets/music",
+    "index.html",
+    "css",
+    "assets",
+    "js/core",
+    "js/world",
+    "js/data",
+    "js/modes",
+    "js/modules"
   ],
   "detailImages": "github-immutable"
 }

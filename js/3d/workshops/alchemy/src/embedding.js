@@ -1,3 +1,4 @@
+import {createSceneLifecycle} from '../../../core/game/lifecycle.js';
 import markup from '../index.html?raw';
 import styles from './styles.css?inline';
 import embeddedStyles from './embedding.css?inline';
@@ -47,12 +48,14 @@ export function createAlchemyEmbedding({ host }) {
     else reportError(new Error(t('Не найден оригинальный интерфейс алхимии')));
   }
 
-  function setActive(active) {
+  function applyActive(active) {
     if (!root) return;
     root.classList.toggle('is-active', active);
     root.inert = !active;
     inputPlane.classList.toggle('is-active', active);
   }
 
-  return { mount, setActive, status, reportError };
+  const lifecycle=createSceneLifecycle({enter:()=>applyActive(true),pause:()=>applyActive(false),exit:()=>applyActive(false)});
+  const setActive=active=>active?lifecycle.enter():lifecycle.pause();
+  return { mount, setActive, lifecycle, status, reportError };
 }

@@ -417,7 +417,6 @@
       "gitBlobSha": "3dbaf4137b525ecbfa5cf1708c0d5bddb1840704",
       "bytes": 84918,
       "consumers": [
-        "js/3d/scenes/lair/public/stations/workbench/assets/painted-gear.webp",
         "js/3d/scenes/locks/lab/assets/painted-gear.webp",
         "js/3d/scenes/workbench/public/assets/painted-gear.webp",
         "js/3d/scenes/locks/src/assets/painted-gear.webp"
@@ -446,7 +445,6 @@
       "gitBlobSha": "703d021eeadaddd0d42bc1ab2daad4c69c78c817",
       "bytes": 45030,
       "consumers": [
-        "js/3d/scenes/lair/public/stations/workbench/assets/painted-pin.webp",
         "js/3d/scenes/locks/lab/assets/painted-pin.webp",
         "js/3d/scenes/workbench/public/assets/painted-pin.webp",
         "js/3d/scenes/locks/src/assets/painted-pin.webp"
@@ -461,7 +459,6 @@
       "gitBlobSha": "26686028c0b9aeed8ed3e8554f8b9b964ac40b0b",
       "bytes": 58548,
       "consumers": [
-        "js/3d/scenes/lair/public/stations/workbench/assets/painted-brass.webp",
         "js/3d/scenes/locks/lab/assets/painted-brass.webp",
         "js/3d/scenes/workbench/public/assets/painted-brass.webp"
       ],
@@ -522,7 +519,6 @@
       "gitBlobSha": "0d334a3ec28ccd1efc1ca7076f92f386463aa712",
       "bytes": 67612,
       "consumers": [
-        "js/3d/scenes/lair/public/stations/workbench/assets/painted-steel.webp",
         "js/3d/scenes/locks/lab/assets/painted-steel.webp",
         "js/3d/scenes/workbench/public/assets/painted-steel.webp"
       ],

@@ -15,8 +15,6 @@ export default [
     ignores: [
       '**/node_modules/**', '**/dist/**', '**/vendor/**', '**/*.min.js',
       '**/test-results/**',
-      // The Lair's copy of the workbench; the workbench itself is developed in scenes/workbench.
-      'scenes/lair/public/stations/workbench/**',
       // The Key Archive has no build step: its dist/ is the source (minus vendor).
       '!scenes/key-archive/dist/',
       '!scenes/key-archive/dist/**',

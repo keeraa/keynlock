@@ -1,3 +1,4 @@
+import {createGameSession} from '../../../core/game/session.js';
 const SAVE_KEY = 'atelier-restoration:player:v1';
 const COLOR_LIMITS = { hue: [-60, 60], saturation: [50, 165], brightness: [50, 165] };
 const FLAGS = ['completed', 'dustMilestone', 'varnishMilestone', 'retouchMilestone', 'surfaceComplete'];
@@ -12,6 +13,7 @@ export function createPlayerProgress({ paintings, storage, key = SAVE_KEY, canPi
     try { storage = globalThis.localStorage; }
     catch { storage = null; }
   }
+  const game=createGameSession({storage});
   let saved;
   try { saved = JSON.parse(storage?.getItem(key) || 'null'); }
   catch { saved = null; }
@@ -47,7 +49,9 @@ export function createPlayerProgress({ paintings, storage, key = SAVE_KEY, canPi
         settings[art.id] = value;
       }
     });
-    try { storage?.setItem(key, JSON.stringify({ version: 1, selectedId, settings, wallIds })); return true; }
+    try { storage?.setItem(key, JSON.stringify({ version: 1, selectedId, settings, wallIds }));
+      paintings.forEach((art,index)=>{if(state[index].completed&&state[index].surfaceComplete)game.complete('atelier',art.id);});
+      return true; }
     catch { return false; }
   }
 

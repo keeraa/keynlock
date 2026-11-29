@@ -1,3 +1,4 @@
+import {createSceneLifecycle} from '../vendor/shared-game/lifecycle.js';
 import {workbenchRendererHost} from './renderer-host-bridge.js';
 import {createWorkshopScene} from './scene.js';
 import {loadWorkbenchState,saveWorkbenchState} from './workbench-state.js';
@@ -181,11 +182,14 @@ function dispose(){
   codeBox.dispose();scene.dispose();
   if(keyboardOwner===root)keyboardOwner=null;
 }
-return {root,getMode:()=>state.mode,getState:()=>structuredClone(state),setMode,
-  setActive(value){foreground=Boolean(value);
+const lifecycle=createSceneLifecycle({enter:()=>activate(true),pause:()=>activate(false),save,dispose});
+lifecycle.enter();
+return {root,lifecycle,getMode:()=>state.mode,getState:()=>structuredClone(state),setMode,
+  setActive(value){if(value)lifecycle.enter();else lifecycle.pause();},dispose:()=>lifecycle.dispose()};
+function activate(value){foreground=Boolean(value);
     if(!foreground)detachControls?.cancel?.();
     scene.setSuspended(!foreground||state.mode==='mechanism'||state.mode==='code');
     if(!foreground){modes[state.mode].leave();if(keyboardOwner===root)keyboardOwner=null;}
     else {if(embedded)keyboardOwner=root;modes[state.mode].enter();}
-  },dispose};
+  }
 }

@@ -13,24 +13,19 @@ import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
-const SCANNED = ['scenes/lair', 'workshops'];
+const SCANNED = ['scenes/lair/src', 'workshops', 'scenes/workbench/public/js'];
 
 export const WORKSHOPS = {
   alchemy: 'workshops/alchemy',
   atelier: 'workshops/atelier',
-  // Still developed separately in js/3d/scenes/workbench; this is the Lair's copy.
-  workbench: 'scenes/lair/public/stations/workbench',
+  workbench: 'scenes/workbench/public',
 };
 
 // Generated or installed folders, not sources.
 const SKIP = new Set(['node_modules', 'dist', '.git', 'test-results']);
 
-// The workbench is a static page served from public/ without a bundler, so it
-// cannot import the alchemy's Vite assets and keeps its own copies.
-const ALLOWED_COPIES = [
-  ['shared/materials/metals/painted-brass.webp', 'scenes/lair/public/stations/workbench/assets/painted-brass.webp'],
-  ['shared/materials/metals/painted-steel.webp', 'scenes/lair/public/stations/workbench/assets/painted-steel.webp'],
-];
+// Generated texture and module mirrors are checked by their own SHA manifests.
+const ALLOWED_COPIES = [];
 // Entry points that every app has under the same name.
 // Every package has its own entry, translator and dictionaries under these names.
 const COMMON_NAMES = new Set(['main.js', 'i18n.js', 'en.js', 'ru.js']);
@@ -48,6 +43,7 @@ function walk(dir, out = []) {
 
 export function findProblems() {
   const problems = [];
+  if(existsSync(join(root,'scenes/lair/public/stations/workbench')))problems.push('Remove the obsolete workbench snapshot: delivery uses canonical sources');
   for (const [id, home] of Object.entries(WORKSHOPS))
     if (!existsSync(join(root, home))) problems.push(`workshop ${id}: ${home} is missing`);
 

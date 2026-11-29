@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { REAGENTS, emptyMixture, addDose } from '../../../workshops/alchemy/src/mixing.js';
 import { generateRecipe, evaluateRecipe } from '../../../workshops/alchemy/src/recipes.js';
 import { assistedFilingStroke, cutLayout, generateBlueprint,
-  inspectKey, keyTopOutline, targetGuideSegments } from '../public/stations/workbench/js/logic.js';
+  inspectKey, keyTopOutline, targetGuideSegments } from '../../workbench/public/js/logic.js';
 
 test('all three original alchemy difficulties can achieve perfect scores on the shared table',()=>{
   for(const level of [1,2,3]){

@@ -1,3 +1,6 @@
+import {locationDestination} from '../../../core/locations/navigation.js';
+import {mountProgressPanel} from '../../../core/game/progress-panel.js';
+import {createSceneLifecycle} from '../../../core/game/lifecycle.js';
 import {bindLocationHistory} from '../../../core/locations/navigation.js';
 import {mountArchiveLocation} from './navigation/archive-location.js';
 bindLocationHistory(window);
@@ -42,6 +45,9 @@ import { createReturnButton } from './ui/return-button.js';
 document.documentElement.lang = translator.language;
 translator.translateTree(document);
 bindLanguageSelect(document.querySelector('#lair-language'));
+const campaignDestination=locationDestination(document,window.location,'campaign');
+if(campaignDestination){const link=document.createElement('a');link.href=campaignDestination.href;link.className='visual-toggle';link.textContent=t('Кампания');document.querySelector('.top-actions')?.append(link);}
+const playerPanel=mountProgressPanel({window,document,parent:document.querySelector('.top-actions'),onOpen:()=>window.KeynlockLocation?.pause(),onClose:()=>window.KeynlockLocation?.enter(),beforeSave:async()=>{await getWorkshopApi('atelier')?.save?.();}});
 let musicStorage = null;
 try { musicStorage = window.localStorage; } catch { /* music then forgets its place */ }
 mountLairMusic({ window, storage: musicStorage, mounts: [
@@ -245,7 +251,9 @@ function setup() {
   const frames=startLairFrames({ scene, camera, controls, renderer, rendererHost, room, outlines, quality, dayNight,
     zoneTransitions, zoneInteraction, cameraInput, atelierView, workshopOverlay, visualUI, performancePanel,
     returnButton });
-  window.addEventListener('pagehide',()=>{frames.dispose();renderer.dispose();renderer.forceContextLoss();},{once:true});
+  const lifecycle=createSceneLifecycle({enter:()=>{frames.setPaused(false);roomWalk.setMenuOpen(false);},pause:()=>{frames.setPaused(true);roomWalk.setMenuOpen(true);},save:()=>archiveLocation.capture(),dispose:()=>{archiveLocation.dispose();frames.dispose();workshopOverlay.dispose();playerPanel.dispose();renderer.dispose();renderer.forceContextLoss();}});
+  window.KeynlockLocation=lifecycle;lifecycle.enter();
+  window.addEventListener('pagehide',()=>lifecycle.dispose(),{once:true});
 }
 
 setup();

@@ -62,7 +62,7 @@ export function createTranslator({ dictionaries, language = detectLanguage(dicti
 /** The saved choice, else the browser's language when it is supported, else Russian. */
 export function detectLanguage(/** @type {Record<string, unknown>} */ dictionaries) {
   try {
-    const saved = globalThis.localStorage?.getItem(LANGUAGE_STORAGE_KEY);
+    const saved = globalThis.localStorage?.getItem(LANGUAGE_STORAGE_KEY)??globalThis.localStorage?.getItem('keynlock-art-language');
     if (saved === 'ru' || (saved && dictionaries[saved])) return saved;
   } catch { /* storage may be unavailable */ }
   const preferred = String(globalThis.navigator?.language || 'ru').slice(0, 2).toLowerCase();
@@ -71,5 +71,5 @@ export function detectLanguage(/** @type {Record<string, unknown>} */ dictionari
 
 /** Save the choice; the caller reloads so every cached string is rebuilt. */
 export function saveLanguage(/** @type {string} */ code) {
-  try { globalThis.localStorage?.setItem(LANGUAGE_STORAGE_KEY, code); } catch { /* not saved */ }
+  try { globalThis.localStorage?.setItem(LANGUAGE_STORAGE_KEY, code); globalThis.localStorage?.setItem('keynlock-art-language',code); } catch { /* not saved */ }
 }

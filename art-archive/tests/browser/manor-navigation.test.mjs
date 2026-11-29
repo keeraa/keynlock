@@ -21,6 +21,48 @@ before(async()=>{
 },{timeout:300000});
 after(async()=>{if(server&&server.exitCode===null){server.kill();await once(server,'exit');}if(directory)await rm(directory,{recursive:true,force:true});});
 
+test('campaign, Lair and portable backups share progress including real IndexedDB painting layers',{timeout:240000},async t=>{
+ const args=process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'];
+ const browser=await chromium.launch({headless:true,args:[...args,'--mute-audio']});
+ const context=await browser.newContext({locale:'ru-RU',viewport:{width:1280,height:860}}),page=await context.newPage(),errors=[];
+ t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/lair/?start=overview',{waitUntil:'domcontentloaded'});
+ await page.locator('#app > #loading').waitFor({state:'hidden',timeout:180000});
+ await page.locator('#game-progress').click();await page.locator('#game-progress-dialog[open]').waitFor();
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Скачать сохранение',exact:true}).click();
+ assert.equal((await download).suggestedFilename(),'keynlock-save.json');
+ await page.getByRole('button',{name:'Закрыть',exact:true}).click();
+ const restored=await page.evaluate(async()=>{
+  const {createSaveBackup}=await import('/vendor/shared-game/backup.js');
+  const {createSurfaceArchive}=await import('/vendor/shared-game/surfaces.js');
+  const {createGameSession}=await import('/vendor/shared-game/session.js');
+  localStorage.setItem('keynlockResources','{"oil":7}');
+  localStorage.setItem('keynlock-painting-archive-1500-v1','{"excluded":["ART-1"]}');
+  const game=createGameSession();game.complete('art-archive','nature');
+  const surfaces=createSurfaceArchive(indexedDB);
+  await surfaces.write([['qa-painting',{version:1,layers:{dust:new Blob([Uint8Array.of(1,2,255)],{type:'image/png'})}}]]);
+  const backup=createSaveBackup({storage:localStorage,indexedDB}),raw=await backup.export();
+  await surfaces.write([]);localStorage.setItem('keynlockResources','{"oil":0}');localStorage.setItem('keynlock-painting-archive-1500-v1','{}');
+  await backup.import(raw);
+  const layers=await surfaces.read();
+  return {oil:game.inventory().resources.oil,excluded:JSON.parse(localStorage.getItem('keynlock-painting-archive-1500-v1')).excluded,bytes:[...new Uint8Array(await layers[0][1].layers.dust.arrayBuffer())],portable:raw};
+ });
+ const {portable,...result}=restored;
+ assert.deepEqual(result,{oil:7,excluded:['ART-1'],bytes:[1,2,255]});
+ await page.locator('#game-progress').click();
+ await page.evaluate(()=>localStorage.setItem('keynlockResources','{"oil":0}'));
+ page.once('dialog',dialog=>dialog.accept());
+ await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#game-progress-dialog input[type=file]').setInputFiles({name:'keynlock-save.json',mimeType:'application/json',buffer:Buffer.from(portable)})]);
+ await page.locator('#app > #loading').waitFor({state:'hidden',timeout:180000});
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('keynlockResources')).oil),7);
+ await page.getByRole('link',{name:'Кампания',exact:true}).click();
+ await page.waitForFunction(()=>Boolean(window.KeynlockGame),{timeout:60000});
+ assert.equal(await page.evaluate(()=>window.KeynlockGame.inventory().resources.oil),7);
+ assert.equal(await page.evaluate(()=>Boolean(window.KeynlockGame.snapshot().milestones['art-archive:nature'])),true);
+ await page.getByRole('link',{name:'Логово',exact:true}).click();
+ await page.locator('#app > #loading').waitFor({state:'hidden',timeout:180000});
+});
+
 test('Lair → archive → Lair → archive retains paintings, modes and both camera positions',{timeout:process.env.CI?900000:240000},async t=>{
  const args=process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'];
  const browser=await chromium.launch({headless:true,args:[...args,'--mute-audio']});

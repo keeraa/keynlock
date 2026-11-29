@@ -1,3 +1,6 @@
+import {mountProgressPanel} from '../../vendor/shared-game/progress-panel.js';
+import {createSceneLifecycle} from '../../vendor/shared-game/lifecycle.js';
+import {createGameSession} from '../../vendor/shared-game/session.js';
 import {mountManorLocation} from './manor-location.js';
 import {showBuildInfo} from './build-info.js';
 import {createPlaytestStatistics} from '../playtest/statistics.js';
@@ -30,10 +33,16 @@ import { t, localizeDocument } from '../localization/i18n.js';
 // use one origin and existing save keys; navigation releases the previous page.
 export async function startArchiveApplication({ THREE, config, catalog, initialSelection, onProgress=()=>{} }) {
   const life = createLifecycle();
+  const game=createGameSession();
+  let pauseLocation=()=>{},enterLocation=()=>{},saveLocation=()=>{},disposeLocation=()=>{};
+  const locationLife=createSceneLifecycle({enter:()=>enterLocation(),pause:()=>pauseLocation(),save:()=>saveLocation(),dispose:()=>disposeLocation()});locationLife.enter();
+  life.own(()=>locationLife.dispose());
+  const playerPanel=mountProgressPanel({window,document,parent:document.querySelector('#resume-btn')?.parentElement});
+  life.own(()=>playerPanel.dispose());
   const playtest=createPlaytestCollector();
   let statistics,collectionForStatistics=null,hasStarted=false;
   let gameModes={placement:'blocks',difficulty:'normal'};
-  const track=(name,data)=>{statistics?.track(name,data);playtest.track(name,{...data,runId:statistics?.playthroughId??''});queueMicrotask(()=>{if(!disposed&&statistics&&collectionForStatistics)statistics.progress(collectionForStatistics.playtestSnapshot());});};
+  const track=(name,data)=>{if(name==='hall_complete'&&new URLSearchParams(window.location.search).get('debug')!=='selection')game.complete('art-archive',String(data.hall),{placement:gameModes.placement,difficulty:gameModes.difficulty});statistics?.track(name,data);playtest.track(name,{...data,runId:statistics?.playthroughId??''});queueMicrotask(()=>{if(!disposed&&statistics&&collectionForStatistics)statistics.progress(collectionForStatistics.playtestSnapshot());});};
   const elements = id => document.getElementById(id);
   showBuildInfo(elements('build-info'));
   const canvas = elements('scene');
@@ -282,6 +291,9 @@ export async function startArchiveApplication({ THREE, config, catalog, initialS
         life.dispose();
       },
     };
+    pauseLocation=()=>{if(!disposed)setMode('pause');};enterLocation=()=>{if(!disposed)setMode('play',{requestLock:false});};
+    saveLocation=()=>{if(!disposed)statistics.save();};disposeLocation=()=>app.dispose();
+    app.lifecycle=locationLife;window.KeynlockLocation=locationLife;
     life.listen(window, 'pagehide', () => {playtest.checkpoint({...collection.playtestSnapshot(),...gameModes,runId:statistics.playthroughId,runActiveMs:statistics.activeMs});playtest.unload(navigator.sendBeacon?.bind(navigator));app.dispose();}, { once: true });
     return app;
   } catch (error) {

@@ -5,7 +5,7 @@ export function startLairFrames({ scene, camera, controls, renderer, rendererHos
   room, dayNight, zoneTransitions, zoneInteraction, cameraInput, atelierView, workshopOverlay, returnButton,
   visualUI, performancePanel }) {
   const clock = new Clock();
-  let stopped=false,frameId;
+  let stopped=false,paused=false,frameId;
   const drawn = { triangles: 0, calls: 0 };
   // The shadow map (317 casters) is redrawn when the zone changes and once a
   // second, not every frame: only the lab's bottles and the Atelier's
@@ -38,6 +38,7 @@ export function startLairFrames({ scene, camera, controls, renderer, rendererHos
   function frame() {
     if(stopped)return;
     frameId=requestAnimationFrame(frame);
+    if(paused){clock.getDelta();return;}
     const now = performance.now();
     if (capped(now)) return;
     const frameDelta = clock.getDelta();
@@ -65,5 +66,5 @@ export function startLairFrames({ scene, camera, controls, renderer, rendererHos
   }
 
   frame();
-  return {dispose(){stopped=true;cancelAnimationFrame(frameId);}};
+  return {setPaused(value){paused=Boolean(value);clock.getDelta();},dispose(){stopped=true;cancelAnimationFrame(frameId);}};
 }

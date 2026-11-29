@@ -3,6 +3,14 @@ on:
   push:
     paths:
       - 'art-archive/**'
+      - 'index.html'
+      - 'css/**'
+      - 'assets/**'
+      - 'js/core/**'
+      - 'js/world/**'
+      - 'js/data/**'
+      - 'js/modes/**'
+      - 'js/modules/**'
       - 'js/3d/core/audio/**'
       - 'js/3d/core/rendering/**'
       - 'js/3d/core/locations/**'
@@ -16,6 +24,14 @@ on:
   pull_request:
     paths:
       - 'art-archive/**'
+      - 'index.html'
+      - 'css/**'
+      - 'assets/**'
+      - 'js/core/**'
+      - 'js/world/**'
+      - 'js/data/**'
+      - 'js/modes/**'
+      - 'js/modules/**'
       - 'js/3d/core/audio/**'
       - 'js/3d/core/rendering/**'
       - 'js/3d/core/locations/**'
@@ -49,6 +65,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Geometry, interactions, storage and release contracts
         run: npm test
+      - name: Campaign compatibility and save recovery
+        run: npm test --prefix ..
       - name: Prepare and verify the committed release
         run: npm run release -- --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/art-archive-release"
       - name: Build local browser preview

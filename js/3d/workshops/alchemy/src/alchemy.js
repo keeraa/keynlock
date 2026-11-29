@@ -1,3 +1,4 @@
+import {createGameSession} from '../../../core/game/session.js';
 import * as THREE from 'three';
 import { REAGENTS, emptyMixture, addDose, mixtureInfo, pigmentColor } from './mixing.js';
 import { pouringPose } from './pouring.js';
@@ -1428,6 +1429,7 @@ function closeRecipeBook() {
 
 function evaluatePotion() {
   recipeResult = evaluateRecipe(currentRecipe, drainValve.vessel.state, recipeHeatSeconds, REAGENTS, recipeTimeline);
+  if(recipeResult.score===100){const signature=JSON.stringify(currentRecipe);let hash=2166136261;for(const char of signature)hash=Math.imul(hash^char.charCodeAt(0),16777619);createGameSession().complete('alchemy','recipe-'+(hash>>>0).toString(16),{level:recipeLevel,score:100});}
   renderRecipeBook();
   return recipeResult;
 }

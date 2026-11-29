@@ -81,6 +81,7 @@ export function mountWorkshopOverlay({onExit = () => {},onReady = () => {}, rend
       const selected = opened && id === workshopId;
       frame.classList.toggle('is-active',selected);
       frame.inert = !selected;
+      frame.contentWindow?.KeynlockWorkbench?.setActive(selected);
     }
   }
 
@@ -143,6 +144,7 @@ export function mountWorkshopOverlay({onExit = () => {},onReady = () => {}, rend
 
   function onLoad(id) {
     if (id !== 'alchemy' && !rendererHost?.hasWorldScene(id)) return;
+    showCurrentFrame();
     markReady(id);
   }
 

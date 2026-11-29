@@ -2,11 +2,12 @@ import {finiteVector,saveLocationView,readLocationView,locationDestination} from
 
 export function mountArchiveLocation({window,document,camera,controls,cameraInput,roomWalk,zoneTransitions}){
  const button=document.querySelector('#open-art-archive');
+ let disposed=false;
  let storage;try{storage=window.localStorage;}catch{}
  function capture(){
   // Workshop cameras are restored through their own navigation; returning to
   // the room must not re-enable workshop input with an orphaned camera pose.
-  if(!cameraInput.canPickZone())return;
+  if(disposed||!cameraInput.canPickZone())return;
   saveLocationView(storage,'lair',{position:camera.position.toArray(),target:controls.target.toArray(),quaternion:camera.quaternion.toArray(),fov:camera.fov,walking:cameraInput.isWalking()});
  }
  const saved=readLocationView(storage,'lair');
@@ -31,5 +32,5 @@ export function mountArchiveLocation({window,document,camera,controls,cameraInpu
   if(event.code==='Digit6'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&cameraInput.canPickZone()&&!event.target?.closest?.('input,select,textarea,[contenteditable]')){event.preventDefault();button?.click();}
  });
  window.addEventListener('pagehide',capture);
- return {capture,open};
+ return {capture,open,dispose(){disposed=true;window.removeEventListener('pagehide',capture);}};
 }

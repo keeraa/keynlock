@@ -1,3 +1,4 @@
+import {mirrorGame} from '../game/sync.mjs';
 import {cp,rm,readFile,writeFile,stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve,sep,extname} from 'node:path';
@@ -11,6 +12,7 @@ export function workbenchLocationAssets(){
  const embeddedHTML=html=>html.replace('</head>','<style>html,body,.app{background:transparent!important} #scene,#mechBoard,#codeCanvas{opacity:0!important}</style></head>');
  const types={'.html':'text/html','.js':'text/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.wasm':'application/wasm'};
  async function prepare(){
+  await mirrorGame(new URL('../../scenes/workbench/public/vendor/shared-game/',import.meta.url));
   await syncMaterials({mode:'sync',consumerPrefix:'js/3d/scenes/workbench/'});
   await mirrorRendering(new URL('../../scenes/workbench/public/vendor/shared-rendering/',import.meta.url),[...illustrationModules,...materialModules]);
  }

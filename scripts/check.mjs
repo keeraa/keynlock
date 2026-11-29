@@ -58,7 +58,7 @@ expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/world/alchemy-station
 expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/world/alchemy-stations.js'),0,'js/world/alchemy-distillation.js');
 expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/world/alchemy-ui.js'),0,'js/world/alchemy-pigments.js');
 expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/core/init.js'),0,'js/data/campaign.js','js/data/chapter-story.js','js/core/campaign-route.js','js/world/campaign.js','js/world/onboarding.js','js/world/mission-lessons.js','js/world/chapter-story.js');
-expectedScriptOrder.push('js/core/tooltips.js');
+expectedScriptOrder.push('js/core/tooltips.js','js/modules/game-session.mjs');
 if (JSON.stringify(scripts) !== JSON.stringify(expectedScriptOrder)) fail('JavaScript load order changed; classic scripts share one lexical environment.');
 const links = localAttributeRefs(html, 'link', 'href').filter(x => x.endsWith('.css'));
 
@@ -130,7 +130,8 @@ if(!alchemyStationSource.includes('window.KeynlockAlchemyDistillation.create'))f
 const indexedScripts = new Set(scripts.map(posix));
 const actualScripts = new Set(jsFiles.map(f => posix(relative(root, f))));
 for (const path of actualScripts) if (!indexedScripts.has(path)) fail(`JS file not loaded by index.html: ${path}`);
-for (const path of indexedScripts) if (!actualScripts.has(path)) fail(`index.html loads unknown JS file: ${path}`);
+const knownModules=new Set(moduleFiles.map(f=>posix(relative(root,f))));
+for (const path of indexedScripts) if (!actualScripts.has(path)&&!knownModules.has(path)) fail(`index.html loads unknown JS file: ${path}`);
 
 const cssFiles = walk(resolve(root, 'css'), f => f.endsWith('.css'));
 const indexedCss = new Set(links.map(posix));

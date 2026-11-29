@@ -22,3 +22,5 @@ export function requireService(name,service){
 export const campaign=()=>window.KeynlockCampaign;
 export const missions=()=>window.KeynlockMissions;
 export const lair=()=>window.KeynlockLair;
+
+export const player=()=>window.KeynlockGame;

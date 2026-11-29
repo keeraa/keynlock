@@ -2,12 +2,12 @@ import {messages as pairs} from './messages.js';
 import {STORAGE_KEYS,readText,writeText} from '../persistence/storage.js';
 
 const reverse=Object.fromEntries(Object.entries(pairs).map(([a,b])=>[b,a]));
-let language=readText(STORAGE_KEYS.language)==='en'?'en':'ru';
+let language=readText('keynlock-language',readText(STORAGE_KEYS.language))==='en'?'en':'ru';
 export const getLanguage=()=>language;
 export const paintingTitle=painting=>language==='ru'?(painting.titleRu||painting.title):painting.title;
 export const paintingArtist=painting=>language==='ru'?(painting.artistRu||painting.artist):painting.artist;
 export function t(value){const canonical=reverse[value]??value;return language==='en'?(pairs[canonical]??canonical):canonical;}
-export function setLanguage(value){language=value==='en'?'en':'ru';writeText(STORAGE_KEYS.language,language);}
+export function setLanguage(value){language=value==='en'?'en':'ru';writeText(STORAGE_KEYS.language,language);writeText('keynlock-language',language);}
 const originals=new WeakMap();
 export function localizeDocument(root=document.body){
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;

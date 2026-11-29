@@ -1,3 +1,4 @@
+import {buildConnectedCampaign} from '../../js/3d/core/locations/build-campaign.mjs';
 import {buildConnectedLair} from '../../js/3d/core/locations/build-lair.mjs';
 import {locationMeta} from '../../js/3d/core/locations/archive-assets-plugin.mjs';
 import {readFile,writeFile,mkdir,rm,cp} from 'node:fs/promises';
@@ -12,6 +13,9 @@ export async function buildHosted(output=resolve(project,'dist'),{buildId,includ
  await build(join(output,'client'),{buildId});
  if(includeLair){
   await buildConnectedLair(join(output,'client/lair'));
+  await buildConnectedCampaign(join(output,'client/campaign'));
+  const lair=join(output,'client/lair/index.html');
+  await writeFile(lair,locationMeta(await readFile(lair,'utf8'),'campaign','../campaign/'));
   const index=join(output,'client/index.html');
   await writeFile(index,locationMeta(await readFile(index,'utf8'),'lair','./lair/'));
  }

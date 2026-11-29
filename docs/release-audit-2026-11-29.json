@@ -276,13 +276,18 @@
   "findings": [
     {
       "area": "lair-ci",
-      "status": "fixed-in-next-release",
+      "status": "integrated-in-v49",
       "details": "Restore shard-only static checks, device scale factor and enable complete suite on release branch."
     },
     {
       "area": "workbench",
-      "status": "integrated-in-next-release",
+      "status": "integrated-in-v49",
       "details": "Original working-copy file rotation, cutting strength and damage feedback, including three regression suites."
+    },
+    {
+      "area": "browser-test-portability",
+      "status": "fixed",
+      "details": "Use node:os tmpdir instead of macOS-specific /private/tmp for the Alchemy regression screenshot. All three affected integration scenarios pass locally."
     }
   ],
   "otherLocalWorkOutsidePublishedSnapshot": [
@@ -290,5 +295,19 @@
     "lock laboratory prototypes in original workspace",
     "classic campaign menu/map integration changes in original workspace"
   ],
-  "remoteBranches": "No unmerged Lair/workshop commits found after fetching all origin branches."
+  "remoteBranches": "No unmerged Lair/workshop commits found after fetching all origin branches.",
+  "resourceAudit": {
+    "checked": 223,
+    "identical": 200,
+    "relocated": 23,
+    "missing": [],
+    "different": []
+  },
+  "verification": {
+    "publishedRuntimeCommit": "23f93e4e7297e7716ff9e8a0b058a43cc3f0ce47",
+    "siteVersion": 49,
+    "artArchiveCI": "success",
+    "workbenchCI": "success",
+    "lairCI": "Shards 2 and 3 passed; shard 1 product assertions passed, screenshot path failed on Linux and is corrected in this test-only follow-up."
+  }
 }

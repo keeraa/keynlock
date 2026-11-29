@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {openRoom,openZone,enterAlchemy,settleAlchemyCamera} from './harness.mjs';
 
@@ -17,7 +19,7 @@ test('the current alchemy table retains its painted decoration and seven bottles
   return {bottles:bottles.length,metalHoops,decoration};
  });
  assert.deepEqual(result,{bottles:7,metalHoops:0,decoration:[true,true,true]});
- await page.screenshot({path:'/private/tmp/keynlock-current-alchemy-1129.png',timeout:60000});
+ await page.screenshot({path:join(tmpdir(),'keynlock-current-alchemy-1129.png'),timeout:60000});
 });
 
 test('the painting archive door opens the real archive from walking mode',async t=>{

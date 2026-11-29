@@ -38,12 +38,15 @@ full.requests[0].finish(manifest);await flush();
 assert.equal(full.requests.length,5,'Use a bounded four-request queue.');
 assert(!full.classes.includes('assets-ready'),'Response headers alone must not complete loading.');
 await drain(full);
-assert(full.requests.some(r=>r.src==='assets/restoration/painting.jpg'),'Paintings must be downloaded before play.');
+assert(!full.requests.some(r=>r.src==='assets/restoration/painting.jpg'),'Paintings must not block the menu.');
 for(const src of Object.values(full.window.KeynlockAudioAssets).flat())assert(full.requests.some(r=>r.src===src));
 assert(full.requests.slice(1).every(r=>r.options.cache==='force-cache'));
 assert(!full.classes.includes('assets-ready'),'Wait for menu registration even if resources are cached.');
 full.registerMenu();full.domReady();await full.window.KeynlockAssetsReady;
-assert.equal(full.menuCalls,1);assert.equal(full.bar.style.width,'100%');assert.equal(full.timers.size,0);
+assert.equal(full.menuCalls,1);assert.equal(full.bar.style.width,'100%');
+await drain(full);await full.window.KeynlockBackgroundAssets;
+assert(full.requests.some(r=>r.src==='assets/restoration/painting.jpg'),'Paintings warm the cache after the menu opens.');
+assert.equal(full.timers.size,0);
 assert.equal(full.images.length,0,'Do not decode the entire gallery into Image objects.');
 
 const failed=harness();failed.registerMenu();failed.domReady();failed.requests[0].finish(manifest);await flush();
@@ -67,4 +70,4 @@ const first=helper(['assets/example.png','assets/example.png']),second=helper(['
 assert.equal(full.images.length,1);full.images[0].onerror();await Promise.all([first,second]);
 const retry=helper(['assets/example.png']);assert.equal(full.images.length,2);
 full.images[1].onload();assert.equal((await retry)[0],true);
-console.log('Full startup loading OK — complete image/audio bodies, gallery, bounded queue, cache, failure gate, retry and script registration.');
+console.log('Startup loading OK — complete image/audio bodies, deferred gallery, bounded queue, cache, failure gate, retry and script registration.');

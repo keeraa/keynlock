@@ -7,20 +7,20 @@
   const IMAGE_TIMEOUT_MS=30000;
   const AUDIO_ASSETS=Object.freeze({
     music:['./assets/audio/locksmith-alley.mp3'],
-    inventoryOpen:['./assets/audio/inv_open_01.wav'],
-    inventoryClose:['./assets/audio/inv_closed_01.wav'],
-    pickBreak:['./assets/audio/inv_pick_break_01.wav'],
-    pickDraw:['./assets/audio/inv_pick_draw_01.wav'],
-    tensionDraw:['./assets/audio/inv_tension_draw_01.wav'],
-    lockCorrect:['./assets/audio/lock_correct_01.wav'],
-    lockFail:['./assets/audio/lock_fail_shake_01.wav','./assets/audio/lock_fail_shake_02.wav','./assets/audio/lock_fail_shake_03.wav'],
-    lockOpen:['./assets/audio/lock_open_01.wav','./assets/audio/lock_open_02.wav'],
-    pinMove:['./assets/audio/lock_pin_move_01.wav'],
-    plateMove:['./assets/audio/lock_plastine_move_01.wav'],
-    missionLost:['./assets/audio/mission_lost_01.wav'],
-    uiBack:['./assets/audio/ui_back_01.wav'],
-    uiClick:['./assets/audio/ui_click_01.wav'],
-    uiDenied:['./assets/audio/ui_denied_01.wav']
+    inventoryOpen:['./assets/audio/inv_open_01.m4a'],
+    inventoryClose:['./assets/audio/inv_closed_01.m4a'],
+    pickBreak:['./assets/audio/inv_pick_break_01.m4a'],
+    pickDraw:['./assets/audio/inv_pick_draw_01.m4a'],
+    tensionDraw:['./assets/audio/inv_tension_draw_01.m4a'],
+    lockCorrect:['./assets/audio/lock_correct_01.m4a'],
+    lockFail:['./assets/audio/lock_fail_shake_01.m4a','./assets/audio/lock_fail_shake_02.m4a','./assets/audio/lock_fail_shake_03.m4a'],
+    lockOpen:['./assets/audio/lock_open_01.m4a','./assets/audio/lock_open_02.m4a'],
+    pinMove:['./assets/audio/lock_pin_move_01.m4a'],
+    plateMove:['./assets/audio/lock_plastine_move_01.m4a'],
+    missionLost:['./assets/audio/mission_lost_01.m4a'],
+    uiBack:['./assets/audio/ui_back_01.m4a'],
+    uiClick:['./assets/audio/ui_click_01.m4a'],
+    uiDenied:['./assets/audio/ui_denied_01.m4a']
   });
   window.KeynlockAudioAssets=AUDIO_ASSETS;
 
@@ -87,6 +87,26 @@
     button.hidden=true;
   }
 
+  // Paintings (~130 MB) and full-size portraits are not needed for the menu:
+  // they warm the cache in the background after it opens. Restoration masks
+  // and UV layers are small and stay in the startup set.
+  const DEFERRED_PREFIXES=['assets/restoration/','assets/characters/full/','assets/branding/icons/app-icon-source'];
+  const DEFERRED_KEEP=['assets/restoration/masks/','assets/restoration/uv/'];
+  const isDeferred=src=>DEFERRED_PREFIXES.some(p=>src.startsWith(p))&&!DEFERRED_KEEP.some(p=>src.startsWith(p));
+  const BACKGROUND_CONCURRENCY=2;
+  let deferred=[];
+
+  async function preloadDeferred(){
+    let cursor=0;
+    async function worker(){
+      while(cursor<deferred.length){
+        const src=deferred[cursor++];
+        try{await fetchResource(src);}catch(error){console.warn(`[asset-preload] background failed: ${src}`,error);}
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(BACKGROUND_CONCURRENCY,deferred.length)},worker));
+  }
+
   async function preloadAll(){
     let images;
     while(!images){
@@ -100,7 +120,9 @@
         await waitForRetry('Не удалось начать загрузку. Проверь соединение и попробуй ещё раз.');
       }
     }
-    let pending=[...new Set([...images,...Object.values(AUDIO_ASSETS).flat()])];
+    const all=[...new Set([...images,...Object.values(AUDIO_ASSETS).flat()])];
+    deferred=all.filter(isDeferred);
+    let pending=all.filter(src=>!isDeferred(src));
     const total=pending.length;
     let loaded=0;
     while(pending.length){
@@ -151,6 +173,7 @@
     document.body.classList.add('assets-ready');
     window.dispatchEvent(new CustomEvent('keynlock:audio-ready'));
     window.KeynlockMainMenu?.assetsReady();
+    window.KeynlockBackgroundAssets=preloadDeferred();
   });
 
   window.KeynlockAssetsReady=readyPromise;

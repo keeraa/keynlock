@@ -3,6 +3,8 @@ import { resolve, join, relative } from 'node:path';
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif']);
 const assetsDir = resolve('assets');
+// Source files excluded from deploy (see .vercelignore).
+const SKIP = new Set(['assets/branding/icons/app-icon-source.png']);
 
 function walk(dir, out) {
   for (const name of readdirSync(dir)) {
@@ -10,7 +12,8 @@ function walk(dir, out) {
     const stat = statSync(full);
     if (stat.isDirectory()) { walk(full, out); continue; }
     const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
-    if (IMAGE_EXT.has(ext)) out.push(relative('.', full).split('\\').join('/'));
+    const rel = relative('.', full).split('\\').join('/');
+    if (IMAGE_EXT.has(ext) && !SKIP.has(rel)) out.push(rel);
   }
   return out;
 }

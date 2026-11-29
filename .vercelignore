@@ -1,0 +1,4 @@
+# Working source images: kept in git, not needed by the deployed game.
+assets/branding/icons/app-icon-source.png
+js/3d/scenes/city/assets/district-zones-reference.png
+js/3d/scenes/city/assets/ground/keynlock-grass-brush-source-v1.png

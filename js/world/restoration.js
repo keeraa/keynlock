@@ -257,6 +257,7 @@
       if(state.focus.pinned)placePinnedLenses();
     };
     elements.original.onload=applyRatio;
+    elements.original.crossOrigin='anonymous';elements.damaged.crossOrigin='anonymous';
     elements.original.src=painting.image;
     elements.damaged.src=painting.image;
     elements.original.alt=`${painting.artist}, «${painting.title}», ${painting.year}`;

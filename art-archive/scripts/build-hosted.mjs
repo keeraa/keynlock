@@ -7,13 +7,13 @@ import {fileURLToPath} from 'node:url';
 import {resolveBuildId} from './build-id.mjs';
 import {build} from './build.mjs';
 const project=fileURLToPath(new URL('../',import.meta.url));
-export async function buildHosted(output=resolve(project,'dist'),{buildId,includeLair=false}={}){
+export async function buildHosted(output=resolve(project,'dist'),{buildId,includeLair=false,campaignImageBase}={}){
  buildId??=resolveBuildId();
  await rm(output,{recursive:true,force:true});await mkdir(output,{recursive:true});
  await build(join(output,'client'),{buildId});
  if(includeLair){
   await buildConnectedLair(join(output,'client/lair'));
-  await buildConnectedCampaign(join(output,'client/campaign'));
+  await buildConnectedCampaign(join(output,'client/campaign'),{imageBase:campaignImageBase});
   const lair=join(output,'client/lair/index.html');
   await writeFile(lair,locationMeta(await readFile(lair,'utf8'),'campaign','../campaign/'));
   const index=join(output,'client/index.html');

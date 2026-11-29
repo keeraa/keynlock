@@ -30,7 +30,7 @@
     if(!src) return Promise.resolve(false);
     if(imageLoads.has(src)) return imageLoads.get(src);
     const load=new Promise(resolve=>{
-      const img=new Image();
+      const img=new Image();img.crossOrigin='anonymous';
       let settled=false;
       const finish=ok=>{
         if(settled)return;

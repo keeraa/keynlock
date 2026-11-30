@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import * as THREE from '../vendor/three-core.js';
 import {createReflectionGate} from '../js/water.js';
 
-const outlines=readFileSync(resolve('js/effects/cartoon-filter.js'),'utf8');
+const outlines=readFileSync(new URL('../vendor/shared-rendering/illustration/cartoon-filter.js',import.meta.url),'utf8');
 assert.ok(outlines.includes('object.isSprite'),
   'Soft lantern halos must be excluded from the normal pass to avoid rectangular black outlines');
 

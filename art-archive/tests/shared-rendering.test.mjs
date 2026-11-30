@@ -10,8 +10,6 @@ import {buildInputs} from '../scripts/build.mjs';
 
 import {createCartoonFilter as atelierAdapter} from '../../js/3d/workshops/atelier/src/effects/cartoon-filter.js';
 import {createCartoonFilter} from '../../js/3d/core/rendering/atelier/cartoon-filter.js';
-import {createInkOutlines as lairAdapter} from '../../js/3d/scenes/lair/src/rendering/ink-outlines.js';
-import {createInkOutlines} from '../../js/3d/core/rendering/ink/ink-outlines.js';
 
 const canonical=new URL('../../js/3d/core/rendering/',import.meta.url);
 test('archive ships exact shared rendering sources and tracks them for development and release',async()=>{
@@ -66,7 +64,15 @@ test('shadow hatching has an independent toggle per scene',()=>{
  }finally{ma.dispose();mb.dispose();}
 });
 
-test('Lair and Atelier adapters use the canonical functions directly',()=>{
- assert.equal(lairAdapter,createInkOutlines);
+test('Atelier and the Lair use the shared depth blur',async()=>{
  assert.equal(atelierAdapter,createCartoonFilter);
+ const lair=new URL('../../js/3d/scenes/lair/src/rendering/scene-outline.js',import.meta.url);
+ const atelier=new URL('atelier/cartoon-filter.js',canonical);
+ for(const path of [lair,atelier]){
+  const source=await readFile(path,'utf8');
+  assert.match(source,/createDepthBlur\(\{ THREE, renderer \}\)/);
+  const match=source.match(/import \{ createDepthBlur[^}]*\} from '([^']+)'/);
+  assert.ok(match,`${path.pathname} must import the shared depth blur`);
+  assert.equal(new URL(match[1],path).href,new URL('depth-blur.js',canonical).href);
+ }
 });

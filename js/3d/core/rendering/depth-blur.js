@@ -1,5 +1,4 @@
 // @ts-check
-import * as THREE from 'three';
 
 // The game's one background blur ("Размытие фона"), first made for the
 // Atelier: whatever lies beyond the focus distance softens with a separable
@@ -7,7 +6,7 @@ import * as THREE from 'three';
 // is premultiplied by "how much background" each pixel is, so the sharp
 // foreground never bleeds into the wall behind it.
 //
-//   const blur = createDepthBlur({ renderer });
+//   const blur = createDepthBlur({ THREE, renderer });
 //   blur.render({ color, depth, camera, focus, radius, near, far });   // after the scene pass
 //   // in the scene's composite shader, with DEPTH_BLUR_GLSL included:
 //   color.rgb = keynlockDepthBlur(color.rgb, tBlur, vUv, amount * keynlockBackgroundMask(distance, focus, near, far));
@@ -66,9 +65,9 @@ const fragmentShader = /* glsl */`
 
 /**
  * Two half-resolution passes; `texture` holds the result for the composite.
- * @param {{ renderer: THREE.WebGLRenderer }} options
+ * @param {{ THREE: typeof import('three'), renderer: import('three').WebGLRenderer }} options
  */
-export function createDepthBlur({ renderer }) {
+export function createDepthBlur({ THREE, renderer }) {
   const makeTarget = () => new THREE.WebGLRenderTarget(1, 1, {
     depthBuffer: false, stencilBuffer: false, type: THREE.HalfFloatType,
     minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
@@ -97,7 +96,7 @@ export function createDepthBlur({ renderer }) {
   }
 
   /**
-   * @param {{ color: THREE.Texture, depth: THREE.Texture, camera: THREE.PerspectiveCamera,
+   * @param {{ color: import('three').Texture, depth: import('three').Texture, camera: import('three').PerspectiveCamera,
    *   focus: number, radius: number, near: number, far: number }} pass
    *   radius in CSS pixels; near/far: how far past the focus the blur begins and is full.
    */

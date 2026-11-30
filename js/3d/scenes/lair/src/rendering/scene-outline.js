@@ -253,7 +253,7 @@ export function createSceneOutline({ renderer, scene, camera }) {
     const blur = blurPass?.();
     uniforms.uBlur.value = blur?.amount ?? 0;
     if (blur && blur.amount > 0) {
-      depthBlur ??= createDepthBlur({ renderer });
+      depthBlur ??= createDepthBlur({ THREE, renderer });
       depthBlur.setSize(size.x, size.y);
       depthBlur.render({ color: frame.texture, depth: frame.depthTexture, camera, ...blur });
       uniforms.tBlur.value = depthBlur.texture;

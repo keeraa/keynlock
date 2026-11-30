@@ -38,7 +38,7 @@ export function createCartoonFilter({ THREE, renderer, scene, camera, renderScen
     depth.magFilter = THREE.NearestFilter;
     target.depthTexture = depth;
     // The game's one background blur (core/rendering/depth-blur.js).
-    const depthBlur = createDepthBlur({ renderer });
+    const depthBlur = createDepthBlur({ THREE, renderer });
     depthBlur.setSize(width, height);
     const uniforms = {
       tColor: { value: target.texture },

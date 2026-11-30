@@ -6,7 +6,11 @@ const values={};
 const store={getJSON:(k,f)=>structuredClone(values[k]??f),setJSON:(k,v)=>values[k]=structuredClone(v)};
 const context={window:{KeynlockSaveStore:store},CustomEvent:class{}};
 context.window.dispatchEvent=()=>{};
-for(const file of ['data/world','data/campaign','core/game-catalog','core/campaign-route','core/zone-search','core/deduction-puzzle','core/painting-rewards'])runInNewContext(read(`js/${file}.js`),context);
+for(const file of [
+  'js/data/world.js','js/data/campaign.js','js/core/game-catalog.js','js/core/campaign-route.js',
+  'prototypes/gameplay-progression/zone-search.js','prototypes/gameplay-progression/deduction-puzzle.js',
+  'js/core/painting-rewards.js',
+])runInNewContext(read(file),context,{filename:file});
 const w=context.window;
 for(let slot=0;slot<3;slot++){
   const zones=w.KeynlockZoneSearch.create({store,random:()=>slot/3+.01});

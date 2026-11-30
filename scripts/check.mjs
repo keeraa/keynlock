@@ -93,8 +93,8 @@ for (const ref of [...scripts, ...links]) {
   if (!existsSync(resolve(root, ref))) fail(`Missing index resource: ${ref}`);
 }
 
-// Standalone 3D laboratories have their own entry points and storage lifecycle.
-const jsFiles = walk(resolve(root, 'js'), f => f.endsWith('.js') && !posix(relative(root, f)).startsWith('js/3d/'));
+// 3D scenes have their own entry points. Effects are imported as modules.
+const jsFiles = walk(resolve(root, 'js'), f => f.endsWith('.js') && !/^js\/(?:3d|effects)\//.test(posix(relative(root, f))));
 const labFiles = [
   ...walk(resolve(root, 'js/3d/scenes/locks/src/js'), f => f.endsWith('.js')),
   ...walk(resolve(root, 'js/3d/scenes/locks/lab'), f => f.endsWith('.js')),
@@ -107,7 +107,10 @@ for (const file of jsFiles) {
   const result = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
   if (result.status !== 0) fail(`JS syntax failed: ${posix(relative(root, file))}\n${result.stderr}`);
 }
-const moduleFiles = walk(resolve(root, 'js/modules'), f => f.endsWith('.mjs'));
+const moduleFiles = [
+  ...walk(resolve(root, 'js/modules'), f => f.endsWith('.mjs')),
+  ...walk(resolve(root, 'js/effects'), f => /\.m?js$/.test(f)),
+];
 for (const file of moduleFiles) {
   const result = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
   if (result.status !== 0) fail(`Module syntax failed: ${posix(relative(root, file))}\n${result.stderr}`);
@@ -147,16 +150,23 @@ const cssText=cssFiles.map(file=>readFileSync(file,'utf8')).join('\n');
 const cssWithoutComments=cssText.replace(/\/\*[\s\S]*?\*\//g,'');
 const importantCount=(cssWithoutComments.match(/!important/g)||[]).length;
 if(importantCount>2215)fail(`CSS specificity budget regressed: ${importantCount} !important declarations (budget 2215).`);
-// Keep the existing game budget separate from the scoped journal stylesheet.
+// Budget scoped screens separately so new presentation styles cannot hide
+// growth in the shared game styles.
 const journalCssBytes=Buffer.byteLength(readFileSync(resolve(root,'css/campaign.css'),'utf8'));
 const storyCssBytes=Buffer.byteLength(readFileSync(resolve(root,'css/story-dialogs.css'),'utf8'));
+const mapCssBytes=Buffer.byteLength(readFileSync(resolve(root,'css/map.css'),'utf8'));
+const marblingCssBytes=Buffer.byteLength(readFileSync(resolve(root,'css/main-menu-marbling.css'),'utf8'));
 if(storyCssBytes>5000)fail('Story dialog CSS budget exceeded (5 KB).');
 const onboardingCssBytes=Buffer.byteLength(readFileSync(resolve(root,'css/onboarding.css'),'utf8'));
 if(onboardingCssBytes>3000)fail('Onboarding CSS budget exceeded.');
 const guideCssBytes=Buffer.byteLength(readFileSync(resolve(root,'css/restoration-guide.css'),'utf8'));
 if(guideCssBytes>2000)fail('Restoration guide CSS budget exceeded.');
 const sharedUiBytes=['tokens.css','components.css'].reduce((sum,name)=>{const css=readFileSync(resolve(root,'css',name),'utf8');return sum+Buffer.byteLength(css.slice(css.indexOf('/* Reusable UI')).split('/* Standard game-screen')[0]);},0);
-if(Buffer.byteLength(cssText)-journalCssBytes-storyCssBytes-onboardingCssBytes-guideCssBytes-sharedUiBytes>380000)fail('Game CSS source-size budget exceeded (380 KB).');
+if(mapCssBytes>20000)fail('Map CSS source-size budget exceeded (20 KB).');
+if(marblingCssBytes>9000)fail('Marbled menu CSS source-size budget exceeded (9 KB).');
+const gameCssBytes=Buffer.byteLength(cssText)-journalCssBytes-storyCssBytes-onboardingCssBytes-
+  guideCssBytes-sharedUiBytes-mapCssBytes-marblingCssBytes;
+if(gameCssBytes>365000)fail('Game CSS source-size budget exceeded (365 KB).');
 if(storyCssBytes+sharedUiBytes>5000)fail('Shared UI and story CSS budget exceeded (5 KB).');
 if(journalCssBytes>9000)fail('Journal CSS source-size budget exceeded (9 KB).');
 

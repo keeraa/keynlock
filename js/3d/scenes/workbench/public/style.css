@@ -8,6 +8,17 @@
 /* Central workshop controls stay below the side panel and outside the 3D interaction area. */
 .workbench-hint{left:50%;bottom:23px;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:15px;max-width:calc(100vw - 24px);padding:10px 17px;background:rgba(11,25,29,.86);border:1px solid rgba(174,155,119,.32);border-radius:999px;color:#c9d2ce;box-shadow:0 6px 24px rgba(0,0,0,.32);font-size:12px;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .workbench-hint[hidden]{display:none}
+.file-roll-indicator{left:20px;bottom:22px;display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid rgba(174,155,119,.4);border-radius:9px;background:rgba(11,25,29,.92);font-size:14px;color:#ead5a7}
+.file-roll-indicator[hidden]{display:none}
+.file-roll-indicator small{display:block;margin-top:4px;font-size:12px;color:#abb7b3}
+.file-roll-indicator b{margin-left:7px;color:#ffe3a7;font-variant-numeric:tabular-nums}
+.file-roll-dial{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:1px solid #6d7976;background:#0d171b}
+#fileRollSquare{width:25px;height:25px;border:2px solid #f0d4a0;background:linear-gradient(135deg,#7d9192,#34484e);box-shadow:inset 0 0 0 3px #486065}
+.file-pose-buttons{display:flex;gap:6px;margin-top:7px}
+.file-pose-buttons button{padding:5px 8px;border:1px solid #66756e;border-radius:5px;background:#14272d;color:#c5ccc3;font-size:14px}
+.file-pose-buttons button[aria-pressed=true]{border-color:#e4c383;background:#3b3b2c;color:#ffe3a7}
+.file-pose-buttons button small{display:inline;margin-left:5px;color:inherit}
+@media(max-width:760px){.file-roll-indicator{left:8px;bottom:44dvh;padding:7px 10px;gap:8px}.file-roll-dial{width:38px;height:38px}}
 .workbench-cursor{color:#e0b877;font-size:16px;vertical-align:-1px;margin-right:4px}
 .workbench-hint-separator{width:3px;height:3px;flex:none;border-radius:50%;background:#9b8b71}
 .workbench-hint kbd{display:inline-block;padding:4px 8px;margin-right:3px;border:1px solid rgba(216,186,139,.5);border-radius:5px;background:rgba(203,162,92,.12);font:600 11px ui-monospace,monospace;color:#efd4a3}
@@ -427,6 +438,8 @@
 #gearOilButton.active{border-color:#e2c284;background:rgba(174,133,68,.22);color:#f5e2be}
 #gearProgressFill{background:linear-gradient(90deg,#c5a16a,#e5d5a5)}
 @media(max-width:760px){.visual-options{position:absolute;right:10px;top:9px}.visual-options>summary{padding:5px 8px;font-size:10px}.visual-options label{background:#16252b}}
+
+.toast.damage{top:50%;bottom:auto;z-index:8;transform:translate(-50%,-50%);padding:22px 28px;border:1px solid #d49170;background:rgba(42,25,24,.96);color:#ffe1c8;font-size:18px;line-height:1.5;box-shadow:0 12px 55px #0009}
 
 /* Key cutting and lock assembly: keep the shared control panel in the top-left corner. */
 .app.workbench-panel-left .side-panel{left:24px;right:auto}

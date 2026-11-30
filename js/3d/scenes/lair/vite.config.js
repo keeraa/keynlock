@@ -1,9 +1,11 @@
 import {defineConfig} from 'vite';
+import {archiveLocationAssets} from '../../core/locations/archive-assets-plugin.mjs';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // The Atelier and the laboratory are imported from js/3d/workshops (npm
   // workspaces); Vite serves them from the workspace root.
   optimizeDeps:{entries:['index.html']},
+  plugins:[archiveLocationAssets({enabled:mode!=='manor-release'})],
   build:{
     rollupOptions:{
       output:{
@@ -18,4 +20,4 @@ export default defineConfig({
     // three.js alone is ~700 kB minified; the warning is about that file.
     chunkSizeWarningLimit:800,
   },
-});
+}));

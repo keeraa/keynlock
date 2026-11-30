@@ -1,5 +1,6 @@
 // @ts-check
 import { normalizeGameCommand } from './commands.js';
+import { applyKeyInsertion } from './key-insertion.js';
 import { createWrenchSelector } from './wrench-actions.js';
 import { resetLockMotion } from './lock-state-transitions.js';
 import { replaceKeyProfile } from '../geometry/key-profile.js';
@@ -11,7 +12,7 @@ import { PLATE_SYMBOL_TO_WRENCH } from '../mechanisms/plate-symbols.js';
  * dispatch(), while this adapter owns all gameplay mutations.
  * @typedef {object} GameActionDependencies
  * @property {any} THREE
- * @property {Document} document
+ * @property {(index:number)=>void} [showWrench]
  * @property {any} state
  * @property {(mode:LockMode)=>void} setMode
  * @property {(count:number)=>void} setPinCount
@@ -34,28 +35,29 @@ import { PLATE_SYMBOL_TO_WRENCH } from '../mechanisms/plate-symbols.js';
  * @property {Array<{name:string}>} tensionSpecs
  * @property {()=>any} getPinPuzzle
  * @property {()=>number[]} getPinXs
- * @property {(index:number)=>void} setSelectedTension
  * @property {()=>void} attemptPick
  * @property {(index:number,press?:boolean)=>void} puzzleSelectPin
  * @property {(x:number)=>{index:number}} nearestPin
+ * @property {(index:number)=>string} [describePickTarget]
  * @property {(command:GameCommand)=>boolean} applyAppearanceAction
  * @property {()=>void} toggleOilTool
  * @property {{model:{feedback:string},setCount:(count:number)=>boolean,
  *   selectPlate:(index:number)=>boolean,selectTool:(index:number)=>boolean,
  *   shift:(delta:number)=>boolean}} platePuzzle
  * @property {()=>void} renderPlateUI
+ * @property {()=>void} [renderRotaryUI]
  * @property {{getSnapshot:()=>{active:boolean},start:(id:string,level:number)=>any,
  *   choose:(index:number)=>boolean,confirm:()=>boolean,restart:()=>void,exit:()=>void}} [worldPuzzles]
  */
 /** @param {GameActionDependencies} deps */
 export function createGameActions(deps) {
-  const { THREE, document, state, setMode, setPinCount, startPinPuzzle,
+  const { THREE, showWrench, state, setMode, setPinCount, startPinPuzzle,
     puzzleAdjust, pinPuzzleAction, puzzleSetSlider, updateButtons, resetPicking,
     shackleBody, reset, attemptShackleOpen, restoreShackle, pinKey, pickRig,
     tensionRig, makeKeyProfile, status, tensionModels, tensionSpecs,
-    getPinPuzzle, getPinXs, setSelectedTension, attemptPick, puzzleSelectPin,
-    nearestPin, applyAppearanceAction, toggleOilTool, platePuzzle, renderPlateUI,
-    worldPuzzles } = deps;
+    getPinPuzzle, getPinXs, attemptPick, puzzleSelectPin,
+    nearestPin, describePickTarget=()=>'', applyAppearanceAction, toggleOilTool, platePuzzle, renderPlateUI,
+    renderRotaryUI = () => {}, worldPuzzles } = deps;
   /** @type {Set<(command:GameCommand,context:{source:string})=>void>} */
   const listeners = new Set();
   function toggleTool() {
@@ -71,32 +73,19 @@ export function createGameActions(deps) {
     updateButtons();
   }
   function toggleInsert() {
+    if (state.mode === 'code' || (state.mode === 'disc' && state.turnTarget)) return;
     state.insertTarget = state.insertTarget ? 0 : 1;
     if (!state.insertTarget) {
       state.turnTarget = 0; state.unlockTarget = 0;
-      if (state.mode !== 'code') resetPicking();
+      resetPicking();
     }
-    status(state.mode === 'code' ? (state.insertTarget ? 'Набирается код из трёх положений' : 'Код сброшен') :
-      state.insertTarget ? (state.picking ? 'Отмычка входит в цилиндрическое гнездо' :
-        'Ключ входит в цилиндрическое гнездо') : 'Инструмент извлекается из цилиндра');
+    status(state.insertTarget ? (state.mode === 'disc' ? 'Выставь рисунок на шести дисках.' :
+      state.picking ? 'Отмычка входит в цилиндрическое гнездо' : 'Ключ входит в цилиндрическое гнездо') :
+      'Инструмент извлекается из цилиндра');
+    if (state.mode === 'disc') renderRotaryUI();
     updateButtons();
   }
-  /** @param {number} direction */
-  function keyInsert(direction) {
-    if (state.picking) {
-      if (!state.insertTarget && direction > 0) {
-        state.insertTarget = 1;
-        status('Отмычка входит в скважину'); updateButtons();
-      } else if (!state.insertTarget) status('Сначала вставь отмычку');
-      return;
-    }
-    state.insertTarget = direction > 0 ? 1 : 0;
-    if (!state.insertTarget) { state.turnTarget = 0; state.unlockTarget = 0; resetPicking(); }
-    status(direction > 0 ? 'Ключ движется внутрь замочной скважины' :
-      'Ключ выходит из замочной скважины');
-    updateButtons();
-  }
-  const selectWrench = createWrenchSelector({ document, state, setMode, setSelectedTension,
+  const selectWrench = createWrenchSelector({ showWrench, state, setMode,
     tensionModels, tensionSpecs, toggleTool, status, platePuzzle, renderPlateUI });
   /** @param {GameCommand} command @param {string} source */
   function execute(command, source) {
@@ -112,6 +101,14 @@ export function createGameActions(deps) {
     }
     switch (command.type) {
       case 'mode': setMode(command.mode); break;
+      case 'rotary-select':
+      case 'rotary-adjust':
+        if (!state.turnTarget && (state.mode === 'code' || (state.mode === 'disc' && state.insertTarget))) {
+          if (command.type === 'rotary-select') state.rotary.select(state.mode, command.index);
+          else state.rotary.adjust(state.mode, command.delta);
+          renderRotaryUI();
+        }
+        break;
       case 'plate-count':
         if (state.mode === 'plate' && platePuzzle.setCount(command.count)) reset();
         break;
@@ -137,9 +134,10 @@ export function createGameActions(deps) {
       case 'puzzle-value': puzzleSetSlider(command.value); break;
       case 'puzzle-action': pinPuzzleAction(); break;
       case 'insert-toggle': toggleInsert(); break;
-      case 'key-insert': keyInsert(command.direction); break;
+      case 'key-insert': if (state.mode === 'pin') applyKeyInsertion(deps, command.direction); break;
       case 'turn-toggle':
         if (shackleBody.released) reset();
+        else if (state.turnTarget && (state.mode === 'code' || state.mode === 'disc')) break;
         else if (state.turnTarget) {
           state.turnTarget = 0; state.unlockTarget = 0;
           status('Механизм закрывается'); updateButtons();
@@ -150,12 +148,12 @@ export function createGameActions(deps) {
       case 'wrench': selectWrench(command.index); break;
       case 'pick': attemptPick(); break;
       case 'pick-step': {
-        if (!state.picking || !state.insertTarget) break;
-        const pinXs = getPinXs();
-        const current = nearestPin(state.pickTargetX).index;
+        if (!state.picking || !state.insertTarget || state.pinLiftAttempt!=null) break;
+        const pinXs = getPinXs(), current = nearestPin(state.pickTargetX).index;
         const next = THREE.MathUtils.clamp(current + command.delta, 0, pinXs.length - 1);
+        if(next!==current)state.queuedPinLift=null;
         state.pickTargetX = pinXs[next];
-        status(`Отмычка → штифт ${next + 1} из ${pinXs.length}`); updateButtons();
+        status(`Отмычка → штифт ${next + 1} из ${pinXs.length}${describePickTarget(next)}`); updateButtons();
         break;
       }
       case 'pick-down': state.pickPulse = 0; status('Отмычка опущена'); break;

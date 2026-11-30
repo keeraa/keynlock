@@ -3,6 +3,7 @@ import {gouacheAssetUrl} from '../../modules/keynlock-materials/index.js';
 import {GROUND_PALETTES} from '../../modules/keynlock-materials/ground-palettes.js';
 import {LANDSCAPE_BOUNDS} from './landscape-model.js';
 import {paintRiverUnion} from './river-art.js';
+import {paintCityGround} from './city-ground.js';
 import {KEYNLOCK_WATER_MASK_URL,KEYNLOCK_SHORE_WASH_URL} from './keynlock-geography.js';
 
 // One shared, world-aligned gouache canvas for both editors. Grass, dampness
@@ -296,13 +297,14 @@ export function createGroundSurface({onUpdate,composeFor2D=true}={}){
     // Layout decals are independent of grass/saturation/moisture. Moving a
     // building updates only this transparent atlas in WebGL.
     const nextDecalsKey=JSON.stringify([buildings.map(b=>[b.type,b.x,b.z,b.width,b.depth,b.rotation]),
-      (layout.paths||[]).map(p=>[p.p,p.pavingType,p.width]),lastSettings.wear,pavingMode,
+      (layout.paths||[]).map(p=>[p.id,p.p,p.pavingType,p.width]),lastSettings.wear,pavingMode,
       landscape.hills||[],landscape.rivers||[],
       Boolean(referenceWater),Boolean(referenceShore)]);
     const decalsChanged=nextDecalsKey!==decalsKey;
     if(decalsChanged){
       dctx.clearRect(0,0,WIDTH,HEIGHT);
       paintedLandscape(dctx,{hills:landscape.hills||[]});
+      paintCityGround(dctx,layout.paths||[],toPixel,PPM);
       for(const building of buildings)paintedLot(dctx,building);
       paintedRoadMargins(dctx,layout,lastSettings,pavingMode);
       // Bank pigment belongs to the terrain, while Three.js draws water at

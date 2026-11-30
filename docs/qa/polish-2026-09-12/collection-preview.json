@@ -1,0 +1,10 @@
+{
+  "before": "\"scale(0.39) rotate(33.6deg)\"",
+  "rotated": "\"scale(0.39) rotate(84.05deg)\"",
+  "wheelCheck": {
+    "after": "scale(0.69) rotate(103.45deg)",
+    "before": "scale(0.39) rotate(103.45deg)",
+    "method": "WheelEvent dispatched to preview; CLI wheel reports coordinates 0,0"
+  },
+  "cliWheelAtWrongCoordinates": "\"scale(0.39) rotate(36.775deg)\""
+}

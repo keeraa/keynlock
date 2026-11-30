@@ -28,12 +28,3 @@ export const PLATE_SYMBOL_TO_WRENCH = Object.freeze([2, 0, 3, 4, 1]);
 export const WRENCH_TO_PLATE_SYMBOL = Object.freeze([1, 4, 0, 2, 3]);
 // Physical keys 1–5 follow the visible row: former fourth wrench moved to first.
 export const WRENCH_PICKER_ORDER = Object.freeze([4, 2, 0, 3, 1]);
-
-/** @param {number} index */
-export function plateSymbolSvg(index) {
-  const symbol = PLATE_SYMBOLS[index];
-  if (!symbol) throw new Error('Unknown plate symbol');
-  const paths = symbol.strokes.map(points =>
-    `<polyline points="${points.map(([x, y]) => `${(24 + 18*x).toFixed(2)},${(24 - 18*y).toFixed(2)}`).join(' ')}"/>`).join('');
-  return `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">${paths}</svg>`;
-}

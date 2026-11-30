@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "downwardRatios": [
+    {
+      "seed": 123456,
+      "bottomToTop": 2.9461151025539345
+    },
+    {
+      "seed": 123456,
+      "bottomToTop": 2.9461151025539345
+    },
+    {
+      "seed": 987654,
+      "bottomToTop": 2.943294377294399
+    }
+  ],
+  "buttonsCenterOffset": 1.52587890625e-05,
+  "buttonsAboveSourceGap": 32.786468505859375
+}

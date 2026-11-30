@@ -28,8 +28,8 @@ const SKIP = new Set(['node_modules', 'dist', '.git', 'test-results']);
 // The workbench is a static page served from public/ without a bundler, so it
 // cannot import the alchemy's Vite assets and keeps its own copies.
 const ALLOWED_COPIES = [
-  ['workshops/alchemy/src/assets/painted-brass.webp', 'scenes/lair/public/stations/workbench/assets/painted-brass.webp'],
-  ['workshops/alchemy/src/assets/painted-steel.webp', 'scenes/lair/public/stations/workbench/assets/painted-steel.webp'],
+  ['shared/materials/metals/painted-brass.webp', 'scenes/lair/public/stations/workbench/assets/painted-brass.webp'],
+  ['shared/materials/metals/painted-steel.webp', 'scenes/lair/public/stations/workbench/assets/painted-steel.webp'],
 ];
 // Entry points that every app has under the same name.
 // Every package has its own entry, translator and dictionaries under these names.

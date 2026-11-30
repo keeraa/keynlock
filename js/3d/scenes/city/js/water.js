@@ -1,4 +1,5 @@
 import { Water } from './vendor-water.js';
+import {createMapReflectionCache} from '../game-map/reflection-cache.js';
 
 /** Refresh expensive planar reflections on every camera change, or at 30 fps at rest. */
 export function createReflectionGate(THREE,intervalMs=32) {
@@ -7,13 +8,13 @@ export function createReflectionGate(THREE,intervalMs=32) {
   const lastProjection=new THREE.Matrix4();
   let hasReflection=false,lastTime=-Infinity,dirty=true;
   return {
-    shouldRender(camera,now){
+    shouldRender(camera,now,delay=intervalMs){
       const projection=camera.projectionMatrix.elements,previous=lastProjection.elements;
       let projectionChanged=false;
       for(let i=0;i<16;i++)if(Math.abs(projection[i]-previous[i])>1e-10){projectionChanged=true;break;}
       const moved=!hasReflection || camera.position.distanceToSquared(lastPosition)>1e-10 ||
         Math.abs(camera.quaternion.dot(lastQuaternion))<1-1e-10 || projectionChanged;
-      if(!dirty&&!moved&&now-lastTime<intervalMs)return false;
+      if(!dirty&&!moved&&now-lastTime<delay)return false;
       lastPosition.copy(camera.position);
       lastQuaternion.copy(camera.quaternion);
       lastProjection.copy(camera.projectionMatrix);
@@ -51,6 +52,81 @@ function createNormalMap(THREE) {
   texture.generateMipmaps=true;texture.needsUpdate=true;
   texture.anisotropy=4;
   return texture;
+}
+
+const mapRiverDayColor='#86ada7';
+
+export function createMapRiver(THREE,geometry,{reflect=draw=>draw(),reflectionCapture,reflectionLayer}={}){
+  const normalTexture=createNormalMap(THREE);
+  const cache=createMapReflectionCache(THREE);
+  const water=new Water(geometry,{
+    textureWidth:640,textureHeight:384,waterNormals:normalTexture,reflectionCapture,fog:true,
+    renderReflection(args){
+      if(reflectionLayer!==undefined)args.camera.layers.enable(reflectionLayer);
+      cache.draw(args);
+    },
+    sunDirection:new THREE.Vector3(-.35,.86,-.27).normalize(),
+    sunColor:'#f1e3bb',waterColor:mapRiverDayColor,distortionScale:1.35,clipBias:.0015,
+  });
+  water.name='Кийенлок · река и канал';
+  water.receiveShadow=true;
+  const {material}=water;
+  const night={value:0};
+  const reflectionSky={value:new THREE.Color('#273a30')};
+  material.uniforms.cityRiverNight=night;
+  material.uniforms.cityRiverReflectionSky=reflectionSky;
+  material.fragmentShader='uniform float cityRiverNight; uniform vec3 cityRiverReflectionSky;\n'+material.fragmentShader
+    .replace('vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );',`
+      vec2 reflectionUv = mirrorCoord.xy / mirrorCoord.w + distortion;
+      vec2 edge = min(reflectionUv, 1.0 - reflectionUv);
+      float reflectionCoverage = smoothstep(0.0, 0.013, min(edge.x, edge.y));
+      vec3 reflectionSample = mix(cityRiverReflectionSky,texture2D(mirrorSampler,reflectionUv).rgb,reflectionCoverage);
+    `);
+  material.uniforms.size.value=.35;
+  material.fragmentShader=material.fragmentShader.replace('vec3 outgoingLight = albedo;',`
+    vec2 p = worldPosition.xz;
+    float current = sin(dot(p,vec2(.018,.055)) - time*.19 + sin(p.x*.022) *.75);
+    float drift = sin(dot(p,vec2(.035,-.081)) - time*.14);
+    float depth = sin(dot(p,vec2(.008,-.018)) + current*.34);
+    float sheenPhase = dot(p,vec2(.038,.225)) - time*.34 + drift*.65;
+    float sheen = smoothstep(.13,.94,sin(sheenPhase)) * smoothstep(.0,.9,current*.65+drift*.35);
+    sheen *= 1.0-smoothstep(.23,.94,fwidth(sheenPhase));
+    vec3 body = waterColor * (0.96 + depth*.11 + current*.027 + drift*.023 + noise.x*.018 + sheen*.024);
+    float reflected = mix(0.40, 0.62, 1.0 - theta) + cityRiverNight*.04;
+    float glaze = (0.5 + current*.25 + drift*.18) * mix(.011,.002,cityRiverNight);
+    vec3 litWater = mix(body,reflectionSample,reflected) + sunColor*(glaze+sheen*mix(.012,.003,cityRiverNight));
+    vec3 outgoingLight = litWater * mix(mix(.56,.78,cityRiverNight),1.0,getShadowMask());
+  `);
+  const gate=createReflectionGate(THREE,450);
+  const renderReflection=water.onBeforeRender;
+  let animated=false,previouslyAnimated=false;
+  water.onBeforeRender=function(renderer,scene,camera){
+    if(previouslyAnimated&&!animated)gate.invalidate();
+    previouslyAnimated=animated;
+    // At 120 Hz this skips one pass, keeping the fastest boat's reflection
+    // within a fraction of a pixel even at the closest playable zoom.
+    if(!gate.shouldRender(camera,performance.now(),animated?16:undefined))return;
+    let captured=false;
+    reflect(()=>{captured=renderReflection(renderer,scene,camera)===true;});
+    if(!captured)gate.invalidate();
+  };
+  function invalidateReflection(){gate.invalidate();cache.invalidate();}
+  return {
+    mesh:water,
+    invalidateReflection,
+    update(time,reflectMovingBoats=false){
+      material.uniforms.time.value=time*.001;
+      animated=reflectMovingBoats;
+    },
+    setNight(value,background){
+      night.value=Number(value);
+      reflectionSky.value.set(background);
+      material.uniforms.waterColor.value.set(value?'#293f53':mapRiverDayColor);
+      material.uniforms.sunColor.value.set(value?'#afc6eb':'#f1e3bb');
+      invalidateReflection();
+    },
+    dispose(){cache.dispose();material.dispose();water.userData.reflectionTarget.dispose();normalTexture.dispose();geometry.dispose();},
+  };
 }
 
 /** Upgrade r187's true planar reflections with broad swells and a moving tidal edge. */

@@ -3,19 +3,23 @@ import { WRENCH_TO_PLATE_SYMBOL } from '../mechanisms/plate-symbols.js';
 import { resetLockMotion } from './lock-state-transitions.js';
 import { replaceKeyProfile } from '../geometry/key-profile.js';
 
-export function createLockSession({ $, document, state, modeDetails, mechanismRegistry,
+export function createLockSession({ state, modeDetails, mechanismRegistry, showMode = () => {},
   getPinPuzzle, setPinPuzzle, getPinXs, pinKey, pickRig, tensionRig, makeKeyProfile,
-  restoreShackle, resetPicking, status, startPinPuzzle, renderPinPuzzleUI,
+  restoreShackle, resetPicking, rerollBinding=()=>{}, status, startPinPuzzle, renderPinPuzzleUI,
   updateButtons, shackleBody, puzzleReady, puzzleNotice, puzzleDamage, puzzleComplete,
-  platePuzzle, renderPlateUI, getSelectedTension = () => 2 }) {
+  platePuzzle, renderPlateUI, renderRotaryUI = () => {}, rotaryNotice = () => {} }) {
+  function resetRotary() {
+    if (state.mode !== 'code' && state.mode !== 'disc') return;
+    state.rotary?.reset(state.mode);
+    rotaryNotice('');
+    renderRotaryUI();
+  }
   function resetPlates() {
     platePuzzle.reset();
-    platePuzzle.selectTool(WRENCH_TO_PLATE_SYMBOL[getSelectedTension()]);
+    platePuzzle.selectTool(WRENCH_TO_PLATE_SYMBOL[state.selectedTension]);
     renderPlateUI();
   }
   function setMode(mode) {
-    const selectedPuzzle = $('pinPuzzleSelect').value || 'free';
-    const selectedLevel = Number(document.querySelector('#pinPuzzleLevels button.active')?.dataset.level) || 1;
     setPinPuzzle(null);
     state.mode = mode;
     resetLockMotion(state);
@@ -23,25 +27,14 @@ export function createLockSession({ $, document, state, modeDetails, mechanismRe
     restoreShackle();
     resetPicking();
     mechanismRegistry.activate(mode);
-    $('modeTitle').textContent = modeDetails[mode].title;
-    $('modeDescription').textContent = modeDetails[mode].description;
-    $('pinFinishControls').style.display = mode === 'pin' ? 'block' : 'none';
-    $('pinGamesSection').style.display = mode === 'pin' ? 'block' : 'none';
-    $('plateSection').style.display = mode === 'plate' ? 'block' : 'none';
-    $('lockActionsSection').style.display = mode === 'plate' ? 'none' : 'block';
-    $('wrenchPicker').style.display = '';
-    $('lockFootnote').textContent = 'Клик по дужке или пробел — попытка открыть замок. ЛКМ — вращение · ПКМ — сдвиг · Колесо — масштаб.';
-    document.querySelectorAll('#modeButtons button').forEach(button => {
-      const active = button.dataset.mode === mode;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
+    showMode(mode);
     replaceKeyProfile(pinKey, makeKeyProfile);
     pinKey.rig.visible = true; pickRig.visible = false; tensionRig.visible = false;
     if (mode === 'plate') resetPlates();
+    resetRotary();
     status(`Выбран ${modeDetails[mode].title.toLowerCase()} механизм`);
     if (mode === 'pin') {
-      startPinPuzzle(selectedPuzzle, selectedLevel);
+      startPinPuzzle(state.pinSetup.type, state.pinSetup.level);
       return;
     }
     renderPinPuzzleUI();
@@ -63,7 +56,9 @@ export function createLockSession({ $, document, state, modeDetails, mechanismRe
     resetLockMotion(state);
     restoreShackle();
     resetPicking();
+    if(state.mode==='pin')rerollBinding();
     replaceKeyProfile(pinKey, makeKeyProfile);
+    resetRotary();
     status(''); updateButtons();
   }
   function attemptShackleOpen() {
@@ -86,10 +81,28 @@ export function createLockSession({ $, document, state, modeDetails, mechanismRe
       if (pinPuzzle.over) { puzzleNotice('Отмычки закончились. Нажми «Сброс».', true); return; }
       if (!state.insertTarget || state.insertP < .95) { puzzleNotice('Сначала дождись вставки отмычки.'); return; }
       if (!puzzleReady(pinPuzzle)) {
+        if(pinPuzzle.type==='pinflight'){puzzleNotice('Сначала поймай все штифты.');return;}
         shackleBody.shaking = 1;
         puzzleDamage('Рано открывать: штифты ещё не выставлены', 'early'); return;
       }
       puzzleComplete(); return;
+    }
+    if (state.mode === 'code' || state.mode === 'disc') {
+      const code = state.mode === 'code';
+      if (!code && (!state.insertTarget || state.insertP < .96)) {
+        rotaryNotice('Сначала вставь ключ.');
+        return;
+      }
+      if (!state.rotary?.isSolved(state.mode)) {
+        shackleBody.shaking = 1;
+        rotaryNotice(code ? 'Комбинация не подошла. Сверь цифры с запиской.' :
+          'Рисунок не совпал. Проверь порядок знаков слева направо.');
+        return;
+      }
+      state.turnTarget = 1; state.unlockTarget = 1;
+      rotaryNotice(code ? 'Код принят. Дужка освобождается.' : 'Все диски выставлены. Дужка освобождается.');
+      renderRotaryUI(); updateButtons();
+      return;
     }
     const ready = state.insertTarget && state.insertP > .95 &&
       !(state.mode === 'pin' && state.wrong) &&

@@ -2,6 +2,8 @@ import {MODEL_TYPES,referenceFootprint} from './model-types.js';
 import {createPavingSurface} from './paving-art.js';
 import {createGroundSurface} from './ground-art.js';
 import {bridgeProfiles,LANDSCAPE_BOUNDS} from './landscape-model.js';
+import {cityViewBounds,districtsOnMap} from './starter-city.js';
+import {cityPlaceMarkers} from './city-places.js';
 
 // Editable plan view for browsers where GPU/WebGL contexts are unavailable.
 // It uses exactly the same pure routing engine and editor callbacks as 3D.
@@ -137,7 +139,7 @@ export function createPathBuilderFallback(canvas,callbacks={}){
     }
     ctx.fillStyle='#e9d7aa';ctx.fillRect(-Math.max(3,w*.07),d/2-1,Math.max(6,w*.14),Math.max(3,s*.35));
     ctx.restore();
-    if(!isGhost){
+    if(!isGhost&&w>=16){
       ctx.font='600 10px Arial,sans-serif';ctx.fillStyle='#345046';ctx.textAlign='center';
       const label=MODEL_TYPES[item.type].label;
       ctx.fillText(label,x,y+Math.max(15,spec.depth*s*.5+14));
@@ -157,6 +159,21 @@ export function createPathBuilderFallback(canvas,callbacks={}){
     if(tool&&hover)drawBuilding({...hover,id:'__ghost',type:tool,config:toolConfig,rotation:0},true);
     if(landscapeTool?.startsWith('tree-')&&hover)
       drawTree({kind:landscapeTool.slice(5),...hover,size:1},true);
+    callbacks.onDistricts?.([...cityPlaceMarkers(buildings),...districtsOnMap(buildings)].map(district=>{
+      const [x,y]=project(district.x,district.z);
+      return {...district,u:x/width,v:y/height};
+    }));
+  }
+  function setView(view,place){
+    const bounds=cityViewBounds(buildings);
+    const overviewZoom=bounds?Math.min(width/(bounds.halfX*2),height/(bounds.halfZ*2))*.9/
+      (Math.min(width/W,height/D)*.94):1;
+    const bridgeScale=Math.min(width/265,height/315)/(Math.min(width/W,height/D)*.94);
+    zoom=view==='overview'?overviewZoom:view==='bridge'?bridgeScale:Math.max(4,overviewZoom*2.4);
+    const target=view==='overview'?bounds:view==='bridge'?{x:-396,z:52}:
+      place??(districtsOnMap(buildings).find(item=>item.id==='old')||bounds);
+    pan=target?{x:-target.x*scale(),y:-target.z*scale()}:{x:0,y:0};
+    invalidate();
   }
   const hitTest=point=>{
     for(const item of buildings.slice().reverse()){
@@ -168,7 +185,7 @@ export function createPathBuilderFallback(canvas,callbacks={}){
     return null;
   };
   function pointerDown(event){
-    if(event.button===2){
+    if(event.button===2||(callbacks.readOnly&&event.button===0)){
       panning={x:event.clientX,y:event.clientY,pointerId:event.pointerId};
       canvas.setPointerCapture(event.pointerId);event.preventDefault();return;
     }
@@ -270,7 +287,7 @@ export function createPathBuilderFallback(canvas,callbacks={}){
     setPavingStyle(mode){paving.setStyle(mode);invalidate();},
     setPathsVisible(visible){pathsVisible=visible;invalidate();},
     setGridVisible(visible){grid=visible;invalidate();},
-    setView(view){zoom=view==='overview'?1:4;pan={x:0,y:0};invalidate();},
+    setView,
     setActive(value){active=Boolean(value);if(active)invalidate();},
     dispose(){running=false;cancelAnimationFrame(frameHandle);eventController.abort();
       observer.disconnect();paintedGround.dispose();paving.dispose();},mode:'canvas',

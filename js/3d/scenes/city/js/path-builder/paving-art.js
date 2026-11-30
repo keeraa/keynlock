@@ -8,6 +8,7 @@ export const PAVING_MAP=Object.freeze({...LANDSCAPE_BOUNDS,
   pixelsPerMetre:2640/LANDSCAPE_BOUNDS.width});
 const {width:WORLD_W,depth:WORLD_D,pixelsPerMetre:PPM}=PAVING_MAP;
 const WIDTH=WORLD_W*PPM,HEIGHT=WORLD_D*PPM;
+const FULL_AREA={left:0,top:0,width:WIDTH,height:HEIGHT};
 // Smaller stones read as historical street setts at the city's isometric scale.
 const TILE=360,COLUMNS=45,ROWS=50,STONE_W=TILE/COLUMNS,STONE_H=TILE/ROWS;
 // Keep the APPROVED physical stone size from the original 12-pixel/metre
@@ -251,11 +252,32 @@ function coverageBounds(paths,plazas,mode){
     include(plaza.x,plaza.z,radius);
   }
   if(!Number.isFinite(minX))return null;
-  const left=Math.max(0,Math.floor(minX-3)),top=Math.max(0,Math.floor(minY-3));
-  const right=Math.min(WIDTH,Math.ceil(maxX+3)),bottom=Math.min(HEIGHT,Math.ceil(maxY+3));
+  // Include the outermost painted grit and leave a margin for filtering.
+  const left=Math.max(0,Math.floor(minX-8)),top=Math.max(0,Math.floor(minY-8));
+  const right=Math.min(WIDTH,Math.ceil(maxX+8)),bottom=Math.min(HEIGHT,Math.ceil(maxY+8));
   return right>left&&bottom>top?{left,top,width:right-left,height:bottom-top}:null;
 }
-function encodeInteriorCoverage(progressCtx,maskCtx,area){
+
+const intersects=(a,b)=>a&&a.left<b.left+b.width&&a.left+a.width>b.left&&
+  a.top<b.top+b.height&&a.top+a.height>b.top;
+const pathPaintKey=path=>JSON.stringify([path.p,path.width||0,path.pavingType||'walk']);
+const plazaPaintKey=plaza=>JSON.stringify([plaza.x,plaza.z,plaza.width,plaza.depth,plaza.rotation||0]);
+const cutoutPaintKey=(landscape,bridges)=>JSON.stringify([
+  (landscape?.rivers||[]).map(river=>[river.width,river.points]),
+  bridges.map(bridge=>[bridge.x,bridge.z,bridge.span,bridge.deckWidth,bridge.dirX,bridge.dirZ]),
+]);
+
+function changedPaintItems(previous,next,key){
+  const oldKeys=previous.map(key),newKeys=next.map(key);
+  const before=new Set(oldKeys),after=new Set(newKeys);
+  const commonBefore=oldKeys.filter(value=>after.has(value));
+  const commonAfter=newKeys.filter(value=>before.has(value));
+  // Preserve compositing order even if a recalculation reorders overlaps.
+  if(commonBefore.length!==commonAfter.length||commonBefore.some((value,i)=>value!==commonAfter[i]))
+    return [...previous,...next];
+  return [...previous.filter((_,i)=>!after.has(oldKeys[i])),...next.filter((_,i)=>!before.has(newKeys[i]))];
+}
+function encodeInteriorCoverage(progressCtx,maskCtx,area,{keepArrival=false}={}){
   if(!area)return;
   // A single atlas serves two independent purposes: red stores road-arrival
   // order for the animation, green stores antialiased interior coverage.
@@ -263,15 +285,17 @@ function encodeInteriorCoverage(progressCtx,maskCtx,area){
   // 2640×1800 map. On small settlements this eliminates almost all of the
   // synchronous 38MB readback and 19MB writeback after each house edit.
   const {left,top,width,height}=area;
-  const progress=progressCtx.getImageData(left,top,width,height);
   const mask=maskCtx.getImageData(left,top,width,height);
-  for(let i=0;i<progress.data.length;i+=4)progress.data[i+1]=mask.data[i+3];
+  const progress=keepArrival?progressCtx.getImageData(left,top,width,height):mask;
+  for(let i=0;i<progress.data.length;i+=4){
+    progress.data[i+1]=mask.data[i+3];
+    if(!keepArrival){
+      progress.data[i]=255;
+      progress.data[i+2]=0;
+      progress.data[i+3]=255;
+    }
+  }
   progressCtx.putImageData(progress,left,top);
-}
-
-function resetArrival(progressCtx){
-  progressCtx.fillStyle='#ff0000';
-  progressCtx.fillRect(0,0,WIDTH,HEIGHT);
 }
 
 function clipRevealedPaths(ctx,paths,fraction,mode){
@@ -299,12 +323,12 @@ export function createPavingSurface({useCanvasAnimation=false,waterMaskCanvas=nu
   const beforeCanvas=document.createElement('canvas');beforeCanvas.width=WIDTH;beforeCanvas.height=HEIGHT;
   const beforeCtx=beforeCanvas.getContext('2d',{alpha:true});
   const progressCanvas=document.createElement('canvas');progressCanvas.width=WIDTH;progressCanvas.height=HEIGHT;
-  const progressCtx=progressCanvas.getContext('2d',{alpha:false});
+  const progressCtx=progressCanvas.getContext('2d',{alpha:false,willReadFrequently:true});
   const canvas=useCanvasAnimation?document.createElement('canvas'):finalCanvas;
   if(useCanvasAnimation){canvas.width=WIDTH;canvas.height=HEIGHT;}
   const ctx=useCanvasAnimation?canvas.getContext('2d',{alpha:true}):finalCtx;
   const mask=document.createElement('canvas');mask.width=WIDTH;mask.height=HEIGHT;
-  const mctx=mask.getContext('2d',{alpha:true});
+  const mctx=mask.getContext('2d',{alpha:true,willReadFrequently:!useCanvasAnimation});
   const stoneCanvas=stonePattern();
   const pattern=mctx.createPattern(stoneCanvas,'repeat');
   if(pattern?.setTransform&&typeof DOMMatrix!=='undefined')
@@ -312,20 +336,20 @@ export function createPavingSurface({useCanvasAnimation=false,waterMaskCanvas=nu
       PAVING_STONE_SIZE.patternScale,0,0]));
   let currentPaths=[],oldPaths=[],newPaths=[],plazas=[],rivers=[],bridges=[];
   let start=0,paintedAt=0,progress=1,animating=false,mode='auto';
-  let planKey=null;
-  function repaint(target,paths,forecourts){
-    target.clearRect(0,0,WIDTH,HEIGHT);
+  let planKey=null,cutoutKey=null;
+  function paintRegion(target,paths,forecourts,{left,top,width,height}){
+    target.clearRect(left,top,width,height);
     const visible=paths.map(path=>({points:path.p,width:visibleWidth(path,mode)}));
-    mctx.clearRect(0,0,WIDTH,HEIGHT);
+    mctx.clearRect(left,top,width,height);
     if(!visible.length&&!forecourts.length)return;
     // Merge contact shadow in a single mask so crossroads do not acquire
     // dark double shadows. The opaque curb passes then share the stone inset.
     stroke(mctx,visible,1.02,'#ffffff');
     fillForecourts(mctx,forecourts,1.02,'#ffffff');
     mctx.globalCompositeOperation='source-in';
-    mctx.fillStyle='rgba(57,68,52,.22)';mctx.fillRect(0,0,WIDTH,HEIGHT);
+    mctx.fillStyle='rgba(57,68,52,.22)';mctx.fillRect(left,top,width,height);
     mctx.globalCompositeOperation='source-over';
-    target.drawImage(mask,0,0);
+    target.drawImage(mask,left,top,width,height,left,top,width,height);
     stroke(target,visible,.55,'#777b70');             // buried lower kerb
     fillForecourts(target,forecourts,.55,'#777b70');
     stroke(target,visible,.34,'#d6c6a9');             // warmer worn stone edge
@@ -334,7 +358,7 @@ export function createPavingSurface({useCanvasAnimation=false,waterMaskCanvas=nu
     fillForecourts(target,forecourts,.12,'#777b70');
     // Mask the WHOLE pedestrian network once; the same cobbles continue
     // through every bend and crossing, with no doubled interior seams.
-    mctx.clearRect(0,0,WIDTH,HEIGHT);
+    mctx.clearRect(left,top,width,height);
     stroke(mctx,visible,0,'#ffffff');
     fillForecourts(mctx,forecourts,0,'#ffffff');
     mctx.globalCompositeOperation='source-in';
@@ -345,9 +369,9 @@ export function createPavingSurface({useCanvasAnimation=false,waterMaskCanvas=nu
     // exactly this contribution using the separate antialiased coverage mask.
     // Even without WebGL detail, no raw white can escape between the stones.
     mctx.fillStyle=useCanvasAnimation?pattern:PAVING_BASE_COLOR;
-    mctx.fillRect(0,0,WIDTH,HEIGHT);
+    mctx.fillRect(left,top,width,height);
     mctx.globalCompositeOperation='source-over';
-    target.drawImage(mask,0,0);
+    target.drawImage(mask,left,top,width,height,left,top,width,height);
     drawEdgeWear(target,visible);
     if(rivers.length){
       target.save();target.globalCompositeOperation='destination-out';
@@ -388,6 +412,18 @@ export function createPavingSurface({useCanvasAnimation=false,waterMaskCanvas=nu
       target.restore();
     }
   }
+  function repaint(target,paths,forecourts,area=FULL_AREA){
+    if(!area)return;
+    if(area===FULL_AREA){paintRegion(target,paths,forecourts,area);return;}
+    const {left,top,width,height}=area;
+    const localPaths=paths.filter(path=>intersects(coverageBounds([path],[],mode),area));
+    const localPlazas=forecourts.filter(plaza=>intersects(coverageBounds([],[plaza],mode),area));
+    for(const context of [target,mctx]){
+      context.save();context.beginPath();context.rect(left,top,width,height);context.clip();
+    }
+    try{paintRegion(target,localPaths,localPlazas,area);}
+    finally{target.restore();mctx.restore();}
+  }
   function preview(fraction){
     if(!useCanvasAnimation)return;
     ctx.clearRect(0,0,WIDTH,HEIGHT);
@@ -401,34 +437,40 @@ export function createPavingSurface({useCanvasAnimation=false,waterMaskCanvas=nu
   function setPaths(paths,{animate=true,forecourts=[],landscape=null,bridges:nextBridges=[]}={}){
     // Hash only what the painter reads. A new array or changed tree positions
     // must not force a full 2640×1800 canvas repaint and GPU texture upload.
-    const nextKey=JSON.stringify([
-      paths.map(path=>[path.p,path.width||0,path.pavingType||'walk']),
-      forecourts.map(plaza=>[plaza.x,plaza.z,plaza.width,plaza.depth,plaza.rotation||0]),
-      (landscape?.rivers||[]).map(river=>[river.width,river.points]),
-      nextBridges.map(bridge=>[bridge.x,bridge.z,bridge.span,bridge.deckWidth,
-        bridge.dirX,bridge.dirZ]),
-    ]);
+    const nextCutoutKey=cutoutPaintKey(landscape,nextBridges);
+    const nextKey=JSON.stringify([paths.map(pathPaintKey),forecourts.map(plazaPaintKey),nextCutoutKey]);
     if(nextKey===planKey&&(!animating||animate))
       return {finalChanged:false,beforeChanged:false,progressChanged:false};
+    // Static edits only repaint the changed footprints, including the old
+    // positions of erased roads. Draw unchanged neighbours inside that clip
+    // so junctions, kerbs and bridge cutouts keep their existing appearance.
+    let area=FULL_AREA;
+    if(!useCanvasAnimation&&!animate&&!animating){
+      const cutoutsChanged=cutoutKey!==nextCutoutKey;
+      const affectedPaths=cutoutsChanged?[...currentPaths,...paths]:changedPaintItems(currentPaths,paths,pathPaintKey);
+      const affectedPlazas=cutoutsChanged?[...plazas,...forecourts]:changedPaintItems(plazas,forecourts,plazaPaintKey);
+      area=coverageBounds(affectedPaths,affectedPlazas,mode);
+    }
     planKey=nextKey;
+    cutoutKey=nextCutoutKey;
     const before=new Set(currentPaths.map(signature));
     oldPaths=animate?paths.filter(path=>before.has(signature(path))):paths;
     newPaths=animate?paths.filter(path=>!before.has(signature(path))):[];
     currentPaths=paths;plazas=forecourts;rivers=landscape?.rivers||[];bridges=nextBridges;
     start=performance.now();paintedAt=start;animating=Boolean(animate&&newPaths.length);
     progress=animating?.015:1;
-    repaint(finalCtx,currentPaths,plazas);
-    if(!useCanvasAnimation){
+    repaint(finalCtx,currentPaths,plazas,area);
+    if(!useCanvasAnimation&&area){
       if(animating)paintRevealProgress(progressCtx,newPaths,mode);
-      else resetArrival(progressCtx);
-      encodeInteriorCoverage(progressCtx,mctx,coverageBounds(currentPaths,plazas,mode));
+      encodeInteriorCoverage(progressCtx,mctx,area===FULL_AREA?coverageBounds(currentPaths,plazas,mode):area,
+        {keepArrival:animating});
     }
     if(animating){
       repaint(beforeCtx,oldPaths,plazas);
       if(useCanvasAnimation)paintRevealProgress(progressCtx,newPaths,mode);
     }
     preview(progress);
-    return {finalChanged:true,beforeChanged:animating,progressChanged:true};
+    return {finalChanged:Boolean(area),beforeChanged:animating,progressChanged:Boolean(area)};
   }
   function refreshWaterMask(){
     repaint(finalCtx,currentPaths,plazas);
@@ -452,8 +494,7 @@ export function createPavingSurface({useCanvasAnimation=false,waterMaskCanvas=nu
     if(!MODES.includes(next)||next===mode)return false;
     mode=next;oldPaths=currentPaths;newPaths=[];animating=false;progress=1;
     repaint(finalCtx,currentPaths,plazas);
-    if(!useCanvasAnimation){resetArrival(progressCtx);encodeInteriorCoverage(progressCtx,mctx,
-      coverageBounds(currentPaths,plazas,mode));}
+    if(!useCanvasAnimation)encodeInteriorCoverage(progressCtx,mctx,coverageBounds(currentPaths,plazas,mode));
     preview(1);
     return true;
   }

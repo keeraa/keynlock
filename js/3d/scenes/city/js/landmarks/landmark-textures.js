@@ -5,11 +5,12 @@ export {LANDMARK_TEXTURE_ASSETS} from '../../modules/keynlock-materials/index.js
 const cacheByThree = new WeakMap();
 
 function makeBucket(THREE) {
-  const bucket = {refs: 0, maps: {}, loads: 0};
+  const bucket = {refs: 0, maps: {}, loads: 0, ready: Promise.resolve()};
   if (typeof document === 'undefined') return bucket;
   const loader = new THREE.TextureLoader();
-  for (const [kind, filename] of Object.entries(LANDMARK_TEXTURE_ASSETS)) {
-    const map = loader.load(gouacheAssetUrlByFile('house',filename));
+  bucket.ready = Promise.all(Object.entries(LANDMARK_TEXTURE_ASSETS).map(([kind, filename]) => new Promise(resolve => {
+    const finish = () => resolve();
+    const map = loader.load(gouacheAssetUrlByFile('house',filename), finish, undefined, finish);
     map.colorSpace = THREE.SRGBColorSpace;
     // Roof UVs are expressed in real-world metres, so big theatre/palace
     // pitches repeat the painting instead of enlarging its individual tiles.
@@ -25,7 +26,7 @@ function makeBucket(THREE) {
     map.anisotropy = 4;
     bucket.maps[kind] = map;
     bucket.loads++;
-  }
+  })));
   return bucket;
 }
 
@@ -39,6 +40,7 @@ export function acquireLandmarkTextures(THREE) {
   let released = false;
   return {
     maps: bucket.maps,
+    ready: bucket.ready,
     release() {
       if (released) return;
       released = true;

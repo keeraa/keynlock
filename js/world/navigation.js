@@ -1,8 +1,7 @@
   function renderWorldMap(){
     if(!$worldMapScreen) return;
     const loc=MAP_LOCATIONS[mapLocation]||MAP_LOCATIONS.lair;
-    $mapPlayer.style.setProperty('--mx',`${loc.x}%`);
-    $mapPlayer.style.setProperty('--my',`${loc.y}%`);
+    worldMapViewport.placeAnchor($mapPlayer,loc.x,loc.y);
     $mapInfoTitle.textContent=loc.name;
     $mapInfoText.textContent=loc.text
       + (loc.action==='mission'?' Нажми на точку ещё раз, чтобы начать.':'');
@@ -23,6 +22,8 @@
     $worldMapScreen.hidden=false;
     $mapTab?.classList.add('active');
     selectMapMission(null);
+    worldMapViewport.reset();
+    worldMapViewport.focus();
   }
 
   let mapTravelId=0;
@@ -70,8 +71,7 @@
     $mapInfoTitle.textContent='В пути';
     $mapInfoText.textContent=`Идём: ${target.name}`;
     if($mapLocationAction) $mapLocationAction.hidden=true;
-    $mapPlayer.style.setProperty('--mx',`${target.x}%`);
-    $mapPlayer.style.setProperty('--my',`${target.y}%`);
+    worldMapViewport.placeAnchor($mapPlayer,target.x,target.y);
     setTimeout(()=>{
       if(travelId!==mapTravelId || !mapOpen) return;
       mapLocation=next;

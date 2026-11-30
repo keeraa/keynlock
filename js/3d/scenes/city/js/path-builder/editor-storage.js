@@ -11,7 +11,7 @@ const STORAGE='keynlock.path-builder.v1';
 const PAVING_STORAGE='keynlock.path-builder.paving-mode';
 const GROUND_STORAGE='keynlock.path-builder.ground.v1';
 const LANDSCAPE_STORAGE='keynlock.path-builder.landscape.v1';
-export const MAX_BUILDINGS=300;
+export const MAX_BUILDINGS=1000;
 const number=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 const local=storage=>storage??globalThis.localStorage;
 function read(storage,key){

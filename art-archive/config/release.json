@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/keeraa/keynlock",
+  "sourcePaths": [
+    "art-archive",
+    "js/3d/package.json",
+    "js/3d/package-lock.json",
+    "js/3d/core",
+    "js/3d/shared",
+    "js/3d/scenes/lair",
+    "js/3d/workshops",
+    "js/3d/scenes/key-archive/dist/assets/music"
+  ],
+  "detailImages": "github-immutable"
+}

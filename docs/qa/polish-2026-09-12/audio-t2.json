@@ -1,0 +1,87 @@
+{
+  "events": [
+    {
+      "context": "suspended",
+      "effects": 0,
+      "event": "blur",
+      "focus": false,
+      "hidden": true,
+      "music": false,
+      "musicVolume": 0,
+      "muted": true,
+      "paused": true,
+      "soundVolume": 0
+    },
+    {
+      "context": "suspended",
+      "effects": 0,
+      "event": "visibility",
+      "focus": false,
+      "hidden": true,
+      "music": false,
+      "musicVolume": 0,
+      "muted": true,
+      "paused": true,
+      "soundVolume": 0
+    },
+    {
+      "context": "suspended",
+      "effects": 0,
+      "event": "storage",
+      "focus": false,
+      "hidden": false,
+      "music": false,
+      "musicVolume": 35,
+      "muted": true,
+      "paused": true,
+      "soundVolume": 45
+    },
+    {
+      "context": "suspended",
+      "effects": 0,
+      "event": "storage",
+      "focus": false,
+      "hidden": false,
+      "music": false,
+      "musicVolume": 35,
+      "muted": true,
+      "paused": true,
+      "soundVolume": 45
+    },
+    {
+      "context": "suspended",
+      "effects": 0,
+      "event": "visibility",
+      "focus": true,
+      "hidden": false,
+      "music": true,
+      "musicVolume": 35,
+      "muted": false,
+      "paused": false,
+      "soundVolume": 45
+    },
+    {
+      "context": "suspended",
+      "effects": 0,
+      "event": "focus",
+      "focus": true,
+      "hidden": false,
+      "music": true,
+      "musicVolume": 35,
+      "muted": false,
+      "paused": false,
+      "soundVolume": 45
+    }
+  ],
+  "state": {
+    "context": "suspended",
+    "effects": 0,
+    "focus": true,
+    "hidden": false,
+    "music": true,
+    "musicVolume": 35,
+    "muted": false,
+    "paused": false,
+    "soundVolume": 45
+  }
+}

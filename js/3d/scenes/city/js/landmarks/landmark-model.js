@@ -63,6 +63,6 @@ export function createLandmarkModel(T,id,{detail='high',chimneys=LANDMARK_CHIMNE
     const geos=new Set();root.traverse(o=>{if(o.isMesh)geos.add(o.geometry);});
     geos.forEach(g=>g.dispose());textureLease.release();Object.values(m).forEach(mat=>mat.dispose());
   };
-  return {group:root,dispose,stats,detail,id,setWindowAppearance,textureMaps:textureLease.maps,
+  return {group:root,dispose,stats,detail,id,setWindowAppearance,textureMaps:textureLease.maps,ready:textureLease.ready,
     entranceCount:(()=>{let count=0;root.traverse(o=>{if(o.userData.entrance)count++;});return count;})()};
 }

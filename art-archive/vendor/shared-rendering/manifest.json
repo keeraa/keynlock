@@ -1,0 +1,10 @@
+{
+  "source": "js/3d/core/rendering",
+  "integrity": {
+    "archive/painted-renderer.js": "42af6fcef55ee9ccd175a6fc4156240dd7fdbf77bcedab730542495cd884c824",
+    "archive/painted-shader.js": "fb29a41afd8e7b70c4e25c147dd83dfdc90054d9d4dcecd747f007d1fd187332",
+    "archive/scene-outline.js": "8ebe79ca4ebcb466fc90d0f9d180407691dfc2c90a991c2c52ce2d86de180581",
+    "ink/lair-ink.js": "b4c12a08511bde82ccdb62a0d5837df9093078865ed62340f17860ffbf57f550",
+    "ink/shadow-hatch.js": "fe9f1d0544bab8a77a293305fcf9b4993af4543df59a134dd130c0bbfcdd7b6e"
+  }
+}

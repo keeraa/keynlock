@@ -13,6 +13,7 @@ function createBucket(THREE, createFallback) {
     active: {},
     disposed: false,
     loads: 0,
+    ready: Promise.resolve(),
   };
   for (const kind of ['plaster', 'roof', 'wood']) {
     const texture = createFallback(THREE, kind);
@@ -24,17 +25,22 @@ function createBucket(THREE, createFallback) {
 
   if (typeof document !== 'undefined') {
     const loader = new THREE.TextureLoader();
-    for (const [key, filename, repeat] of HOUSE_TEXTURE_DEFINITIONS) {
+    bucket.ready = Promise.all(HOUSE_TEXTURE_DEFINITIONS.map(([key, filename, repeat]) => new Promise(resolve => {
       const url = gouacheAssetUrlByFile('house',filename);
       const texture = loader.load(url, loaded => {
-        if (bucket.disposed) return;
-        bucket.active[key] = loaded;
-        for (const materials of bucket.listeners) {
-          materials[key].map = loaded;
-          if (key === 'damage') materials.damage.opacity = .94;
-          materials[key].needsUpdate = true;
+        if (!bucket.disposed) {
+          bucket.active[key] = loaded;
+          for (const materials of bucket.listeners) {
+            materials[key].map = loaded;
+            if (key === 'damage') materials.damage.opacity = .94;
+            materials[key].needsUpdate = true;
+          }
         }
-      }, undefined, error => console.warn(`Не удалось загрузить фактуру ${filename}`, error));
+        resolve();
+      }, undefined, error => {
+        console.warn(`Не удалось загрузить фактуру ${filename}`, error);
+        resolve();
+      });
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = texture.wrapT = ['glass', 'damage', 'roof', 'shutter', 'door'].includes(key)
         ? THREE.ClampToEdgeWrapping
@@ -43,7 +49,7 @@ function createBucket(THREE, createFallback) {
       texture.anisotropy = 4;
       bucket.resources.add(texture);
       bucket.loads++;
-    }
+    })));
   }
   return bucket;
 }
@@ -58,6 +64,7 @@ export function acquireHouseTextures(THREE, createFallback) {
   let attached = null;
   let released = false;
   return {
+    ready: bucket.ready,
     attach(materials) {
       if (released) return;
       if (attached) bucket.listeners.delete(attached);

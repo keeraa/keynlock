@@ -1,0 +1,11 @@
+{
+  "equipped": {
+    "collectionId": "japan",
+    "handleId": "japan-08"
+  },
+  "rail": [
+    "japan-01",
+    "japan-08",
+    "japan-03"
+  ]
+}

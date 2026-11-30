@@ -12,6 +12,7 @@ import * as THREE from 'three';
   import { createWorldPuzzleEngine } from './gameplay/world-puzzles/engine.js';
   import { createWorldPuzzleStage } from './scene/world-puzzle-stage.js';
   import { attachWorldPuzzlePanel } from './ui/world-puzzle-panel.js';
+  import { createPinFeedback } from './audio/pin-feedback.js';
   import { createLockAnimator } from './runtime/lock-animator.js';
   import { createSeededRandom, parseScenario } from './runtime/scenarios.js';
   import { createScenarioController } from './runtime/scenario-controller.js';
@@ -30,11 +31,15 @@ import * as THREE from 'three';
   import { createPlatePanelUI } from './ui/plate-panel.js';
   import { createNotchedDisc as makeNotchedDisc, createSpurGear as makeSpurGear } from './geometry/lock-profiles.js';
   import { createLockState } from './state/lock-state.js';
+  import { createRotaryPuzzles } from './gameplay/rotary-puzzle.js';
+  import { createRotaryPanel } from './ui/rotary-panel.js';
   import { createLockSession } from './gameplay/lock-session.js';
+  import { createLockPresentation } from './ui/lock-presentation.js';
   import { createLockPanelUI } from './ui/panels.js';
   import { createAppearanceActions } from './ui/appearance-actions.js';
   import { createPinFinishSwatches } from './ui/pin-finish-swatches.js';
   import { createPerformanceMonitor } from './performance/metrics.js';
+  import {createLockFraming} from './scene/lock-framing.js';
   import { createLockStage } from './scene/lock-stage.js';
   import { createLockMaterials } from './effects/lock-materials.js';
   import { createOilCanPreview } from './geometry/oil-can.js';
@@ -49,18 +54,19 @@ import * as THREE from 'three';
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('viewport');
+  const {showMode,showPinSetup,showWrench}=createLockPresentation({$,document});
   const {scene,camera,renderer,controls}=createLockStage({
     THREE,OrbitControls,canvas,pixelRatio:devicePixelRatio,
   });
   const performanceMonitor=createPerformanceMonitor({
     enabled:new URLSearchParams(location.search).has('perf'),document,window,
   });
-  const cartoonFilter=createCartoonFilter({THREE,renderer,scene,camera});
   const atmosphere=createFloatingParticles({THREE,scene,pixelRatio:renderer.getPixelRatio()});
   // Stable procedural roughness texture. Every finish uses the same micro-etched metal surface.
   const rng = createSeededRandom(parseScenario(window.location.search).seed);
   function rand() { return rng.next(); }
   const {grainMap,material,mat}=createLockMaterials({THREE,document,rand});
+  const cartoonFilter=createCartoonFilter({THREE,renderer,scene,camera,inspectionWindow:mat.glass});
 
   const root = new THREE.Group();
   // The lock case is 30% shallower; internal moving parts keep their bearings.
@@ -95,7 +101,7 @@ import * as THREE from 'three';
     if(name) tag(m,name,description);
     return m;
   }
-  const { box, cyl, capsulePin, driverPin, ring, rod, moveArticulatedRod, moveTelescopicRod, makeSpring } =
+  const { box, cyl, makeKeyPinGeometry, makeDriverPinGeometry, ring, rod, moveArticulatedRod, moveTelescopicRod, makeSpring } =
     createGeometryPrimitives({ THREE, RoundedBoxGeometry, addMesh, setDynamicBase, springMaterial: mat.spring });
   const {oilPreviewScene,oilPreviewCamera,oilPreviewCan} =
     createOilCanPreview({THREE,document,rand,material,addMesh,cyl,box});
@@ -106,7 +112,7 @@ import * as THREE from 'three';
 
   const coreCenterY=-.43, coreCenterZ=-.05;
   const modeGroups={};
-  const {inspectionWindow,shacklePivot,applyRigidShackleTransform,
+  const {rearInterior,inspectionWindow,shacklePivot,applyRigidShackleTransform,
     updateLockingBalls,shackleBody,restoreShackle,releaseShackle,stepShacklePhysics,
     lockCam,camEccentric,driveShaft,makeHousing}=createLockHardware({
       THREE,document,root,depthRatio,coreCenterY,coreCenterZ,mat,addMesh,tag,part,
@@ -120,8 +126,8 @@ import * as THREE from 'three';
   const createNotchedDisc = (...args) => makeNotchedDisc(THREE, ...args);
   const createSpurGear = (...args) => makeSpurGear(THREE, ...args);
   const pinMechanism = buildPinMechanism({ THREE, document, rand, grainMap, material, mat,
-    root, depthRatio, tag, part, addMesh, box, cyl, ring, makeSpring, capsulePin,
-    driverPin, createSpurGear, createKeywayPlugGeometry, makeHousing, keyCutHeight,
+    root, depthRatio, tag, part, addMesh, box, cyl, ring, makeSpring, makeKeyPinGeometry,
+    makeDriverPinGeometry, createSpurGear, createKeywayPlugGeometry, makeHousing, keyCutHeight,
     makeKey, modeGroups, coreCenterY, coreCenterZ });
   const {
     raisedMechanism, pinGroup, pinHousing, keywayInsert, pinPlug, plugCutStart, plugCutEnd, plugSideReveal, plugSurface,
@@ -130,10 +136,9 @@ import * as THREE from 'three';
     makeManifoldGeometry, manifoldWalls, manifoldCap,
     pinGearDrive, pinGearOutput, pinDriveTeeth, pinOutputTeeth, pinDriveWheel, pinOutputWheel,
     pinEccentricRadius, pinSliderGuide, pinSlider, pinGearConnectingRod, pinCamConnectingRod,
-    pinKey, pickRig, pickTip, handleRig, tensionSpecs, tensionRig, tensionModels,
+    pinKey, pickRig, tensionSpecs, tensionRig, tensionModels,
   } = pinMechanism;
   let pinXs = pinMechanism.pinXs;
-  let selectedTension = pinMechanism.selectedTension;
   const wrenchPreview=createWrenchPickerPreview({THREE,canvas,renderer,window,
     picker:$('wrenchPicker'),tensionModels,tensionSpecs});
 
@@ -162,10 +167,11 @@ import * as THREE from 'three';
   rustify(detainerDiscs[1].children.find(o=>o.isMesh),.65);
   rustify(detainerDiscs[4].children.find(o=>o.isMesh),.54);
 
-  const state=createLockState(pinXs);
+  const state=createLockState(pinXs,pinMechanism.selectedTension);
+  state.rotary=createRotaryPuzzles(rand);
   const gearBodies=[pinDriveWheel,pinOutputWheel,
     gearA.children.find(o=>o.isMesh),gearB.children.find(o=>o.isMesh)];
-  const extraSurfaces=[...gearBodies.map(mesh=>({material:mesh.material,kind:'gear',mesh})),
+  const extraSurfaces=[{material:rearInterior,kind:'steel'},...gearBodies.map(mesh=>({material:mesh.material,kind:'gear',mesh})),
     ...pinStacks.flatMap(st=>[st.pin,st.driver].map(mesh=>({material:mesh.material,kind:'pin'}))),
     ...[manifoldWalls,manifoldCap].map(mesh=>({material:mesh.material,kind:'manifold',mesh}))];
   const paintedMaterials=createPaintedMaterials({THREE,mat,document,extraSurfaces});
@@ -187,6 +193,7 @@ import * as THREE from 'three';
   applyDrawingStyle();
   let gameActions;
   function dispatchGame(command,meta){return gameActions.dispatch(command,meta);}
+  const rotaryPanel=createRotaryPanel({$,document,state,dispatch:dispatchGame});
   const platePanel=createPlatePanelUI({document,$,puzzle:platePuzzle});
   let pinPuzzle=null;
   function status(message){$('status').textContent=message;}
@@ -242,17 +249,18 @@ import * as THREE from 'three';
   const { pinPuzzleSymbols, puzzleRandom, puzzleShuffle, puzzleConnections, puzzleLinkedStep,
     puzzleGenerate, puzzleReady, puzzleActiveIndex, puzzlePinLift } =
     createPinPuzzleRules({ THREE, rand, getPuzzle: () => pinPuzzle });
-  const {resetPicking,nearestPin,pinsAtShear,attemptPick}=createFreePickingController({
+  const {resetPicking,rerollBinding,describePickTarget,nearestPin,pinsAtShear,attemptPick,beginQueuedPick,completePickLift}=createFreePickingController({
     state,getPinXs:()=>pinXs,pinClearances,pinStacks,getPinPuzzle:()=>pinPuzzle,
-    puzzleReady,pinPuzzleAction:()=>pinPuzzleAction(),setPinFinish,status,
+    puzzleReady,pinPuzzleAction:()=>pinPuzzleAction(),setPinFinish,status,rand,
     updateButtons:()=>updateButtons(),
   });
   const {startPinPuzzle,puzzleSelectPin,puzzleAdjust,puzzleSetSlider,puzzleComplete,
     pinPuzzleAction,tickPinPuzzle,puzzleNotice,puzzleDamage}=createPinPuzzleController({
-    THREE,$,document,performance,state,modeDetails,pinPuzzleModes,
+    THREE,performance,state,pinPuzzleModes,showPinSetup,
     getPuzzle:()=>pinPuzzle,setPuzzle:value=>{pinPuzzle=value;},getPinXs:()=>pinXs,
     setPinCount,pinKey,pickRig,tensionRig,makeKeyProfile,restoreShackle,resetPicking,
-    status,rand,pinPuzzleSymbols,puzzleRandom,puzzleLinkedStep,puzzleGenerate,
+    status,onPinCue:createPinFeedback({window,document}),rerollBinding,
+    pinPuzzleSymbols,puzzleRandom,puzzleLinkedStep,puzzleGenerate,
     puzzleReady,puzzleActiveIndex,
     renderPuzzle:(...args)=>renderPinPuzzleUI(...args),
     updateControls:()=>updateButtons(),setMode,attemptShackleOpen,
@@ -263,37 +271,38 @@ import * as THREE from 'three';
   });
   const mechanismRegistry=createMechanismRegistry({
     pin:createMechanismHandle({name:'pin',model:pinMechanism,group:modeGroups.pin,
-      update:createPinMotion({THREE,state,pinPlug,pinKey,pickRig,pickTip,handleRig,
-        tensionRig,discKey,setDynamicBase,coreCenterY,coreCenterZ,symbolBeam,
-        symbolGrooves,pinStacks,keySurfaceAt,puzzlePinLift,pinStackRise,
+      update:createPinMotion({THREE,state,pinPlug,pinKey,pickRig,
+        tensionRig,setDynamicBase,coreCenterY,coreCenterZ,symbolBeam,
+        symbolGrooves,pinStacks,keySurfaceAt,puzzlePinLift,pinStackRise,beginQueuedPick,completePickLift,
+        setPinStackProfile:pinMechanism.setPinStackProfile,
         pinGearDrive,pinGearOutput,pinDriveTeeth,pinOutputTeeth,pinEccentricRadius,
         pinSlider,moveArticulatedRod,pinGearConnectingRod,camEccentric,pinGroup,
         moveTelescopicRod,pinCamConnectingRod})}),
     disc:createMechanismHandle({name:'disc',model:discMechanism,group:modeGroups.disc,
-      update:createDiscMotion({state,discKey,detainerDiscs,sidebar,setDynamicBase})}),
+      update:createDiscMotion({state,discKey,detainerDiscs,sidebar,setDynamicBase,coreCenterY,coreCenterZ})}),
     code:createMechanismHandle({name:'code',model:codeMechanism,group:modeGroups.code,
       update:createCodeMotion({state,codeDiscs,drive,dialRig,fence,gearA,gearB,
         teethA,teethB,setDynamicBase})}),
     plate:createMechanismHandle({name:'plate',model:plateMechanism,group:modeGroups.plate,
       update:createPlateMotion({...plateMechanism,setDynamicBase})}),
   });
-  const lockSession=createLockSession({$,document,state,modeDetails,mechanismRegistry,
+  const lockSession=createLockSession({state,modeDetails,mechanismRegistry,showMode,
     getPinPuzzle:()=>pinPuzzle,setPinPuzzle:value=>{pinPuzzle=value;},getPinXs:()=>pinXs,
-    pinKey,pickRig,tensionRig,makeKeyProfile,restoreShackle,resetPicking,status,
+    pinKey,pickRig,tensionRig,makeKeyProfile,restoreShackle,resetPicking,rerollBinding,status,
     startPinPuzzle,renderPinPuzzleUI,updateButtons,shackleBody,puzzleReady,
     puzzleNotice,puzzleDamage,puzzleComplete,platePuzzle,renderPlateUI:platePanel.render,
-    getSelectedTension:()=>selectedTension});
+    renderRotaryUI:rotaryPanel.render,rotaryNotice:rotaryPanel.announce});
   function setMode(mode){lockSession.setMode(mode);}
   function reset(){lockSession.reset();}
   function attemptShackleOpen(){lockSession.attemptShackleOpen();}
-  const {raycaster,pointer,tooltip,isVisibleTree,cancelPointerClick} =
-    createScenePointerInteractions({THREE,$,canvas,camera,raycastables,inspectionWindow,
+  const {raycaster,pointer,isVisibleTree,cancelPointerClick} =
+    createScenePointerInteractions({THREE,canvas,camera,raycastables,inspectionWindow,
       mat,plugSurface,plugSideReveal,plugCutStart,plugCutEnd,getPinPuzzle:()=>pinPuzzle,
-      getPinXs:()=>pinXs,pinStacks,state,dispatch:dispatchGame,shacklePivot,status,window});
+      getPinXs:()=>pinXs,pinStacks,state,dispatch:dispatchGame,shacklePivot,status});
   const {tickOil,updateOilPreviewViewport,renderOilToolPreview,setRenderSize,toggleOilTool} =
     createOilTool({THREE,scene,root,canvas,camera,renderer,document,window,$,mat,
       pointer,raycaster,isVisibleTree,inspectionWindow,plugSurface,plugSideReveal,
-      plugCutStart,plugCutEnd,rand,updateRustMaterial,status,tooltip,cancelPointerClick,
+      plugCutStart,plugCutEnd,rand,updateRustMaterial,status,cancelPointerClick,
       oilPreviewScene,oilPreviewCamera,oilPreviewCan,dispatch:dispatchGame});
   const applyAppearanceAction=createAppearanceActions({$,document,state,mat,status,
     getPinXs:()=>pinXs,setPinFinish,applyPaintedMaterials,
@@ -301,42 +310,48 @@ import * as THREE from 'three';
     applyDrawingStyle});
   const worldPuzzles=createWorldPuzzleEngine({storage:window.localStorage,
     seed:parseScenario(window.location.search).seed});
-  gameActions=createGameActions({THREE,document,state,setMode,setPinCount,startPinPuzzle,
+  gameActions=createGameActions({THREE,showWrench,state,setMode,setPinCount,startPinPuzzle,
     puzzleAdjust,pinPuzzleAction,puzzleSetSlider,updateButtons,resetPicking,shackleBody,
     reset,attemptShackleOpen,restoreShackle,pinKey,pickRig,tensionRig,makeKeyProfile,
     status,tensionModels,tensionSpecs,getPinPuzzle:()=>pinPuzzle,getPinXs:()=>pinXs,
-    setSelectedTension:index=>{selectedTension=index;},attemptPick,puzzleSelectPin,
-    nearestPin,applyAppearanceAction,toggleOilTool,platePuzzle,renderPlateUI:platePanel.render,
-    worldPuzzles});
+    attemptPick,puzzleSelectPin,
+    nearestPin,describePickTarget,applyAppearanceAction,toggleOilTool,platePuzzle,renderPlateUI:platePanel.render,
+    renderRotaryUI:rotaryPanel.render,worldPuzzles});
   attachLockControls({$,document,state,getPinPuzzle:()=>pinPuzzle,
     getPlatePuzzle:()=>platePuzzle.model,dispatch:dispatchGame});
-  const settingsTabs=attachSettingsTabs({document,rail:document.querySelector('.right-rail'),
+  const settingsTabs=attachSettingsTabs({document,rail:$('lockMenuContent'),
     onUserActivate:name=>{
       if(name==='lock'&&worldPuzzles.getSnapshot().active)
         dispatchGame({type:'world-exit'},{source:'ui'});
     }});
   const worldStage=createWorldPuzzleStage({THREE,RoundedBoxGeometry,document,scene,camera,
     controls,canvas,root,materials:mat,dispatch:dispatchGame});
+  const framing=createLockFraming({THREE,camera,controls,root,canvas,
+    panel:$('lockMenu'),wrenchPicker:$('wrenchPicker'),oilTool:$('oilToolButton')});
   let worldSceneActive=false;
-  worldPuzzles.subscribe(snapshot=>{worldSceneActive=snapshot.active;worldStage.sync(snapshot);});
+  worldPuzzles.subscribe(snapshot=>{
+    if(snapshot.active&&!worldSceneActive)framing.restore();
+    worldSceneActive=snapshot.active;worldStage.sync(snapshot);
+  });
   worldStage.sync(worldPuzzles.getSnapshot());
   attachWorldPuzzlePanel({document,$,engine:worldPuzzles,dispatch:dispatchGame,tabs:settingsTabs});
-  const scenarioController=createScenarioController({window,document,camera,controls,
+  const scenarioController=createScenarioController({window,camera,controls,beforeSetView:framing.restore,
     rng,state,getPinXs:()=>pinXs,getPinPuzzle:()=>pinPuzzle,dispatch:dispatchGame});
-  const devtools=createLockDevtools({THREE,window,document,root,scene,state,
+  const devtools=createLockDevtools({THREE,window,document,root,scene,camera,state,
     scenarioController,getPinXs:()=>pinXs,getPinPuzzle:()=>pinPuzzle,pinStacks,pinGroup,
     pinShearY:pinMechanism.pinShearY,coreCenterZ,pinGearDrive,pinGearOutput,shackleBody,
-    gameActions});
+    gameActions,pickRig,platePuzzle});
   const {animate}=createLockAnimator({
     THREE,performance,state,tickPinPuzzle,pinsAtShear,mechanismRegistry,
     driveShaft,getPinXs:()=>pinXs,getPinPuzzle:()=>pinPuzzle,
-    getSelectedTension:()=>selectedTension,lockCam,updateLockingBalls,shackleBody,
+    lockCam,updateLockingBalls,shackleBody,
     shacklePivot,releaseShackle,stepShacklePhysics,applyRigidShackleTransform,
     parts,tickOil,tickAtmosphere:atmosphere.update,plugSideReveal,
     controls,mat,$,updateButtons,renderPinPuzzleUI,renderer,scene,camera,
     performanceMonitor,
     renderOilToolPreview:now=>worldSceneActive?null:renderOilToolPreview(now),
-    status,tickDebug:devtools.tick,
+    status,tickDebug:devtools.tick,updateFraming:explode=>framing.update(worldSceneActive?0:explode,
+      !worldSceneActive&&state.mode==='pin'&&state.picking?state.insertP:0),
     renderWrenchPickerPreview:now=>worldSceneActive?null:wrenchPreview.renderWrenchPickerPreview(now),
     renderScene:cartoonFilter.render,tickWorld:worldPuzzles.tick,
   });
@@ -347,7 +362,6 @@ import * as THREE from 'three';
     setRenderSize(w,h);
     wrenchPreview.setRenderSize(w,h);
     renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
-    cartoonFilter.resize(w,h);
     updateOilPreviewViewport();
     wrenchPreview.updateWrenchPickerViewport();
   };

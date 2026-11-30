@@ -1,7 +1,7 @@
 import { createEventScope } from './event-scope.js';
 
 /** Pointer and keyboard controls for the oil can, independent of its physics. */
-export function createOilToolInput({canvas,document,window,button,tooltip,status,
+export function createOilToolInput({canvas,document,window,button,status,
   dispatch,cancelPointerClick,findOilSurface,beginContact,moveContact,
   loseContact,endContact}) {
   let oilToolActive=false,oilPointerId=null;
@@ -24,7 +24,6 @@ export function createOilToolInput({canvas,document,window,button,tooltip,status
       'Маслёнка: выбрать инструмент для смазки');
     canvas.classList.toggle('oil-cursor',oilToolActive);
     canvas.style.cursor=oilToolActive?'crosshair':'grab';
-    tooltip.style.display='none';
     status(oilToolActive?'Маслёнка: удерживай ЛКМ на детали, чтобы капало масло.':
       'Маслёнка убрана.');
   }
@@ -33,7 +32,7 @@ export function createOilToolInput({canvas,document,window,button,tooltip,status
   events.listen(canvas,'pointerdown',event=>{
     if(!oilToolActive||event.button!==0||event.metaKey)return;
     event.preventDefault();event.stopImmediatePropagation();
-    tooltip.style.display='none';cancelPointerClick();
+    cancelPointerClick();
     const hit=findOilSurface(event);
     if(!hit){status('Наведи маслёнку на деталь механизма.');return;}
     beginContact(hit);
@@ -43,7 +42,6 @@ export function createOilToolInput({canvas,document,window,button,tooltip,status
   },true);
   events.listen(canvas,'pointermove',event=>{
     if(event.metaKey){
-      tooltip.style.display='none';
       canvas.style.cursor=event.buttons?'grabbing':'grab';
       return;
     }
@@ -54,7 +52,7 @@ export function createOilToolInput({canvas,document,window,button,tooltip,status
       if(hit)moveContact(hit);
       else loseContact();
     }
-    tooltip.style.display='none';canvas.style.cursor='crosshair';
+    canvas.style.cursor='crosshair';
   },true);
   events.listen(document,'keyup',event=>{
     if(event.key==='Meta')canvas.style.cursor=oilToolActive?'crosshair':'grab';

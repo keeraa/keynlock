@@ -33,10 +33,23 @@ export function createHousingGeometries({THREE,depthRatio}) {
     // Keep the contour 0.007 units inside the shell at the sides and corners.
     const width=3.69,height=2.83,radius=.159;
     const outline=roundedRectPath(new THREE.Shape(),-width/2,-height/2,width,height,radius);
-    return new THREE.ExtrudeGeometry(outline,{
+    const rear=new THREE.ExtrudeGeometry(outline,{
       depth:.12,steps:1,bevelEnabled:true,
       bevelThickness:.01,bevelSize:.008,bevelSegments:3,curveSegments:24
     });
+    // Give the inward-facing cap its own finish. The outside and rim use the case material.
+    const [caps,rim]=rear.groups;
+    const normals=rear.getAttribute('normal');
+    rear.clearGroups();
+    for(let start=caps.start;start<caps.start+caps.count;){
+      const material=normals.getZ(start)>0?1:0;
+      let end=start+3;
+      while(end<caps.start+caps.count&&(normals.getZ(end)>0?1:0)===material)end+=3;
+      rear.addGroup(start,end-start,material);
+      start=end;
+    }
+    rear.addGroup(rim.start,rim.count,0);
+    return rear;
   }
   function createSideShell() {
     // A continuous rounded frame with REAL through-bores on both sidewalls.

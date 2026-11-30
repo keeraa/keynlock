@@ -276,6 +276,8 @@
     if(e.target===$worldMapScreen) closeMap(true);
   });
   $worldMapCanvas?.querySelectorAll('.mapNode:not(.missionNode)').forEach(node=>{
+    const place=MAP_LOCATIONS[node.dataset.location];
+    worldMapViewport.placeAnchor(node,place.x,place.y);
     node.addEventListener('click',()=>travelToMapLocation(node.dataset.location));
   });
   document.querySelectorAll('.lairScene [data-lair-open],.lairScene [data-lair-action]').forEach(btn=>{
@@ -309,7 +311,7 @@
     if(lairOpen && workbenchModal && !workbenchModal.hidden){ e.preventDefault(); closeLairWorkbench(); return; }
     if(lairOpen && $lairModuleWindow && !$lairModuleWindow.hidden){ e.preventDefault(); closeLairModule(); return; }
     if(lairOpen){ e.preventDefault(); closeLair(); return; }
-    if(mapOpen){ e.preventDefault(); closeMap(true); }
+    if(mapOpen){ e.preventDefault(); if(!closeSelectedMapMission())closeMap(true); }
   });
 
   // The game doesn't actually start (first puzzle generated, lair shown)

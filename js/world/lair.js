@@ -544,35 +544,6 @@
       };
     }
 
-    // Native scrolling clamps touch panning to the artwork edges. Mouse drag
-    // uses the same scroll offsets, so it cannot reveal empty side bands.
-    const mapViewport=document.querySelector('.worldMapDialog');
-    if(mapViewport){
-      enableEdgePan(mapViewport,()=>mapOpen&&!document.hidden&&mapViewport.scrollWidth>mapViewport.clientWidth+1,delta=>{
-        const before=mapViewport.scrollLeft;
-        mapViewport.scrollLeft+=delta;
-        return mapViewport.scrollLeft!==before;
-      });
-      let drag=null;
-      mapViewport.addEventListener('pointerdown',event=>{
-        if(event.pointerType!=='mouse'||event.button!==0||event.target.closest('button'))return;
-        drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:mapViewport.scrollLeft,top:mapViewport.scrollTop,moved:false};
-      });
-      mapViewport.addEventListener('pointermove',event=>{
-        if(!drag||drag.id!==event.pointerId)return;
-        const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
-        if(!drag.moved&&Math.hypot(dx,dy)<DRAG_SLOP)return;
-        drag.moved=true;event.preventDefault();mapViewport.setPointerCapture(event.pointerId);
-        mapViewport.classList.add('is-panning');
-        mapViewport.scrollLeft=drag.left-dx;mapViewport.scrollTop=drag.top-dy;
-      });
-      const endPan=event=>{
-        if(!drag||drag.id!==event.pointerId)return;
-        drag=null;mapViewport.classList.remove('is-panning');
-        if(mapViewport.hasPointerCapture(event.pointerId))mapViewport.releasePointerCapture(event.pointerId);
-      };
-      ['pointerup','pointercancel','lostpointercapture'].forEach(type=>mapViewport.addEventListener(type,endPan));
-    }
   })();
 
   window.KeynlockLair={open:openLairFromHud,workbench:()=>{openLairFromHud();openLairWorkbench();},module:next=>{openLairFromHud();openLairModule(next);}};

@@ -1,6 +1,25 @@
 /** Real-time movement and deadlines for pin mini-games, isolated from input handling. */
-export function createPinPuzzleTicker({THREE,state,getPuzzle,puzzleReady,puzzleDamage,puzzleNotice}) {
-  return function tickPinPuzzle(dt){
+export function updatePinFlight(g,index,now,onPhaseChange){
+  const flight=g.phases[index];
+  if(flight.phase==='idle'||flight.phase==='fixed')return;
+  const elapsed=Math.max(0,(now-flight.startedAt)/1000);
+  const {up,window,down}=flight;
+  const previous=flight.phase;
+  if(elapsed<up){
+    g.motion[index]=Math.sin(elapsed/up*Math.PI*.5);
+  }else if(elapsed<up+window){
+    flight.phase='apex';g.motion[index]=1;
+  }else if(elapsed<up+window+down){
+    flight.phase='down';
+    g.motion[index]=Math.cos((elapsed-up-window)/down*Math.PI*.5);
+  }else{
+    flight.phase='idle';g.motion[index]=0;
+  }
+  if(previous!==flight.phase)onPhaseChange?.(flight.phase);
+}
+
+export function createPinPuzzleTicker({THREE,state,getPuzzle,puzzleReady,puzzleDamage,puzzleNotice,onPinPhase}) {
+  return function tickPinPuzzle(dt,now){
     const g=getPuzzle();
     if(!g||g.over||g.completed||!state.insertTarget||state.insertP<.90)return;
     g.elapsed+=dt;
@@ -12,24 +31,7 @@ export function createPinPuzzleTicker({THREE,state,getPuzzle,puzzleReady,puzzleD
       const speed=g.resonanceSpeed*(1+(g.level>1?.12*Math.sin(g.elapsed*.55):0));
       g.needle=50+46*Math.sin(g.resonancePhase+g.elapsed*speed);
     }else if(g.type==='pinflight'){
-      for(let i=0;i<g.count;i++){
-        const flight=g.phases[i];
-        if(g.fixed[i]){g.motion[i]=1;continue;}
-        if(flight.phase==='idle'){g.motion[i]=0;continue;}
-        flight.time+=dt;
-        if(flight.phase==='up'){
-          const t=Math.min(1,flight.time/flight.up);
-          g.motion[i]=Math.sin(t*Math.PI*.5);
-          if(flight.time>=flight.up){flight.phase='apex';flight.time-=flight.up;g.motion[i]=1;}
-        }else if(flight.phase==='apex'){
-          g.motion[i]=1;
-          if(flight.time>=flight.window){flight.phase='down';flight.time-=flight.window;}
-        }else if(flight.phase==='down'){
-          const t=Math.min(1,flight.time/flight.down);
-          g.motion[i]=Math.cos(t*Math.PI*.5);
-          if(t>=1){flight.phase='idle';flight.time=0;g.motion[i]=0;}
-        }
-      }
+      for(let i=0;i<g.count;i++)updatePinFlight(g,i,now,i===g.selected?onPinPhase:undefined);
     }
     if(g.timeLeft>0&&!puzzleReady(g)){
       g.timeLeft=Math.max(0,g.timeLeft-dt);

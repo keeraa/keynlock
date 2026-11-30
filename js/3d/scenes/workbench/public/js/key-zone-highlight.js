@@ -2,6 +2,10 @@ import {KEY_BOTTOM_Y,KEY_TOP_Y,keyTopOutline} from './logic.js';
 import {KEY_BLADE_DEPTH,KEY_BLADE_OFFSET_Z,keyBladeBottomAt} from './key-blade.js';
 import {machinedTopAtX,applyWearToOutline} from './key-wear.js';
 
+export const ZONE_SURFACE_CLEARANCE=.006;
+export const ZONE_FRONT_Z=KEY_BLADE_OFFSET_Z+KEY_BLADE_DEPTH+.004;
+export const ZONE_BACK_Z=KEY_BLADE_OFFSET_Z-.004;
+
 // The selected zone is the only marked area, even when the pointer crosses
 // another tooth. Hover remains available to change the cursor/target.
 export function zoneHighlightOpacity(index,activeCut,isFiling,intact=true){
@@ -47,9 +51,9 @@ export function createZoneFaceGeometry(THREE,cuts,layout,index,wear=[],
 export function createZoneRimGeometry(THREE,cuts,layout,index,wear=[],
   samples=zoneSurfaceSamples(cuts,layout,index,wear)){
   if(!samples.length)return new THREE.BufferGeometry();
-  const front=KEY_BLADE_OFFSET_Z+KEY_BLADE_DEPTH+.004;
-  const back=KEY_BLADE_OFFSET_Z-.004;
-  const surfaceClearance=.006;
+  const front=ZONE_FRONT_Z;
+  const back=ZONE_BACK_Z;
+  const surfaceClearance=ZONE_SURFACE_CLEARANCE;
   const positions=[];
   function tri(a,b,c){positions.push(...a,...b,...c);}
   function quad(a,b,c,d){tri(a,b,c);tri(a,c,d);}
@@ -58,8 +62,8 @@ export function createZoneRimGeometry(THREE,cuts,layout,index,wear=[],
     if(a.top>a.bottom&&b.top>b.bottom)
       quad([a.x,a.top+surfaceClearance,front],[b.x,b.top+surfaceClearance,front],
         [b.x,b.top+surfaceClearance,back],[a.x,a.top+surfaceClearance,back]);
-    quad([a.x,a.bottom,back],[b.x,b.bottom,back],
-      [b.x,b.bottom,front],[a.x,a.bottom,front]);
+    quad([a.x,a.bottom-surfaceClearance,back],[b.x,b.bottom-surfaceClearance,back],
+      [b.x,b.bottom-surfaceClearance,front],[a.x,a.bottom-surfaceClearance,front]);
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -69,21 +73,22 @@ export function createZoneRimGeometry(THREE,cuts,layout,index,wear=[],
 export function createZoneOutlineGeometry(THREE,cuts,layout,index,wear=[],
   samples=zoneSurfaceSamples(cuts,layout,index,wear)){
   if(!samples.length)return new THREE.BufferGeometry();
-  const front=KEY_BLADE_OFFSET_Z+KEY_BLADE_DEPTH+.018;
-  const back=KEY_BLADE_OFFSET_Z-.018;
+  const front=ZONE_FRONT_Z;
+  const back=ZONE_BACK_Z;
   const positions=[];
   const segment=(a,b)=>positions.push(...a,...b);
   for(let i=1;i<samples.length;i++){
     const a=samples[i-1],b=samples[i];
     for(const z of [front,back]){
-      segment([a.x,a.top,z],[b.x,b.top,z]);
-      segment([a.x,a.bottom,z],[b.x,b.bottom,z]);
+      segment([a.x,a.top+ZONE_SURFACE_CLEARANCE,z],[b.x,b.top+ZONE_SURFACE_CLEARANCE,z]);
+      segment([a.x,a.bottom-ZONE_SURFACE_CLEARANCE,z],[b.x,b.bottom-ZONE_SURFACE_CLEARANCE,z]);
     }
   }
   for(const a of [samples[0],samples.at(-1)]){
     for(const z of [front,back])
-      segment([a.x,a.bottom,z],[a.x,a.top,z]);
-    for(const y of [a.top,a.bottom])
+      segment([a.x,a.bottom-ZONE_SURFACE_CLEARANCE,z],
+        [a.x,a.top+ZONE_SURFACE_CLEARANCE,z]);
+    for(const y of [a.top+ZONE_SURFACE_CLEARANCE,a.bottom-ZONE_SURFACE_CLEARANCE])
       segment([a.x,y,front],[a.x,y,back]);
   }
   const geometry=new THREE.BufferGeometry();

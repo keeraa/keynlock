@@ -6,7 +6,7 @@ import { resolve, sep } from 'node:path';
 const root = resolve(import.meta.dirname, '../dist');
 const port = Number(process.env.PORT || 4173);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.json': 'application/json' };
+  '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.wav': 'audio/wav', '.json': 'application/json' };
 const server = createServer((request, response) => {
   let pathname;
   try { pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); }

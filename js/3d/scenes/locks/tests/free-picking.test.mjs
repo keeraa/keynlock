@@ -31,15 +31,30 @@ test('free picking enforces the binding order and aligns pins at the shear line'
   state.picking = true;
   state.insertTarget = 1;
   state.insertP = 1;
+  assert.match(controller.describePickTarget(0), /пружинит/);
+  assert.match(controller.describePickTarget(1), /упирается/);
   assert.equal(controller.pinsAtShear(), false);
   state.pickTargetX = xs[0];
-  assert.equal(controller.attemptPick(), false);
+  assert.equal(controller.attemptPick(), true);
+  assert.equal(state.queuedPinLift,0);
+  assert.equal(state.pinWobble,0);
+  assert.equal(controller.beginQueuedPick(1),false);
+  assert.equal(controller.beginQueuedPick(0),false);
+  assert.equal(state.queuedPinLift,null);
   assert.equal(state.pinWobbleIndex, 0);
   assert.equal(state.pinWobble, 1);
   for (const index of state.pinSequence) {
     state.pickTargetX = xs[index];
     assert.equal(controller.nearestPin(xs[index]).index, index);
     assert.equal(controller.attemptPick(), true);
+    assert.equal(state.queuedPinLift,index);
+    assert.equal(state.pinLiftAttempt,null);
+    assert.equal(controller.beginQueuedPick(index),true);
+    assert.equal(state.pinLiftAttempt,index);
+    assert.equal(state.pinSet[index],false);
+    assert.equal(controller.attemptPick(),false);
+    assert.equal(controller.completePickLift(),true);
+    assert.equal(state.pinSet[index],true);
   }
   assert.equal(state.pinSetCount, 4);
   assert.equal(updates, 4);
@@ -56,4 +71,27 @@ test('free picking enforces the binding order and aligns pins at the shear line'
   assert.equal(controller.pinsAtShear(), true);
   puzzle.ready = false;
   assert.equal(controller.pinsAtShear(), false);
+});
+
+test('a fresh lock changes the order while removing the pick leaves it in place',()=>{
+  const xs=[-1,-.5,0,.5],state=createLockState(xs);
+  const controller=createFreePickingController({
+    state,getPinXs:()=>xs,pinClearances:[.009,.002,.013,.005],
+    setPinFinish(){},rand:()=>.61,
+  });
+  controller.resetPicking();
+  const first=state.pinSequence.slice();
+  controller.rerollBinding();
+  const next=state.pinSequence.slice();
+  assert.notDeepEqual(next,first);
+  assert.deepEqual(next.slice().sort(),[0,1,2,3]);
+  state.queuedPinLift=next[0];
+  state.pinLiftAttempt=next[0];
+  controller.resetPicking();
+  assert.equal(state.queuedPinLift,null);
+  assert.equal(state.pinLiftAttempt,null);
+  assert.equal(controller.completePickLift(),false);
+  assert.deepEqual(state.pinSequence,next);
+  controller.rerollBinding();
+  assert.notDeepEqual(state.pinSequence,next);
 });

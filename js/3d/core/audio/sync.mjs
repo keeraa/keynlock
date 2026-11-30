@@ -12,7 +12,10 @@ let changed = 0;
 const files = [...manifest.modules, ...manifest.assets.map(asset => `../${asset}`)];
 for (const file of files) {
   const canonical = await readFile(resolve(here, file));
-  for (const consumer of manifest.consumers) {
+  const consumers = file.startsWith('music-')
+    ? [...manifest.consumers, ...manifest.musicConsumers]
+    : manifest.consumers;
+  for (const consumer of consumers) {
     const destination = resolve(root, consumer, file);
     let current = null;
     try { current = await readFile(destination); } catch { /* missing copy */ }

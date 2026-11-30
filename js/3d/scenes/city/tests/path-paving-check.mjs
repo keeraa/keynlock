@@ -10,6 +10,7 @@ class TestContext{
   strokes=0;draws=0;patterns=0;curves=0;lineWidths=[];clips=0;fills=[];
   waterCutouts=0;bridgeCutouts=0;states=[];
   reads=0;writes=0;sampleAlpha=255;globalCompositeOperation='source-over';
+  cleared=[];
   beginPath(){}
   closePath(){}
   save(){this.states.push(this.globalCompositeOperation);}
@@ -17,6 +18,7 @@ class TestContext{
   translate(){}
   rotate(){}
   arc(){}
+  rect(){}
   clip(){this.clips++;}
   moveTo(){}
   lineTo(){}
@@ -27,7 +29,7 @@ class TestContext{
     if(this.globalCompositeOperation==='destination-out')this.bridgeCutouts++;}
   getImageData(){this.reads++;return {data:Uint8ClampedArray.from([73,71,71,this.sampleAlpha])};}
   putImageData(image){this.writes++;this.lastPixels=Array.from(image.data);}
-  clearRect(){}
+  clearRect(...area){this.cleared.push(area);}
   drawImage(){this.draws++;
     if(this.globalCompositeOperation==='destination-out')this.waterCutouts++;}
   createRadialGradient(){return {addColorStop(){}};}
@@ -67,8 +69,9 @@ try{
     'Identical street geometry reuses cached full-map canvas');
   assert.equal(canvases[3].context.fills.at(-1),PAVING_BASE_COLOR,
     'GPU paving uses neutral mortar undercoat rather than leaving white gaps');
-  assert.deepEqual(canvases[2].context.lastPixels.slice(0,2),[73,110],
-    'Green stores partial road coverage from mask alpha without altering red arrival');
+  assert.deepEqual(canvases[2].context.lastPixels.slice(0,2),[255,110],
+    'Static paving writes partial road coverage and full arrival without a second readback');
+  assert.equal(canvases[2].context.reads,0);
   assert.ok(canvases[0].context.strokes>=3,'Curbs and mortar must be painted');
   assert.ok(canvases[0].context.curves>0,'Sharp corners should have smooth radii');
   assert.ok(canvases[0].context.draws>=1,'Masked cobbles must cover the road');
@@ -81,6 +84,7 @@ try{
     {id:'b',width:1.08,p:[[9,8],[18,8]]},
   ],{animate:true});
   assert.equal(paving.isAnimating(),true,'New road segments activate reveal animation');
+  assert.equal(canvases[2].context.lastPixels[0],73,'Animated paving preserves its red arrival gradient');
   const strokesBeforeFrame=canvases[0].context.strokes;
   const maskBeforeFrame=canvases[3].context.strokes;
   assert.ok(canvases[2].context.strokes>0,'A grayscale path-arrival atlas is generated once');
@@ -103,6 +107,15 @@ try{
   assert.ok(streetWidth>walkWidth,'City roads must be visibly wider than pedestrian paths');
   paving.setStyle('auto');
   assert.ok(canvases[0].context.draws>=4,'Switching paving types should redraw the surface');
+  const remote={p:[[820,600],[840,600]],width:2};
+  paving.setPaths([{p:[[0,0],[16,0]]},remote],{animate:false});
+  const beforeLocalEdit=canvases[0].context.strokes;
+  paving.setPaths([{p:[[0,2],[16,2]]},remote],{animate:false});
+  const [left,top,width,height]=canvases[0].context.cleared.at(-1);
+  assert.ok(left<PAVING_MAP.width/2&&top<PAVING_MAP.depth/2&&width<50&&height<50,
+    'Repaint covers the new and erased approaches, with room for their painted edges');
+  assert.equal(canvases[0].context.strokes-beforeLocalEdit,3,
+    'An unchanged, distant road is not painted again');
 
   const fallback=createPavingSurface({useCanvasAnimation:true});
   const fallbackPreview=canvases[8].context,finalFallback=canvases[5].context;
@@ -117,7 +130,11 @@ try{
 
   const fakeScene={add(mesh){this.mesh=mesh;},remove(mesh){assert.equal(mesh,this.mesh);}};
   const painter=createPathPainter(THREE,fakeScene);
-  const staticMaterial=painter.mesh.material;
+  const initialRoad={p:[[0,0],[10,0]]};
+  painter.setPaths([initialRoad],{animate:false});
+  const pavingMaterial=()=>painter.mesh.children[0].material;
+  const staticMaterial=pavingMaterial();
+  assert.ok(painter.mesh.children.length<=4,'Only chunks touched by a road are drawn');
   assert.equal(staticMaterial.isShaderMaterial,true,'Static streets sample a sharp tiled pigment texture');
   assert.match(staticMaterial.fragmentShader,/uStones/);
   assert.match(staticMaterial.fragmentShader,/paintPaving/);
@@ -130,16 +147,16 @@ try{
     'Stone tile is small; no higher-resolution full-city atlas is allocated');
   assert.ok(Math.abs(staticMaterial.uniforms.uStoneRepeats.value.x-PAVING_MAP.width/30)<.001);
   assert.ok(Math.abs(staticMaterial.uniforms.uStoneRepeats.value.y-PAVING_MAP.depth/30)<.001);
-  painter.setPaths([{id:'gpu-road',p:[[0,0],[10,0]]}],{animate:true,forecourts:[]});
-  const noOpUpload=painter.mesh.material.uniforms.uFinal.value.version;
-  const noOpCoverage=painter.mesh.material.uniforms.uReveal.value.version;
-  painter.setPaths([{id:'same-route',p:[[0,0],[10,0]]}],{animate:true,forecourts:[]});
-  assert.equal(painter.mesh.material.uniforms.uFinal.value.version,noOpUpload,
+  painter.setPaths([{id:'gpu-road',p:[[0,0],[20,0]]}],{animate:true,forecourts:[]});
+  const noOpUpload=pavingMaterial().uniforms.uFinal.value.version;
+  const noOpCoverage=pavingMaterial().uniforms.uReveal.value.version;
+  painter.setPaths([{id:'same-route',p:[[0,0],[20,0]]}],{animate:true,forecourts:[]});
+  assert.equal(pavingMaterial().uniforms.uFinal.value.version,noOpUpload,
     'Unchanged roads cause no full atlas upload');
-  assert.equal(painter.mesh.material.uniforms.uReveal.value.version,noOpCoverage,
+  assert.equal(pavingMaterial().uniforms.uReveal.value.version,noOpCoverage,
     'Unchanged roads cause no coverage atlas upload');
-  assert.equal(painter.mesh.material.isShaderMaterial,true,'GPU mode uses a reveal shader during animation');
-  const animated=painter.mesh.material;
+  assert.equal(pavingMaterial().isShaderMaterial,true,'GPU mode uses a reveal shader during animation');
+  const animated=pavingMaterial();
   const uploadVersion=animated.uniforms.uFinal.value.version;
   painter.update(performance.now()+330);
   assert.ok(animated.uniforms.uProgress.value>0.015,'Reveal advances through a float uniform');
@@ -148,13 +165,14 @@ try{
   assert.equal(animated.uniforms.uReveal,staticMaterial.uniforms.uReveal,
     'Static and animated shaders share the same road coverage mask');
   painter.update(performance.now()+1000);
-  assert.equal(painter.mesh.material,staticMaterial,
+  assert.equal(pavingMaterial(),staticMaterial,
     'Finished road animation switches back to the cheap static stone shader');
   painter.dispose();
 
   const waterTexture=new THREE.Texture();
   const maskedPainter=createPathPainter(THREE,fakeScene,{waterMaskTexture:waterTexture});
-  const maskedRoad=maskedPainter.mesh.material;
+  maskedPainter.setPaths([initialRoad],{animate:false});
+  const maskedRoad=maskedPainter.mesh.children[0].material;
   assert.equal(maskedRoad.defines.USE_WATER_MASK,1,
     'The 3D road renderer must clip every visible river pixel');
   assert.equal(maskedRoad.uniforms.uWaterMask.value,waterTexture);

@@ -1,0 +1,6 @@
+// Benchmark-only timing. No timer queries/readbacks run in the normal preview.
+export function createGpuProfiler(renderer){
+ const gl=renderer.getContext(),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2'),pending=[],pool=[];let samples=[],active=null,start=0,counter=0;
+ function poll(){if(!ext)return;const disjoint=gl.getParameter(ext.GPU_DISJOINT_EXT);while(pending.length&&gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE)){const q=pending.shift(),ns=gl.getQueryParameter(q,gl.QUERY_RESULT);if(!disjoint)samples.push(ns/1e6);pool.push(q);}if(disjoint)samples=[];}
+ return {type:ext?'gpu-timer':'cpu-gpu-completion',begin(enabled){poll();active=null;counter++;if(!enabled||counter%3)return;if(ext){if(pending.length>=8)return;active=pool.pop()||gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,active);}else start=performance.now();},end(enabled){if(active){gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push(active);active=null;}else if(!ext&&enabled&&counter%3===0){gl.finish();samples.push(performance.now()-start);}},reset(){if(pending.length){gl.finish();poll();}samples=[];counter=0;},finish(){if(pending.length){gl.finish();poll();}return samples.slice();},dispose(){for(const q of [...pending,...pool])gl.deleteQuery(q);}};
+}

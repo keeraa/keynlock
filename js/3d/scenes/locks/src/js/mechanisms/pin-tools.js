@@ -1,3 +1,5 @@
+import {PICK_REACH_X,PICK_SHAFT_Y,PICK_TIP_Y} from '../geometry/pick-travel.js';
+
 /** One-piece pick, wooden handle and interchangeable tension wrenches. */
 export const TENSION_TOOL_CLEARANCE = Object.freeze({ y: -.235, z: -.05, tipRadius: .017 });
 
@@ -14,21 +16,20 @@ export function createPinPickingTools({THREE,pinGroup,pinXs,makeKey,depthRatio,
   const pickShaftRatio=1.15*.70; // Shorter by 30% versus the previous rod.
   const pickReferencePoints=[
     // The tang reaches into the shortened neck beneath its brass collar.
-    new THREE.Vector3(-3.32,-.19,.01),new THREE.Vector3(-2.25,-.19,.01),
-    new THREE.Vector3(-1.33,-.19,.01),new THREE.Vector3(-.52,-.19,.01),
-    new THREE.Vector3(-.21,-.19,.01),new THREE.Vector3(-.07,-.19,.01),
-    new THREE.Vector3(.025,-.145,.01),new THREE.Vector3(.12,.025,.01)
+    new THREE.Vector3(-3.32,PICK_SHAFT_Y,.01),new THREE.Vector3(-2.25,PICK_SHAFT_Y,.018),
+    new THREE.Vector3(-1.33,PICK_SHAFT_Y,.020),new THREE.Vector3(-.52,PICK_SHAFT_Y,.020),
+    new THREE.Vector3(-.21,PICK_SHAFT_Y,.020),new THREE.Vector3(-.07,PICK_SHAFT_Y,.015),
+    new THREE.Vector3(.035,-.137,.006),new THREE.Vector3(PICK_REACH_X,PICK_TIP_Y,0)
   ];
-  // Extend the exposed steel by 15% while preserving the picking tip's
-  // exact position inside every pin chamber.
   const pickCurve=new THREE.CatmullRomCurve3(pickReferencePoints.map(point=>
-    new THREE.Vector3(.12+(point.x-.12)*pickShaftRatio,point.y,point.z)),false,'centripetal');
+    new THREE.Vector3(PICK_REACH_X+(point.x-PICK_REACH_X)*pickShaftRatio,point.y,point.z)),false,'centripetal');
   const pickTubeSegments=112,pickRadialSegments=12;
   const onePieceSteel=new THREE.TubeGeometry(pickCurve,pickTubeSegments,1,pickRadialSegments,false);
   const sweepPositions=onePieceSteel.getAttribute('position');
   for(let i=0;i<=pickTubeSegments;i++){
     const t=i/pickTubeSegments,center=pickCurve.getPointAt(t);
-    const radius=.047-.024*smoothstep01(t/.88)-.016*smoothstep01((t-.88)/.12);
+    const radius=.036-.020*smoothstep01((center.x+2.65)/.54)
+      -.006*smoothstep01((center.x+.06)/.18);
     for(let j=0;j<=pickRadialSegments;j++){
       const k=i*(pickRadialSegments+1)+j;
       sweepPositions.setXYZ(k,
@@ -37,7 +38,7 @@ export function createPinPickingTools({THREE,pinGroup,pinXs,makeKey,depthRatio,
         center.z+(sweepPositions.getZ(k)-center.z)*radius);
     }
   }
-  onePieceSteel.computeVertexNormals();onePieceSteel.computeBoundingSphere();
+  onePieceSteel.computeVertexNormals();
   const pickTip=addMesh(pickRig,onePieceSteel,mat.chromed);
   tag(pickTip,'Отмычка','Крючок проходит по ключевому каналу и поднимает штифты по одному.');
   function smoothstep01(v){const t=THREE.MathUtils.clamp(v,0,1);return t*t*(3-2*t);}

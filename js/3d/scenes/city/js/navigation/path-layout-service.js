@@ -13,10 +13,10 @@ export function createPathLayoutService({workerFactory=createWorker,
   const cancel=()=>{
     if(active){active.resolve(null);active=null;stopWorker();}
   };
-  const plan=(buildings,{landscape=null,bounds}={})=>{
+  const plan=(buildings,{landscape=null,bounds,streets}={})=>{
     if(closed)return Promise.resolve(null);
     cancel();
-    const fallbackPlan=()=>Promise.resolve().then(()=>fallback(buildings,{landscape,bounds}));
+    const fallbackPlan=()=>Promise.resolve().then(()=>fallback(buildings,{landscape,bounds,streets}));
     if(workerUnsupported)return fallbackPlan();
     try{if(!worker)worker=workerFactory();}
     catch{workerUnsupported=true;return fallbackPlan();}
@@ -34,7 +34,7 @@ export function createPathLayoutService({workerFactory=createWorker,
         active=null;resolve(data.layout);
       };
       worker.onerror=fail;
-      try{worker.postMessage({id,buildings,landscape,bounds});}
+      try{worker.postMessage({id,buildings,landscape,bounds,streets});}
       catch{fail();}
     });
   };

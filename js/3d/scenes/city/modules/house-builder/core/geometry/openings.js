@@ -137,7 +137,7 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
     return frame;
   }
 
-  function addWindowShutters(parent,width,style,h,spring,rise) {
+  function addWindowShutters(parent,width,style,h,spring,rise,lightweight=simplified) {
     const leafWidth=width*.475;
     for(const side of [-1,1]){
       // A real hinge pivot at the jamb folds the closed leaf to the outside.
@@ -157,7 +157,7 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
       if(style==='arched'){
         const crown=rise+.02;
         outline.lineTo(freeX,localSpring+crown);
-        const steps=simplified?6:9;
+        const steps=lightweight?6:9;
         for(let i=1;i<=steps;i++){
           const t=1-i/steps;
           outline.lineTo(freeX*t,localSpring+crown*Math.sin(t*Math.PI/2));
@@ -168,8 +168,8 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
       }
       outline.closePath();
       const geometry=new THREE.ExtrudeGeometry(outline,{
-        depth:simplified?.045:.075,bevelEnabled:false,steps:1,
-        curveSegments:simplified?6:9,
+        depth:lightweight?.045:.075,bevelEnabled:false,steps:1,
+        curveSegments:lightweight?6:9,
       });
       // ExtrudeGeometry's default coordinates are signed model-space values;
       // they mirrored/repeated the painting across each leaf. One full vertical
@@ -185,12 +185,12 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
       uv.needsUpdate=true;
       const shutter=new THREE.Mesh(geometry,mats.shutter);
       shutter.position.y=.07;
-      shutter.castShadow=!simplified;
+      shutter.castShadow=!lightweight;
       shutter.receiveShadow=true;
       shutter.userData.shutterPanel=true;
       shutter.userData.shutterStyle=style;
       hinge.add(shutter);
-      if(!simplified){
+      if(!lightweight){
         // Four tiny full-round pins and raised straps cost 176 triangles per
         // window (and eight shadow casters). At this scale a four-sided metal
         // pin and a flat painted fastening plate preserve the hinge silhouette.
@@ -206,6 +206,15 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
         }
       }
     }
+  }
+
+  function addWindowDetails(parent,width,style,shutters){
+    const h=1.33,arched=style==='arched';
+    const crossbar=box(parent,[width+.01,.044,.028],[0,arched?.06:-.12,.085],mats.wood,{cast:false});
+    crossbar.userData.windowMullion='horizontal';
+    const sill=box(parent,[width+.15,.095,.15],[0,-h/2-.015,.075],mats.sill,{cast:false});
+    sill.userData.windowSill=true;
+    if(shutters)addWindowShutters(parent,width,style,h,h/2-.025,width*.35,true);
   }
 
   function addWindow(parent, width, style, shutters) {
@@ -228,13 +237,7 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
         parent.add(grille);
       }else box(parent,[.043,arched?h+rise-.10:h-.08,.028],
         [0,arched?rise/2-.015:0,.085],mats.wood,{cast:false});
-      if(!minimal){
-        const crossbar=box(parent,[width+.01,.044,.028],[0,arched?.06:-.12,.085],mats.wood,{cast:false});
-        crossbar.userData.windowMullion='horizontal';
-        const sill=box(parent,[width+.15,.095,.15],[0,-h/2-.015,.075],mats.sill,{cast:false});
-        sill.userData.windowSill=true;
-        if(shutters)addWindowShutters(parent,width,style,h,spring,rise);
-      }
+      if(!minimal)addWindowDetails(parent,width,style,shutters);
       return;
     }
     if(arched) {
@@ -364,6 +367,22 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
   }
 
   function addDoor(parent, c, bottomY, z, asBalcony=false) {
+    if(!asBalcony&&c.doorStyle==='cargo'){
+      const gate=new THREE.Group();
+      gate.position.set(0,bottomY,z);
+      parent.add(gate);
+      box(gate,[3.34,2.58,.12],[0,1.25,.17],mats.stoneBand);
+      box(gate,[3.06,2.39,.14],[0,1.19,.24],mats.wood);
+      for(const side of [-1,1]){
+        const x=side*.77;
+        const brace=box(gate,[.13,2.25,.075],[x,1.18,.34],mats.highlight);
+        brace.rotation.z=side*.47;
+        box(gate,[1.45,.13,.075],[x,.30,.34],mats.highlight);
+        box(gate,[1.45,.13,.075],[x,2.11,.34],mats.highlight);
+      }
+      box(gate,[.085,2.4,.10],[0,1.20,.34],mats.stoneBand);
+      return;
+    }
     if(!asBalcony)return addPaintedEntrance(parent,c,bottomY,z);
     const door=new THREE.Group();door.position.set(0,bottomY,z);parent.add(door);
     const w=asBalcony?1.10:1.35;
@@ -486,5 +505,5 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
     }
   }
 
-  return {addWindow,addDoor};
+  return {addWindow,addWindowDetails,addDoor};
 }

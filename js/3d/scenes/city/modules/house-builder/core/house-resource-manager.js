@@ -31,6 +31,7 @@ export function createHouseResourceManager(THREE, paintedTexture, glass) {
   sharedTextures.attach(mats);
   return {
     materials:mats,
+    ready:sharedTextures.ready,
     setColors(config) {
       mats.plaster.color.set(config.plasterColor);
       mats.roof.color.set(config.roofColor);

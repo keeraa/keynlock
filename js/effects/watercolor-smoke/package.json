@@ -1,0 +1,31 @@
+{
+  "name": "@keynlock/watercolor-smoke",
+  "version": "2.13.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "license": "UNLICENSED",
+  "description": "GPU watercolor on porous paper, adsorption, droplets and dry visibility fade",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "*.js",
+    "index.d.ts",
+    "manifest.json",
+    "README.md",
+    "CHANGELOG.md",
+    "NOTICE.md",
+    "docs",
+    "examples",
+    "scripts",
+    "tests"
+  ]
+}

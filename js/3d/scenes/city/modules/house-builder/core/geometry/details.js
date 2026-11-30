@@ -1,7 +1,7 @@
 import {houseChimneyOutlet} from '../house-atmosphere.js';
 
 export function createHouseDetails({THREE,mats,BASE,box,addDoor,minimal,random}) {
-  function addCornice(root,c,y) {
+  function addCornice(root,c,y,partyWalls=false) {
     // A single closed perimeter profile replaces three intersecting boxes and
     // four 12 mm rules. Their nearly coincident faces produced dashed lines
     // under the depth/normal cartoon outline and soft house shadows.
@@ -12,12 +12,10 @@ export function createHouseDetails({THREE,mats,BASE,box,addDoor,minimal,random})
     ];
     const perimeter=2*(c.width+c.depth+.48);
     const sideLengths=[c.width+.24,c.depth+.24,c.width+.24,c.depth+.24];
-    const corners=offset=>[
-      [-halfWidth-offset,halfDepth+offset],
-      [halfWidth+offset,halfDepth+offset],
-      [halfWidth+offset,-halfDepth-offset],
-      [-halfWidth-offset,-halfDepth-offset],
-    ];
+    const corners=offset=>{
+      const side=halfWidth+(partyWalls?0:offset);
+      return [[-side,halfDepth+offset],[side,halfDepth+offset],[side,-halfDepth-offset],[-side,-halfDepth-offset]];
+    };
     const vertices=[],uvs=[];
     const push=(point,u,v)=>{
       vertices.push(...point);
@@ -27,6 +25,7 @@ export function createHouseDetails({THREE,mats,BASE,box,addDoor,minimal,random})
     for(let side=0;side<4;side++){
       const u0=distance/perimeter,u1=(distance+sideLengths[side])/perimeter;
       distance+=sideLengths[side];
+      if(partyWalls&&side%2)continue;
       for(let i=0;i<profile.length-1;i++){
         const [lowerY,lowerOffset]=profile[i];
         const [upperY,upperOffset]=profile[i+1];

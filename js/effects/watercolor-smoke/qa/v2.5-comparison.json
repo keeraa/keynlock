@@ -1,0 +1,71 @@
+{
+  "resolution": 384,
+  "viewport": [
+    1100,
+    719
+  ],
+  "seed": 123456,
+  "age": 3,
+  "results": [
+    {
+      "mode": "paper",
+      "outlined": false,
+      "drawCallsBefore": 16,
+      "drawCallsAfter": 12,
+      "massRelativeError": 6.460141399395783e-08,
+      "waterEqual": true,
+      "nonFinite": 0,
+      "obstacleMass": 0
+    },
+    {
+      "mode": "paper",
+      "outlined": true,
+      "drawCallsBefore": 21,
+      "drawCallsAfter": 17,
+      "massRelativeError": 6.460141399395783e-08,
+      "waterEqual": true,
+      "nonFinite": 0,
+      "obstacleMass": 0
+    },
+    {
+      "mode": "smoke",
+      "outlined": false,
+      "drawCallsBefore": 27,
+      "drawCallsAfter": 23,
+      "massRelativeError": 0.0,
+      "waterEqual": true,
+      "nonFinite": 0,
+      "obstacleMass": 0
+    },
+    {
+      "mode": "smoke",
+      "outlined": true,
+      "drawCallsBefore": 32,
+      "drawCallsAfter": 28,
+      "massRelativeError": 0.0,
+      "waterEqual": true,
+      "nonFinite": 0,
+      "obstacleMass": 0
+    },
+    {
+      "mode": "wash",
+      "outlined": false,
+      "drawCallsBefore": 27,
+      "drawCallsAfter": 23,
+      "massRelativeError": 0.0,
+      "waterEqual": true,
+      "nonFinite": 0,
+      "obstacleMass": 0
+    },
+    {
+      "mode": "wash",
+      "outlined": true,
+      "drawCallsBefore": 32,
+      "drawCallsAfter": 28,
+      "massRelativeError": 0.0,
+      "waterEqual": true,
+      "nonFinite": 0,
+      "obstacleMass": 0
+    }
+  ]
+}

@@ -46,6 +46,7 @@ export function normalizeGameCommand(input) {
     case 'pin-count':
       if (!integerInRange(raw.count, 4, 6)) break;
       command = { type, count: raw.count }; break;
+    case 'rotary-select':
     case 'plate-select':
       if (!integerInRange(raw.index, 0, 5)) break;
       command = { type, index: raw.index }; break;
@@ -55,6 +56,7 @@ export function normalizeGameCommand(input) {
     case 'plate-tool':
       if (!integerInRange(raw.index, 0, 4)) break;
       command = { type, index: raw.index }; break;
+    case 'rotary-adjust':
     case 'plate-shift':
       if (raw.delta !== 1 && raw.delta !== -1) break;
       command = { type, delta: raw.delta }; break;

@@ -22,6 +22,7 @@
         <span><small>ПОЛИГОНЫ</small><b id="trianglesValue">—</b></span>
       </div>
       <nav class="nav-links" aria-label="Другие мастерские">
+        <a href="?view=map">Просмотр карты</a>
         <a href="../landmark-lab/">Особые здания</a>
         <a href="../street-lab/">Кварталы</a>
       </nav>
@@ -52,12 +53,30 @@
         <section class="catalog-section specials" aria-labelledby="specialTitle">
           <div class="section-head"><h2 id="specialTitle"><span>02</span> Особые здания</h2><small>6 МОДЕЛЕЙ</small></div>
           <div class="special-grid">
-            <button class="special-button" type="button" data-place="church" aria-pressed="false"><span class="special-art" data-landmark-preview="church"><span class="special-icon">♱</span></span><b>Церковь</b></button>
-            <button class="special-button" type="button" data-place="theater" aria-pressed="false"><span class="special-art" data-landmark-preview="theater"><span class="special-icon">◈</span></span><b>Театр</b></button>
-            <button class="special-button" type="button" data-place="museum" aria-pressed="false"><span class="special-art" data-landmark-preview="museum"><span class="special-icon">▥</span></span><b>Музей</b></button>
-            <button class="special-button" type="button" data-place="townhall" aria-pressed="false"><span class="special-art" data-landmark-preview="townhall"><span class="special-icon">▤</span></span><b>Ратуша</b></button>
-            <button class="special-button" type="button" data-place="palace" aria-pressed="false"><span class="special-art" data-landmark-preview="palace"><span class="special-icon">♜</span></span><b>Дворец</b></button>
-            <button class="special-button" type="button" data-place="tower" aria-pressed="false"><span class="special-art" data-landmark-preview="tower"><span class="special-icon">♙</span></span><b>Башня</b></button>
+            <button class="special-button" type="button" data-place="church" aria-pressed="false">
+              <span class="special-art" data-landmark-preview="church"><img src="../assets/map/landmark-previews/church.png" alt="" width="232" height="146" loading="lazy" decoding="async"></span>
+              <b>Церковь</b>
+            </button>
+            <button class="special-button" type="button" data-place="theater" aria-pressed="false">
+              <span class="special-art" data-landmark-preview="theater"><img src="../assets/map/landmark-previews/theater.png" alt="" width="232" height="146" loading="lazy" decoding="async"></span>
+              <b>Театр</b>
+            </button>
+            <button class="special-button" type="button" data-place="museum" aria-pressed="false">
+              <span class="special-art" data-landmark-preview="museum"><img src="../assets/map/landmark-previews/museum.png" alt="" width="232" height="146" loading="lazy" decoding="async"></span>
+              <b>Музей</b>
+            </button>
+            <button class="special-button" type="button" data-place="townhall" aria-pressed="false">
+              <span class="special-art" data-landmark-preview="townhall"><img src="../assets/map/landmark-previews/townhall.png" alt="" width="232" height="146" loading="lazy" decoding="async"></span>
+              <b>Ратуша</b>
+            </button>
+            <button class="special-button" type="button" data-place="palace" aria-pressed="false">
+              <span class="special-art" data-landmark-preview="palace"><img src="../assets/map/landmark-previews/palace.png" alt="" width="232" height="146" loading="lazy" decoding="async"></span>
+              <b>Дворец</b>
+            </button>
+            <button class="special-button" type="button" data-place="tower" aria-pressed="false">
+              <span class="special-art" data-landmark-preview="tower"><img src="../assets/map/landmark-previews/tower.png" alt="" width="232" height="146" loading="lazy" decoding="async"></span>
+              <b>Башня</b>
+            </button>
           </div>
         </section>
         <section class="catalog-section landscape-section" aria-labelledby="landscapeTitle">
@@ -100,7 +119,7 @@
           <small id="treesSummary" class="terrain-summary">Деревьев: 0</small>
         </section>
         <div class="catalog-footer">
-          <button id="demoButton" class="outline-button" type="button">✧ &nbsp; Пример застройки</button>
+          <button id="demoButton" class="outline-button" type="button">✧ &nbsp; Загрузить кварталы</button>
           <div class="footer-note">План участка автоматически сохраняется в браузере.</div>
         </div>
       </aside>
@@ -108,15 +127,20 @@
       <section class="stage" aria-label="Интерактивный 3D-участок для размещения зданий">
         <canvas id="pathCanvas" aria-label="Перетаскивайте здания, чтобы перестроить дорожки"></canvas>
         <div class="stage-grain" aria-hidden="true"></div>
+        <div class="city-districts" id="cityDistricts" aria-label="Районы Кийенлока"></div>
         <div class="stage-top">
-          <div class="stage-name"><span>✦ &nbsp; КАРТА 2640 × 1800 М</span><strong>Город и ландшафт</strong></div>
-          <div class="view-buttons" role="group" aria-label="Ракурс камеры"><button type="button" data-view="perspective">¾ вид</button><button type="button" data-view="top">Сверху</button><button type="button" data-view="overview" class="active">Вся карта</button></div>
+          <div class="stage-name"><h1>Кийенлок</h1></div>
+          <div class="stage-actions">
+            <div class="view-buttons" role="group" aria-label="Ракурс камеры"><button type="button" data-view="bridge">У моста</button><button type="button" data-view="perspective">¾ вид</button><button type="button" data-view="top">Сверху</button><button type="button" data-view="overview" class="active">Весь город</button></div>
+            <a class="map-exit" href="./">Редактор</a>
+          </div>
         </div>
         <div class="stage-state"><span class="live-dot"></span><span id="modeText">Выбери здание слева, чтобы поставить его</span></div>
         <div id="objectTooltip" class="object-tooltip" hidden></div>
         <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
         <div id="stageError" class="stage-error" role="alert" hidden>Не удалось запустить 3D-сцену в этом браузере.</div>
         <div class="stage-bottom"><span>ЛКМ — ВЫБРАТЬ И ПЕРЕТАЩИТЬ <i>·</i> КОЛЕСО — МАСШТАБ <i>·</i> ПКМ — СДВИГ КАМЕРЫ</span><span>R — ПОВОРОТ <i>·</i> DEL — УДАЛИТЬ <i>·</i> ESC — СБРОС ИНСТРУМЕНТА <i>·</i> CTRL+Z / CTRL+Y — ИСТОРИЯ</span></div>
+        <div class="map-hint">Перетащи карту для обзора · Колесо меняет масштаб</div>
       </section>
 
       <aside class="inspector" aria-label="Состояние дорожной сети">

@@ -27,19 +27,19 @@ export function createScenePicking({THREE,canvas,camera,blankRoot,keyRoot,
       -((clientY-rect.top)/rect.height)*2+1);
     raycaster.setFromCamera(ndc,camera);
   }
-  function projectPointerToKey(){
+  function projectPointerToKey(depths){
     blankRoot.updateWorldMatrix(true,false);
     cameraAtKey.copy(camera.position);blankRoot.worldToLocal(cameraAtKey);
-    const surfaceZ=cameraAtKey.z>=.055?.112:.004;
+    const surfaceZ=cameraAtKey.z>=.055?(depths?.front??.112):(depths?.back??.004);
     keyFacePoint.set(0,0,surfaceZ);blankRoot.localToWorld(keyFacePoint);
     keyFaceNormal.set(0,0,1).transformDirection(blankRoot.matrixWorld);
     keyFacePlane.setFromNormalAndCoplanarPoint(keyFaceNormal,keyFacePoint);
     if(!raycaster.ray.intersectPlane(keyFacePlane,projectedKeyPoint))return null;
     return blankRoot.worldToLocal(projectedKeyPoint);
   }
-  function keyPointer(clientX,clientY){
+  function keyPointer(clientX,clientY,depths){
     normalizedPointer(clientX,clientY);
-    const point=projectPointerToKey();
+    const point=projectPointerToKey(depths);
     return point?{point,back:cameraAtKey.z<.055}:null;
   }
   function isVisible(object){

@@ -24,6 +24,48 @@
 .stage-top{position:absolute;top:22px;left:24px;right:24px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:none}.stage-name{display:flex;flex-direction:column;gap:9px;filter:drop-shadow(0 1px 8px #eddec6aa)}.stage-name span{font-size:9px;letter-spacing:.14em;color:#415a51;font-weight:700}.stage-name strong{font:500 29px Cormorant,Georgia,serif;color:#293e37}.view-buttons{display:flex;gap:4px;padding:4px;pointer-events:auto;border:1px solid #7e968388;background:#f4eedbdc;border-radius:6px;box-shadow:0 8px 20px #314e3722}.view-buttons button{background:transparent;border:0;color:#61716a;border-radius:4px;padding:9px 13px;font-size:10px;white-space:nowrap}.view-buttons button.active{background:#253d3b;color:#f3e8cd}
 .stage-state{position:absolute;top:99px;left:25px;display:flex;align-items:center;gap:9px;color:#4e6458;font-size:11px;max-width:min(440px,calc(100% - 50px));background:#f5f1dfa8;border:1px solid #b0b6a08f;border-radius:5px;padding:9px 12px;pointer-events:none}.live-dot{width:7px;height:7px;border-radius:50%;background:#84a26b;box-shadow:0 0 0 3px #9cba8e33;flex:none}
 .stage-bottom{position:absolute;bottom:17px;left:22px;right:22px;display:flex;justify-content:space-between;gap:12px;font-size:9px;letter-spacing:.07em;color:#516957;line-height:1.55;pointer-events:none;text-shadow:0 1px 5px #efe9d5}.stage-bottom i{font-style:normal;margin:0 5px;color:#a79370}
+.city-districts{position:absolute;inset:0;pointer-events:none}
+.city-district{position:absolute;left:0;top:0;color:#263b35}
+.city-district::before{content:"";position:absolute;inset:-3px auto auto -3px;width:6px;height:6px;border-radius:50%;background:#344d46;outline:1px solid #f6eac9}
+.city-district span{position:absolute;white-space:nowrap;padding:3px 7px;background:#f4ecd7ed;border:1px solid #8e927e91;border-radius:4px;font:600 12px Georgia,serif;box-shadow:0 2px 5px #293b2929}
+.city-district i{position:absolute;left:0;top:0;height:1px;transform-origin:left;background:#344d4680}
+.stage-name h1{margin:0;color:#2c453c;font:600 38px/.93 Cormorant,Georgia,serif}
+.stage-actions{display:flex;align-items:center;gap:8px}
+.map-exit,.map-hint{display:none}
+.city-district:not(.city-place)::before{background:#526754;outline-color:#eee7cb}
+.city-district:not(.city-place) span{border:0;border-radius:2px;background:#f1ead9c4;
+  box-shadow:none;color:#304b3e;font:700 15px/1.04 Cormorant,Georgia,serif;padding:3px 6px}
+.city-place::before{inset:-4px auto auto -4px;width:8px;height:8px;
+  border-radius:1px;transform:rotate(45deg);background:#7a4636;outline:1px solid #fff1c9}
+.city-place :is(span,button){position:absolute;white-space:nowrap;background:#324d45f0;color:#fbecd1;border:1px solid #d5c196;
+  border-radius:3px;padding:5px 9px;font:600 17px/1 Cormorant,Georgia,serif}
+.city-place button{pointer-events:auto;box-shadow:0 2px 5px #293b2929}
+.city-place button:hover{background:#7a4636}
+.map-preview,.map-preview .shell{overflow:hidden}
+.map-preview .shell{height:100dvh;min-height:0;background:#e0ddc9}
+.map-preview .workspace{display:block;min-height:0}
+.map-preview .topbar,.map-preview .city-tabs,.map-preview .catalog,.map-preview .inspector,
+.map-preview .stage-state,.map-preview .stage-bottom{display:none}
+.map-preview .stage{height:100%;min-height:0}
+.map-preview .stage-top{inset:24px 28px auto;align-items:flex-start}
+.map-preview .stage-name h1{font-size:clamp(30px,4.4vw,61px)}
+.map-preview .map-exit{display:block;pointer-events:auto;padding:10px 12px;border:1px solid #7e968388;
+  border-radius:5px;background:#f4eedbe8;color:#30483f;text-decoration:none;font-size:11px}
+.map-preview .map-hint{display:block;position:absolute;inset:auto auto 18px 24px;
+  pointer-events:none;padding:5px 9px;background:#eee9d9e0;border-radius:3px;
+  color:#425b4d;font-size:11px}
+@media(max-width:690px){
+  .map-preview .stage-top{inset:14px 12px auto}
+  .map-preview .stage-actions{align-items:flex-end;flex-direction:column-reverse;gap:5px}
+  .map-preview .map-hint{inset:auto auto 12px 12px;font-size:10px}
+  .city-place :is(span,button){font-size:14px;padding:4px 6px}
+}
+@media(max-width:470px){
+  .map-preview .stage-top{flex-direction:column;gap:6px}
+  .map-preview .stage-actions{width:100%;flex-flow:row wrap;justify-content:space-between}
+  .map-preview .view-buttons button{padding:8px}
+}
+@media(max-width:690px){.city-district span{font-size:11px;padding:3px 5px}}
 .object-tooltip{position:absolute;padding:7px 10px;border:1px solid #d8bd85a1;border-radius:4px;background:#183436ee;color:#f2e1c2;font-size:11px;pointer-events:none;z-index:4;box-shadow:0 4px 16px #17332a44;white-space:nowrap}.toast{position:absolute;left:50%;bottom:56px;transform:translateX(-50%);padding:10px 14px;border-radius:5px;background:#284542e8;color:#f0dcbb;font-size:11px;z-index:4;pointer-events:none}.stage-error{position:absolute;left:24px;top:50%;max-width:360px;color:#6f3e2c;background:#fff5e9;padding:20px;border-radius:7px;font-size:13px}
 .inspector{border-left:1px solid #d6c29440;padding:0 18px 22px}.inspector-head{padding:26px 2px 19px}.inspector-head h2{font:500 29px Cormorant,Georgia,serif;margin:11px 0 9px;color:#f5e6c9}.inspector-head p{font-size:10px;line-height:1.65;color:#99afa5;margin:0;min-height:33px}
 .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:19px}.stat-grid>div{padding:14px 10px 12px;border:1px solid #c1b48c3f;background:#273e3f;border-radius:5px;text-align:center}.stat-grid strong{display:block;font:500 35px Cormorant,Georgia,serif;color:#edcd95;line-height:1}.stat-grid small{display:block;margin-top:5px;color:#a0b6ae;font-size:9px;letter-spacing:.04em}

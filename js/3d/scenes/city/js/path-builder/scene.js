@@ -5,44 +5,57 @@ import {batchHouseGeometry} from '../../modules/house-builder/core/house-batch.j
 import {createLandmarkModel} from '../landmarks/landmark-model.js';
 import {createCartoonFilter} from '../effects/cartoon-filter.js';
 import {createPathPainter} from './path-painter.js';
-import {createTerrainMeshUpdater} from './terrain-mesh.js';
+import {createTerrainMeshSamplers,createTerrainMeshUpdater,TERRAIN_CHUNK_CELLS} from './terrain-mesh.js';
 import {attachOpaqueWaterSurface,attachWaterbedCutout} from './water-bed-cutout.js';
 import {KEYNLOCK_WATER_LEVEL} from './keynlock-geography.js';
+import {attachRiverGlints} from './river-glints.js';
+import {createBridgeQuarterDetails} from './bridge-quarter-details.js';
 import {createGroundSurface} from './ground-art.js';
 import {BUILDING_GHOST_RENDER_ORDER,createFoundationShadedMaterial,
   createPlacementRoadCutout,setFoundationBase} from './building-ground-contact.js';
 import {MODEL_TYPES,referenceFootprint} from './model-types.js';
+import {cityViewBounds,districtsOnMap} from './starter-city.js';
+import {cityPlaceMarkers} from './city-places.js';
 import {createLandscapeSampler,LANDSCAPE_BOUNDS} from './landscape-model.js';
 import {createStoneBridge,loadBridgeStoneTexture} from './stone-bridge.js';
 import {createGrandBridge} from './grand-bridge.js';
 import {KEYNLOCK_FIXED_BRIDGES} from './keynlock-fixed-bridges.js';
 import {createCityTrees} from './tree-art.js';
+import {createHouseDisplay} from './house-display.js';
+import {createRenderBudget,fitRenderRatio} from './render-budget.js';
 
 export {MODEL_TYPES} from './model-types.js';
 
 const WIDTH=LANDSCAPE_BOUNDS.width,DEPTH=LANDSCAPE_BOUNDS.depth;
+const ZOOM_SETTLE_MS=180,NORMAL_FADE_MS=110;
 const snap=n=>Math.round(n*2)/2;
 
-function createBuilding(houseGlass,type,customConfig=null,customAtmosphere=null){
+function createBuilding(houseGlass,type,customConfig=null,customAtmosphere=null,detail='low'){
   const def=MODEL_TYPES[type];if(!def)throw Error(`Неизвестное здание: ${type}`);
+  const shell=detail==='shell';
   const model=def.kind==='landmark'?createLandmarkModel(THREE,type,{detail:'low'}):
-    createHouseModel(THREE,customConfig||def.config,{detail:'low',glass:houseGlass});
+    createHouseModel(THREE,customConfig||def.config,{detail,glass:houseGlass});
   // The models still use their real painted geometry. Merge static pieces by
   // material here to keep hundreds of houses/landmark details from becoming
   // thousands of GPU draw calls in this continuously edited scene.
-  batchHouseGeometry(THREE,model.group);
-  const group=model.group;group.scale.setScalar(def.scale);group.updateMatrixWorld(true);
-  const atmosphere=type==='custom-house'?createHouseAtmosphere(THREE,customConfig,
+  if(!shell)batchHouseGeometry(THREE,model.group);
+  const group=model.group;
+  group.scale.set(def.scale*(def.widthScale??1),def.scale,def.scale);
+  group.updateMatrixWorld(true);
+  const atmosphere=type==='custom-house'&&!shell?createHouseAtmosphere(THREE,customConfig,
     {detail:'low',settings:customAtmosphere||{}}):null;
   if(atmosphere)group.add(atmosphere.group);
   // Dimensions and real staircase access were measured from THIS model's
   // approved geometry, then shared with the fallback. No per-object Box3 scan.
   const {width,depth,pathAccess}=referenceFootprint(type,customConfig);
-  const foundationMaterials=new Map();
+  const foundationMaterials=new Map(),overviewSurfaces=[];
+  const shellMaterials=shell?new Set(group.userData.shellMaterials):null;
   group.traverse(object=>{
     if(!object.isMesh||object.userData.houseMoss)return;
+    if(shellMaterials?.has(object.material))overviewSurfaces.push({mesh:object,material:object.material});
     object.castShadow=object.geometry?.type!=='PlaneGeometry';
     object.receiveShadow=true;
+    if(shell)return;
     const paint=material=>{
       // House windows sit above the foundation wash and share scene lighting.
       if(material===houseGlass.material)return material;
@@ -54,7 +67,7 @@ function createBuilding(houseGlass,type,customConfig=null,customAtmosphere=null)
   });
   return {model,group,width,depth,pathAccess,kind:def.kind,type,
     configKey:JSON.stringify([customConfig||null,customAtmosphere||null]),atmosphere,
-    foundationMaterials:new Set(foundationMaterials.values())};
+    overviewSurfaces,foundationMaterials:new Set(foundationMaterials.values())};
 }
 
 function footprintOutline(width,depth){
@@ -70,20 +83,22 @@ function footprintOutline(width,depth){
 export function createPathBuilderScene(canvas,callbacks={}){
   const root=canvas.parentElement;
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+  const renderBudget=createRenderBudget();
+  let renderWidth=1,renderHeight=1,renderQuality=1;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
-  const scene=new THREE.Scene();scene.background=new THREE.Color('#d4d6c4');
+  const scene=new THREE.Scene();scene.background=new THREE.Color('#e0ddc9');
   const houseGlass=createHouseGlass(THREE);
   const camera=new THREE.OrthographicCamera(-64,64,45,-45,.1,10000);
   camera.position.set(42,89,91);camera.lookAt(0,0,0);
   const controls=new OrbitControls(camera,canvas);controls.target.set(0,0,0);
   controls.enableDamping=true;controls.dampingFactor=.095;
+  controls.zoomToCursor=Boolean(callbacks.readOnly);
   controls.minPolarAngle=.09;controls.maxPolarAngle=1.42;
   controls.minZoom=.008;controls.maxZoom=4.5;controls.panSpeed=.75;
-  controls.mouseButtons.LEFT=THREE.MOUSE.ROTATE;
+  controls.mouseButtons.LEFT=callbacks.readOnly?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
   controls.mouseButtons.RIGHT=THREE.MOUSE.PAN;
   scene.add(new THREE.HemisphereLight('#fff2d3','#64866d',2.35));
   const sun=new THREE.DirectionalLight('#fff0c9',3.0);sun.position.set(-33,79,52);sun.castShadow=true;
@@ -106,23 +121,34 @@ export function createPathBuilderScene(canvas,callbacks={}){
   decalsTexture.colorSpace=THREE.SRGBColorSpace;decalsTexture.anisotropy=4;
   waterTexture=new THREE.CanvasTexture(groundSurface.waterCanvas);
   waterTexture.colorSpace=THREE.SRGBColorSpace;waterTexture.anisotropy=4;
-  const terrainMesh=createTerrainMeshUpdater(THREE);
-  let groundGeometry=terrainMesh.geometry;
+  const terrainMesh=createTerrainMeshUpdater(THREE,{chunkCells:TERRAIN_CHUNK_CELLS});
+  let heightSamples;
   // From the low camera angles near deep canals, steep bank triangles can be
   // seen from behind. Render both sides so the sky cannot show through them.
   const groundMaterial=new THREE.MeshStandardMaterial({map:groundTexture,roughness:1,
     metalness:0,side:THREE.DoubleSide});
   attachWaterbedCutout(groundMaterial,waterTexture);
-  const ground=new THREE.Mesh(groundGeometry,groundMaterial);ground.rotation.x=-Math.PI/2;ground.position.y=-.034;
-  ground.receiveShadow=true;ground.userData.noOutline=true;scene.add(ground);
-  // One lightweight overlay plane holds ALL foundation shadows and road edge
+  const ground=new THREE.Group();ground.name='city-ground';scene.add(ground);
+  // A shared overlay texture holds all foundation shadows and road edge
   // washes. A dragged building never causes a full base texture GPU upload.
   const decalsMaterial=new THREE.MeshStandardMaterial({map:decalsTexture,transparent:true,
     roughness:1,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   attachWaterbedCutout(decalsMaterial,waterTexture);
-  const groundDecals=new THREE.Mesh(groundGeometry,decalsMaterial);
-  groundDecals.rotation.x=-Math.PI/2;groundDecals.position.y=-.031;
-  groundDecals.userData.noOutline=true;groundDecals.renderOrder=1;scene.add(groundDecals);
+  const groundDecals=new THREE.Group();groundDecals.name='city-ground-decals';scene.add(groundDecals);
+  function updateTerrainChunks(){
+    terrainMesh.chunks.forEach(({geometry},index)=>{
+      for(const [group,material,y] of [[ground,groundMaterial,-.034],[groundDecals,decalsMaterial,-.031]]){
+        const existing=group.children[index];
+        if(existing){existing.geometry=geometry;continue;}
+        const tile=new THREE.Mesh(geometry,material);
+        tile.rotation.x=-Math.PI/2;tile.position.y=y;
+        tile.userData.noOutline=true;
+        tile.receiveShadow=group===ground;
+        tile.renderOrder=group===groundDecals?1:0;
+        group.add(tile);
+      }
+    });
+  }
   // One world-aligned alpha-cutout for the UNION of every river. Individual
   // ribbons used to fold into huge triangles at bends and overlap at joins.
   // Two stable triangles remain correct from every camera angle.
@@ -131,6 +157,7 @@ export function createPathBuilderScene(canvas,callbacks={}){
     toneMapped:false,opacity:1,
     side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
   attachOpaqueWaterSurface(waterMaterial);
+  const updateWater=attachRiverGlints(waterMaterial,{width:WIDTH,depth:DEPTH});
   const waterPlane=new THREE.Mesh(waterGeometry,waterMaterial);
   waterPlane.rotation.x=-Math.PI/2;waterPlane.position.y=KEYNLOCK_WATER_LEVEL;
   waterPlane.renderOrder=2;waterPlane.visible=false;waterPlane.userData.noOutline=true;
@@ -158,6 +185,10 @@ export function createPathBuilderScene(canvas,callbacks={}){
   let terrain=createLandscapeSampler({rivers:[],hills:[],bridges:[]});
   let lastLandscape=null;
   const bridgeStoneTexture=loadBridgeStoneTexture(THREE);
+  const quarterDetails=createBridgeQuarterDetails(THREE,bridgeStoneTexture);
+  quarterDetails.group.visible=false;
+  scene.add(quarterDetails.group);
+  let quarterDetailsEnabled=false;
   const bridgeRoadMaterial=new THREE.MeshBasicMaterial({map:painter.stoneTexture,
     color:'#f9efd9',toneMapped:true,side:THREE.DoubleSide,depthWrite:true});
   const fixedBridgeModels=KEYNLOCK_FIXED_BRIDGES.map(profile=>{
@@ -165,7 +196,7 @@ export function createPathBuilderScene(canvas,callbacks={}){
     scene.add(model.group);return model;
   });
   let bridgeModels=[],waterTriangles=0;
-  const filter=createCartoonFilter({THREE,renderer,scene,camera});
+  const filter=createCartoonFilter({THREE,renderer,scene,camera,cacheNormals:true});
   filter.setOptions({toon:true,toonStrength:.28,bands:5,outline:true,outlineStrength:.32,outlineWidth:1});
 
   const records=new Map(),raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),point=new THREE.Vector3();
@@ -176,7 +207,10 @@ export function createPathBuilderScene(canvas,callbacks={}){
   const markerMaterial=new THREE.MeshBasicMaterial({color:'#fff3d6'});
   let markers=null,frames=0,fpsStart=0;
   let running=true,active=true,frameHandle=0;
+  let lastCameraMotion=-Infinity,lastShadowUpdate=-Infinity,houseShadowsDirty=false;
+  let lastZoomChange=-Infinity,previousZoom=camera.zoom;
   const eventController=new AbortController();
+  canvas.addEventListener('webglcontextrestored',filter.invalidateNormals,{signal:eventController.signal});
   const draftMaterial=new THREE.LineBasicMaterial({color:'#4a8890',transparent:true,opacity:.9,depthTest:false});
   let draftLine=null;
 
@@ -198,7 +232,11 @@ export function createPathBuilderScene(canvas,callbacks={}){
     const rect=canvas.getBoundingClientRect();
     pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
     raycaster.setFromCamera(pointer,camera);
-    const hit=raycaster.intersectObjects([...records.values()].map(record=>record.group),true)[0];
+    const candidates=[];
+    for(const [id,record] of records){
+      if(raycaster.ray.intersectsBox(record.bounds))candidates.push(houseDisplay.pickGroup(id,record));
+    }
+    const hit=raycaster.intersectObjects(candidates,true)[0];
     if(!hit)return null;
     let object=hit.object;
     while(object&&!object.userData.builderId)object=object.parent;
@@ -219,13 +257,25 @@ export function createPathBuilderScene(canvas,callbacks={}){
   const meta=(placement,record)=>({id:placement.id,type:placement.type,kind:record.kind,
     x:placement.x,z:placement.z,rotation:placement.rotation||0,
     width:record.width,depth:record.depth,pathAccess:record.pathAccess});
-  const position=(record,placement)=>{
-    const y=terrain.hillHeightAt(placement.x,placement.z);
-    record.group.position.set(placement.x,y,placement.z);
-    record.foundationMaterials.forEach(material=>setFoundationBase(material,y));
-    record.group.rotation.y=placement.rotation||0;
-    record.group.updateMatrixWorld();
-  };
+  const worldPose=new THREE.Matrix4();
+  function positionVisual(visual,x,y,z,rotation){
+    const {group,foundationMaterials}=visual;
+    if(group.position.x===x&&group.position.y===y&&group.position.z===z&&group.rotation.y===rotation)
+      return false;
+    group.position.set(x,y,z);
+    group.rotation.y=rotation;
+    foundationMaterials.forEach(material=>setFoundationBase(material,y));
+    group.updateMatrixWorld();
+    return true;
+  }
+  function position(record,placement){
+    const {x,z}=placement,y=terrain.hillHeightAt(x,z),rotation=placement.rotation||0;
+    const moved=positionVisual(record,x,y,z,rotation);
+    if(moved||record.bounds.isEmpty())
+      record.bounds.copy(record.localBounds).applyMatrix4(worldPose.makeRotationY(rotation).setPosition(x,y,z));
+    const detail=houseDisplay.detail(placement.id);
+    if(detail)positionVisual(detail,x,y,z,rotation);
+  }
   const refreshSelection=()=>{
     if(outline){scene.remove(outline);outline.geometry.dispose();outline.material.dispose();outline=null;}
     const record=records.get(selected);if(!record)return;
@@ -233,34 +283,65 @@ export function createPathBuilderScene(canvas,callbacks={}){
     outline.position.copy(record.group.position);
     outline.rotation.y=record.group.rotation.y;scene.add(outline);
   };
-  const disposeRecord=record=>{
-    scene.remove(record.group);
+  const disposeVisual=record=>{
+    record.group.removeFromParent();
     record.foundationMaterials.forEach(material=>material.dispose());
     record.atmosphere?.dispose();
     record.model.dispose();
   };
+  const houseDisplay=createHouseDisplay(THREE,{scene,camera,canvas,records,
+    createDetail(record){
+      const visual=createBuilding(houseGlass,record.type,record.config,record.atmosphereSettings);
+      visual.group.userData.builderId=record.group.userData.builderId;
+      const {x,y,z}=record.group.position;
+      positionVisual(visual,x,y,z,record.group.rotation.y);
+      return visual;
+    },
+    disposeDetail:disposeVisual,
+    onChange(){
+      filter.invalidateNormals();
+      houseShadowsDirty=true;
+    },
+  });
+  const disposeRecord=(id,record)=>{
+    houseDisplay.remove(id);
+    disposeVisual(record);
+  };
   function syncBuildings(placements){
+    labelsDirty=true;
+    houseDisplay.invalidate();
     const wanted=new Set(placements.map(item=>item.id));
-    for(const [id,record] of records)if(!wanted.has(id)){disposeRecord(record);records.delete(id);}
+    for(const [id,record] of records)if(!wanted.has(id)){disposeRecord(id,record);records.delete(id);}
     const descriptors=[];
     for(const placement of placements){
       let record=records.get(placement.id);
       if(record&&(record.type!==placement.type||record.configKey!==JSON.stringify([
         placement.config||null,placement.atmosphere||null]))){
-        disposeRecord(record);records.delete(placement.id);record=null;
+        disposeRecord(placement.id,record);records.delete(placement.id);record=null;
       }
-      if(!record){record=createBuilding(houseGlass,placement.type,placement.config,placement.atmosphere);
+      if(!record){
+        const shell=MODEL_TYPES[placement.type].kind==='house';
+        record=createBuilding(houseGlass,placement.type,placement.config,placement.atmosphere,shell?'shell':'low');
+        record.config=placement.config;
+        record.atmosphereSettings=placement.atmosphere;
         record.group.userData.builderId=placement.id;
-        scene.add(record.group);records.set(placement.id,record);}
+        record.localBounds=new THREE.Box3().setFromObject(record.group);
+        // Doors, steps and chimneys can extend past the shell used far away.
+        if(shell)record.localBounds.expandByVector(new THREE.Vector3(.55,1.8,1.6));
+        record.bounds=new THREE.Box3();
+        if(!shell)scene.add(record.group);
+        records.set(placement.id,record);
+      }
       position(record,placement);descriptors.push(meta(placement,record));
     }
-    refreshSelection();renderer.shadowMap.needsUpdate=true;
+    refreshSelection();filter.invalidateNormals();renderer.shadowMap.needsUpdate=true;
     return descriptors;
   }
   let lastPreviewShadow=0;
   function previewMove(id,placement){
     const record=records.get(id);if(!record)return;
     position(record,placement);
+    filter.invalidateNormals();
     if(selected===id&&outline){
       outline.position.copy(record.group.position);
       outline.rotation.y=record.group.rotation.y;
@@ -271,7 +352,10 @@ export function createPathBuilderScene(canvas,callbacks={}){
   const describeExisting=(id,placement)=>{
     const record=records.get(id);return record&&meta(placement,record);
   };
-  const setSelected=id=>{selected=records.has(id)?id:null;refreshSelection();};
+  const setSelected=id=>{
+    selected=records.has(id)?id:null;
+    refreshSelection();
+  };
   function setTool(type,config=null,atmosphere=null){
     if(ghost){
       scene.remove(ghost.group,ghost.roadCutout);
@@ -328,8 +412,10 @@ export function createPathBuilderScene(canvas,callbacks={}){
       atmosphere:ghost.atmosphereSettings||null};
   }
   function setPathPlan(layout,{animate=true}={}){
-    painter.setPaths(layout.paths,{animate,forecourts:layout.plazas,
-      landscape:terrain.landscape,bridges:terrain.bridges});
+    try{
+      painter.setPaths(layout.paths,{animate,forecourts:layout.plazas,
+        landscape:terrain.landscape,bridges:terrain.bridges});
+    }finally{heightSamples?.clear();}
     if(!markers||markers.count!==layout.anchors.length){
       if(markers){scene.remove(markers);markers.dispose?.();}
       markers=new THREE.InstancedMesh(markerGeometry,markerMaterial,layout.anchors.length);
@@ -353,8 +439,9 @@ export function createPathBuilderScene(canvas,callbacks={}){
     const landscapeChanged=landscape!==lastLandscape;
     terrain=createLandscapeSampler(landscape,buildings);
     if(landscapeChanged)cityTrees.setTrees(terrain.landscape.trees,terrain.heightAt);
-    groundGeometry=terrainMesh.update(landscape,terrain.heightAt,buildings);
-    ground.geometry=groundGeometry;groundDecals.geometry=groundGeometry;
+    heightSamples=createTerrainMeshSamplers(terrain);
+    terrainMesh.update(landscape,heightSamples.ground,buildings);
+    updateTerrainChunks();
     // The paving geometry only changes around moved buildings and bridge
     // approaches. Updating all 2.6 km of paving geometry after every drop
     // caused the visible main-thread pause even when dragging was fluid.
@@ -363,8 +450,10 @@ export function createPathBuilderScene(canvas,callbacks={}){
       width:bridge.span+9,depth:bridge.deckWidth+7,
       rotation:Math.atan2(bridge.dirZ,bridge.dirX),
     }))];
-    painter.setTerrain(terrain.roadHeightAt,landscape,roadContacts);
+    painter.setTerrain(heightSamples.road,landscape,roadContacts,terrainMesh.profile);
     const placements=new Map(buildings.map(item=>[item.id,item]));
+    quarterDetailsEnabled=placements.get('city-port-warehouse')?.type==='port-warehouse'&&
+      placements.has('city-port-lair');
     for(const record of records.values()){
       const placement=placements.get(record.group.userData.builderId);
       if(placement)position(record,placement);
@@ -385,6 +474,8 @@ export function createPathBuilderScene(canvas,callbacks={}){
       }
     }
     lastLandscape=landscape;
+    houseDisplay.invalidate();
+    filter.invalidateNormals();
     renderer.shadowMap.needsUpdate=true;
   }
   function updateGridHeight(){
@@ -400,6 +491,7 @@ export function createPathBuilderScene(canvas,callbacks={}){
   function setTrees(trees){
     terrain.landscape.trees=trees;
     cityTrees.setTrees(trees,terrain.heightAt);
+    filter.invalidateNormals();
     renderer.shadowMap.needsUpdate=true;
   }
   const setGridVisible=visible=>{
@@ -409,31 +501,68 @@ export function createPathBuilderScene(canvas,callbacks={}){
   };
   const setPathsVisible=visible=>{painter.mesh.visible=Boolean(visible);if(markers)markers.visible=grid.visible&&painter.mesh.visible;};
   const setPavingStyle=mode=>painter.setPavingStyle(mode);
-  // Fit all four corners in screen space, accounting for the isometric tilt.
-  // A fixed overview zoom cropped the lower half after the map grew.
-  function fittedMapZoom(position){
-    const probe=camera.clone();probe.position.copy(position);probe.lookAt(0,0,0);probe.updateMatrixWorld();
+  const overviewPosition=new THREE.Vector3(-.26,.92,.39).normalize().multiplyScalar(WIDTH*2);
+  const overviewProbe=camera.clone();
+  overviewProbe.position.copy(overviewPosition);
+  overviewProbe.lookAt(0,0,0);
+  overviewProbe.updateMatrixWorld();
+  // Fit the occupied streets rather than the empty corners of a rectangle.
+  function fitOverview(buildings){
+    const points=buildings.length?buildings:[{x:-WIDTH/2,z:-DEPTH/2},
+      {x:-WIDTH/2,z:DEPTH/2},{x:WIDTH/2,z:-DEPTH/2},{x:WIDTH/2,z:DEPTH/2}];
     let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
-    for(const x of [-WIDTH/2,WIDTH/2])for(const z of [-DEPTH/2,DEPTH/2])
-      for(const y of [-10,22]){
-        const p=new THREE.Vector3(x,y,z).applyMatrix4(probe.matrixWorldInverse);
-        minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
-        minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);
-      }
-    return Math.min((camera.right-camera.left)/(maxX-minX),
-      (camera.top-camera.bottom)/(maxY-minY))*.91;
+    const point=new THREE.Vector3();
+    for(const {x,z} of points){
+      point.set(x,0,z).applyMatrix4(overviewProbe.matrixWorldInverse);
+      minX=Math.min(minX,point.x);maxX=Math.max(maxX,point.x);
+      minY=Math.min(minY,point.y);maxY=Math.max(maxY,point.y);
+    }
+    const right=new THREE.Vector3().setFromMatrixColumn(overviewProbe.matrixWorld,0);
+    const up=new THREE.Vector3().setFromMatrixColumn(overviewProbe.matrixWorld,1);
+    up.y=0;
+    const target=right.multiplyScalar((minX+maxX)/2)
+      .addScaledVector(up,(minY+maxY+10)/2/up.lengthSq());
+    const zoom=Math.min((camera.right-camera.left)/Math.max(210,maxX-minX+148),
+      (camera.top-camera.bottom)/Math.max(210,maxY-minY+158));
+    return {target,zoom};
   }
-  const overviewPosition=new THREE.Vector3(.39,.73,.57).normalize().multiplyScalar(WIDTH*2);
+  const labelPoint=new THREE.Vector3();
+  let overviewZoom=1,labelsDirty=true;
+  const invalidateDistrictLabels=()=>{labelsDirty=true;};
+  controls.addEventListener('change',invalidateDistrictLabels);
+  const placedBuildings=()=>Array.from(records,([id,record])=>({
+    id,
+    x:record.group.position.x,z:record.group.position.z,
+  }));
   camera.position.copy(overviewPosition);camera.lookAt(0,0,0);
   let activeView='overview';
-  function setView(view){
+  const bridgeZoom=()=>Math.min(.43,(camera.right-camera.left)/270);
+  function setView(view,place){
     activeView=view;
-    viewTween={start:performance.now(),from:camera.position.clone(),
-      to:view==='top'?new THREE.Vector3(.15,124,16):view==='overview'?
-        overviewPosition:new THREE.Vector3(42,89,91),
-      fromTarget:controls.target.clone(),toTarget:new THREE.Vector3(0,0,0),
-      fromZoom:camera.zoom,toZoom:view==='overview'?fittedMapZoom(overviewPosition):
+    const buildings=placedBuildings(),bounds=cityViewBounds(buildings)||{x:0,z:0};
+    const local=place??(districtsOnMap(buildings).find(district=>district.id==='old')||bounds);
+    const overview=view==='overview'?fitOverview(buildings):null;
+    const target=overview?.target??(view==='bridge'?new THREE.Vector3(-396,0,52):new THREE.Vector3(local.x,0,local.z));
+    const streetView=place?new THREE.Vector3(54,94,108)
+      .applyAxisAngle(new THREE.Vector3(0,1,0),place.rotation):new THREE.Vector3(42,89,91);
+    const position=(view==='bridge'?new THREE.Vector3(-198,124,24):view==='top'?new THREE.Vector3(.15,124,16):view==='overview'?
+      overviewPosition.clone():streetView).add(target);
+    if(overview)overviewZoom=overview.zoom;
+    viewTween={start:performance.now(),from:camera.position.clone(),to:position,
+      fromTarget:controls.target.clone(),toTarget:target,
+      fromZoom:camera.zoom,toZoom:view==='overview'?overviewZoom:view==='bridge'?bridgeZoom():
         Math.min(1.2,Math.max(.73,root.clientWidth/110))};
+    labelsDirty=true;
+  }
+  function updateDistrictLabels(){
+    if(!callbacks.onDistricts)return;
+    camera.updateMatrixWorld();
+    const buildings=placedBuildings();
+    const markers=[...cityPlaceMarkers(buildings),...districtsOnMap(buildings)].map(district=>{
+      labelPoint.set(district.x,terrain.hillHeightAt(district.x,district.z)+9,district.z).project(camera);
+      return {...district,u:labelPoint.x*.5+.5,v:.5-labelPoint.y*.5};
+    });
+    callbacks.onDistricts(markers);
   }
   function showTooltip(event,id){
     const record=records.get(id);
@@ -464,7 +593,7 @@ export function createPathBuilderScene(canvas,callbacks={}){
     draftLine.renderOrder=7;draftLine.userData.noOutline=true;scene.add(draftLine);
   }
   function pointerDown(event){
-    if(event.button!==0)return;
+    if(callbacks.readOnly||event.button!==0)return;
     if(landscapeTool){
       if(landscapeTool==='erase'){
         const bridgeId=findBridgePick(event);
@@ -497,6 +626,7 @@ export function createPathBuilderScene(canvas,callbacks={}){
     event.preventDefault();event.stopImmediatePropagation();
   }
   function pointerMove(event){
+    if(callbacks.readOnly)return;
     if(landscapeDrag){
       const at=screenPoint(event);
       if(at){const points=landscapeDrag.points,last=points.at(-1);
@@ -539,31 +669,67 @@ export function createPathBuilderScene(canvas,callbacks={}){
     if(ghost&&!drag){ghost.group.visible=false;ghost.roadCutout.visible=false;}
   },{signal:eventController.signal});
   canvas.addEventListener('contextmenu',event=>event.preventDefault(),{signal:eventController.signal});
+  function applyRenderSize(){
+    const ratio=fitRenderRatio(renderWidth,renderHeight,window.devicePixelRatio,renderQuality);
+    renderer.setDrawingBufferSize(renderWidth,renderHeight,ratio);
+    filter.resize(renderWidth,renderHeight,ratio);
+  }
   const resize=()=>{
     const rect=canvas.getBoundingClientRect(),width=Math.max(1,rect.width),height=Math.max(1,rect.height);
     const half=51,aspect=width/height;
     camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
-    camera.zoom=activeView==='overview'?fittedMapZoom(camera.position):
-      Math.min(1.2,Math.max(.73,width/110));camera.updateProjectionMatrix();
-    renderer.setSize(width,height,false);filter.resize(width,height,renderer.getPixelRatio());
+    if(activeView==='overview'){
+      overviewZoom=fitOverview(placedBuildings()).zoom;
+      if(viewTween)viewTween.toZoom=overviewZoom;
+      else camera.zoom=overviewZoom;
+    }else if(activeView==='bridge'){
+      if(viewTween)viewTween.toZoom=bridgeZoom();
+      else camera.zoom=bridgeZoom();
+    }else camera.zoom=Math.min(1.2,Math.max(.73,width/110));
+    camera.updateProjectionMatrix();labelsDirty=true;
+    renderWidth=width;renderHeight=height;
+    applyRenderSize();
   };
   const observer=new ResizeObserver(resize);observer.observe(root);resize();
   function frame(time){
     if(!running)return;frameHandle=requestAnimationFrame(frame);
-    if(!active){fpsStart=time;frames=0;return;}
+    if(!active){fpsStart=time;frames=0;renderBudget.resetFrameClock();return;}
+    const quality=renderBudget.update(time);
+    if(quality!==renderQuality){renderQuality=quality;applyRenderSize();}
+    const movingView=Boolean(viewTween);
     if(viewTween){const t=Math.min(1,(time-viewTween.start)/650),ease=1-Math.pow(1-t,3);
       camera.position.copy(viewTween.from).lerp(viewTween.to,ease);
       controls.target.copy(viewTween.fromTarget).lerp(viewTween.toTarget,ease);
       camera.zoom=viewTween.fromZoom+(viewTween.toZoom-viewTween.fromZoom)*ease;
       camera.updateProjectionMatrix();if(t>=1)viewTween=null;}
-    controls.update();painter.update(time);
-    for(const record of records.values())record.atmosphere?.update(time*.001);
-    if(sun.target.position.distanceToSquared(controls.target)>16){
-      sun.position.x=controls.target.x-33;sun.position.z=controls.target.z+52;
-      sun.target.position.copy(controls.target);sun.target.updateMatrixWorld();
-      renderer.shadowMap.needsUpdate=true;
+    controls.update();
+    if(Math.abs(camera.zoom-previousZoom)>1e-7){
+      previousZoom=camera.zoom;
+      lastZoomChange=time;
     }
-    const render=filter.render();frames++;
+    const zoomMoving=time-lastZoomChange<ZOOM_SETTLE_MS;
+    const normalEdges=THREE.MathUtils.clamp((time-lastZoomChange-ZOOM_SETTLE_MS)/NORMAL_FADE_MS,0,1);
+    const cameraChanged=labelsDirty||movingView;
+    if(cameraChanged){updateDistrictLabels();labelsDirty=false;lastCameraMotion=time;}
+    const cameraMoving=time-lastCameraMotion<160;
+    houseDisplay.update(selected,cameraChanged,cameraMoving||zoomMoving,zoomMoving,controls.target,time*.001);
+    painter.update(time);
+    updateWater(time);
+    quarterDetails.group.visible=quarterDetailsEnabled&&camera.zoom>.14;
+    quarterDetails.update(time);
+    if(!zoomMoving&&time-lastShadowUpdate>=(cameraMoving?110:40)){
+      if(sun.target.position.distanceToSquared(controls.target)>(cameraMoving?196:16)){
+        sun.position.x=controls.target.x-33;sun.position.z=controls.target.z+52;
+        sun.target.position.copy(controls.target);sun.target.updateMatrixWorld();
+        renderer.shadowMap.needsUpdate=true;
+      }
+      if(houseShadowsDirty)renderer.shadowMap.needsUpdate=true;
+    }
+    if(renderer.shadowMap.needsUpdate){
+      lastShadowUpdate=time;
+      houseShadowsDirty=false;
+    }
+    const render=filter.render({normalEdges});frames++;
     if(time-fpsStart>=960){
       const fps=Math.round(frames*1000/(time-fpsStart));fpsStart=time;frames=0;
       callbacks.onMetrics?.({fps,waterTriangles,triangles:Math.round(render.sceneTriangles??render.triangles??0)});
@@ -572,14 +738,17 @@ export function createPathBuilderScene(canvas,callbacks={}){
   frameHandle=requestAnimationFrame(frame);
   function dispose(){
     running=false;cancelAnimationFrame(frameHandle);eventController.abort();
-    observer.disconnect();controls.dispose();filter.dispose();painter.dispose();setTool(null);
+    observer.disconnect();controls.removeEventListener('change',invalidateDistrictLabels);
+    controls.dispose();filter.dispose();painter.dispose();setTool(null);
     cityTrees.dispose();
-    clearLandscapeDraft();draftMaterial.dispose();bridgeStoneTexture.dispose();
+    clearLandscapeDraft();draftMaterial.dispose();quarterDetails.dispose();bridgeStoneTexture.dispose();
     bridgeRoadMaterial.dispose();
     scene.remove(waterPlane);waterGeometry.dispose();waterMaterial.dispose();waterTexture.dispose();
     for(const bridge of bridgeModels)bridge.dispose();
     for(const bridge of fixedBridgeModels)bridge.dispose();
-    for(const record of records.values())disposeRecord(record);records.clear();
+    for(const [id,record] of records)disposeRecord(id,record);
+    records.clear();
+    houseDisplay.dispose();
     houseGlass.dispose();
     if(outline){scene.remove(outline);outline.geometry.dispose();outline.material.dispose();}
     if(markers){scene.remove(markers);markers.dispose?.();}

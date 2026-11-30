@@ -6,6 +6,7 @@ import { createHousingGeometries } from '../src/js/geometry/housing.js';
 import {isPlugBoreOpening, PIN_BORE_RADIUS} from '../src/js/geometry/pin-bores.js';
 import { buildPinMechanism } from '../src/js/mechanisms/pin-lock.js';
 import { TENSION_TOOL_CLEARANCE } from '../src/js/mechanisms/pin-tools.js';
+import { PICK_TRAVEL_Y, PICK_APPROACH_DISTANCE, pickPitchAt, pickContactPitch, pickContactHeight, pickShaftLimit, setPickPose } from '../src/js/geometry/pick-travel.js';
 import { buildDiscMechanism } from '../src/js/mechanisms/disc-lock.js';
 import { buildCodeMechanism } from '../src/js/mechanisms/code-lock.js';
 import { createNotchedDisc, createSpurGear } from '../src/js/geometry/lock-profiles.js';
@@ -279,7 +280,8 @@ test('Japanese handle has exactly two undistorted sides, fully coated ends and a
 
 test('all five secondary shafts clear the pick shaft throughout the inserted positions', () => {
   const samples = geometry => {
-    const points = [], vertices = geometry.getAttribute('position'), radial = 12;
+    const vertices=geometry.getAttribute('position');
+    const points = [], radial = 12;
     for (let i = 0; i <= 112; i++) {
       const center = new THREE.Vector3();
       for (let j = 0; j < radial; j++) {
@@ -294,22 +296,132 @@ test('all five secondary shafts clear the pick shaft throughout the inserted pos
     }
     return points;
   };
-  const main = samples(pin.pickTip.geometry);
+  const main=samples(pin.pickTip.geometry);
+  const coreY=pin.pinPlug.position.y;
+  const chambers=pin.makePinPositions(6);
   for (const model of pin.tensionModels) {
-    const second = samples(model.children[0].geometry);
-    for (const selected of pin.pinXs) {
-      const mainX = selected - .12;
-      let clearance = Infinity;
-      for (const a of main) for (const b of second) {
-        const dx = a.center.x + mainX - (b.center.x - 1.52);
-        const dy = a.center.y - b.center.y - TENSION_TOOL_CLEARANCE.y;
-        const dz = a.center.z - (b.center.z + TENSION_TOOL_CLEARANCE.z);
-        clearance = Math.min(clearance, Math.hypot(dx, dy, dz) - a.radius - b.radius);
+    const second=samples(model.children[0].geometry);
+    chambers.forEach((selected,i)=>{
+      const travel=pickPitchAt(selected,PICK_TRAVEL_Y);
+      const pinBottom=pin.pinStacks[i].restBottom-coreY;
+      const contact=Math.max(travel,Math.min(pickContactPitch(selected,pinBottom+.052),
+        ...chambers.slice(0,i).map((x,j)=>pickShaftLimit(x,pin.pinStacks[j].restBottom-coreY))));
+      for(const angle of [travel,contact]){
+        const base=setPickPose({},selected,angle);
+        const sin=Math.sin(angle),cos=Math.cos(angle);
+        let clearance=Infinity;
+        for(const a of main) for(const b of second){
+          const dx=a.center.x*cos-a.center.y*sin+base.x-(b.center.x-1.52);
+          const dy=a.center.x*sin+a.center.y*cos+base.y-b.center.y-TENSION_TOOL_CLEARANCE.y;
+          const dz=a.center.z-b.center.z-TENSION_TOOL_CLEARANCE.z;
+          clearance=Math.min(clearance,Math.hypot(dx,dy,dz)-a.radius-b.radius);
+        }
+        assert.ok(clearance>.004,
+          `secondary shaft must clear main shaft (pin ${selected}, gap ${clearance.toFixed(3)})`);
       }
-      assert.ok(clearance > .004,
-        `secondary shaft must clear main shaft (pin ${selected}, gap ${clearance.toFixed(3)})`);
-    }
+    });
   }
+});
+
+test('the rigid pick fits the keyway and clears the pin capsules as the whole tool pivots',()=>{
+  const steel=pin.pickTip.geometry;
+  assert.equal(steel.morphAttributes.position,undefined);
+  const vertices=steel.getAttribute('position');
+  const coreY=pin.pinPlug.position.y,pinRadius=.088;
+  const check=(tipX,pitch,xs,selected=-1,lift=0)=>{
+    const base=setPickPose({},tipX,pitch);
+    const sin=Math.sin(pitch),cos=Math.cos(pitch);
+    let selectedClearance=Infinity;
+    for(let i=0;i<vertices.count;i++){
+      const x=base.x+vertices.getX(i)*cos-vertices.getY(i)*sin;
+      const y=base.y+vertices.getX(i)*sin+vertices.getY(i)*cos;
+      const z=vertices.getZ(i);
+      if(x>=-1.82&&x<=-1.485){
+        const side=Math.max(0,Math.abs(z)-.033);
+        const bottom=Math.max(0,-y-.213);
+        assert.ok(Math.hypot(bottom,side)<.052,`shaft outside keyway: x=${x}, y=${y}, z=${z}, tip=${tipX}`);
+      }
+      xs.forEach((center,j)=>{
+        if(Math.abs(x-center)>pinRadius)return;
+        const st=pin.pinStacks[j];
+        const lowerCap=st.restBottom-coreY+pinRadius+(j===selected?lift:0);
+        const clearance=Math.hypot(x-center,Math.min(0,y-lowerCap),z)-pinRadius;
+        assert.ok(clearance>=-.0005,`pick intersects pin ${j+1}: ${clearance}, tip=${tipX}, pitch=${pitch}`);
+        if(j===selected)selectedClearance=Math.min(selectedClearance,clearance);
+      });
+    }
+    return selectedClearance;
+  };
+  for(const count of [4,5,6]){
+    const xs=pin.makePinPositions(count);
+    xs.forEach((x,i)=>{
+      const travel=pickPitchAt(x,PICK_TRAVEL_Y);
+      for(let tip=-2.45;tip<x;tip+=.06)check(tip,pickPitchAt(Math.max(xs[0],tip),PICK_TRAVEL_Y),xs);
+      const restingBottom=pin.pinStacks[i].restBottom-coreY;
+      const shaftLimit=Math.min(...xs.slice(0,i)
+        .map((other,j)=>pickShaftLimit(other,pin.pinStacks[j].restBottom-coreY)));
+      for(const direction of [i>0?-1:0,i<xs.length-1?1:0]){
+        if(!direction)continue;
+        for(let step=0;step<=18;step++){
+          const distance=PICK_APPROACH_DISTANCE*step/18;
+          const tipX=x+direction*distance;
+          const railPitch=pickPitchAt(tipX,PICK_TRAVEL_Y);
+          const limit=Math.min(pickContactPitch(tipX,restingBottom),shaftLimit);
+          const weight=1-THREE.MathUtils.smoothstep(distance,0,PICK_APPROACH_DISTANCE);
+          check(tipX,railPitch+Math.max(0,limit-railPitch)*weight,xs);
+        }
+      }
+      for(const lift of [0,.052,pin.pinStacks[i].requiredLift]){
+        const contact=pickContactPitch(x,pin.pinStacks[i].restBottom+lift-coreY);
+        const pitch=Math.max(travel,Math.min(contact,...xs.slice(0,i)
+          .map((other,j)=>pickShaftLimit(other,pin.pinStacks[j].restBottom-coreY))));
+        for(let step=0;step<=4;step++)check(x,travel+(pitch-travel)*step/4,xs,i,lift);
+        if(lift===0){
+          const gap=check(x,pitch,xs,i,lift);
+          assert.ok(gap<.008,`the tip reaches resting pin ${i+1}/${count} (gap ${gap})`);
+        }
+      }
+    });
+    for(let tip=xs[0];tip<=xs.at(-1);tip+=.025)check(tip,pickPitchAt(tip,PICK_TRAVEL_Y),xs);
+  }
+  pin.setPinStackProfile(true);
+  try{
+    for(const count of [4,5,6]){
+      const xs=pin.makePinPositions(count);
+      xs.forEach((x,i)=>{
+        const st=pin.pinStacks[i];
+        assert.ok(st.requiredLift>.035);
+        assert.ok(Math.abs(st.restBottom+st.keyLength+st.requiredLift-pin.pinShearY)<1e-8);
+        assert.ok(Math.abs(st.restBottom+st.keyLength+st.driverLength-.22)<1e-8);
+        const bottom=st.restBottom-coreY;
+        const shaft=Math.min(...xs.slice(0,i)
+          .map((other,j)=>pickShaftLimit(other,pin.pinStacks[j].restBottom-coreY)));
+        for(let step=0;step<=10;step++){
+          const lift=st.requiredLift*step/10;
+          const pitch=pickContactPitch(x,bottom+lift);
+          assert.ok(pitch<=shaft);
+          assert.ok(Math.abs(pickContactHeight(x,pitch)-bottom-lift)<1e-8);
+          assert.ok(check(x,pitch,xs,i,lift)<.008);
+        }
+        // The same arc is followed on departure from a fixed pin and on return.
+        for(const direction of [-1,1]){
+          if(xs[i+direction]===undefined)continue;
+          for(let step=0;step<=18;step++){
+            const distance=PICK_APPROACH_DISTANCE*step/18;
+            const tipX=x+direction*distance;
+            const railPitch=pickPitchAt(tipX,PICK_TRAVEL_Y);
+            const limit=Math.min(pickContactPitch(tipX,bottom+st.requiredLift),shaft);
+            const weight=1-THREE.MathUtils.smoothstep(distance,0,PICK_APPROACH_DISTANCE);
+            check(tipX,railPitch+Math.max(0,limit-railPitch)*weight,xs,i,st.requiredLift);
+          }
+        }
+      });
+      for(let x=xs[0];x<=xs.at(-1);x+=.025)check(x,pickPitchAt(x,PICK_TRAVEL_Y),xs);
+    }
+  }finally{
+    pin.setPinStackProfile(false);
+  }
+
 });
 
 test('spring housing stops before the gear tooth envelope with six pins', () => {

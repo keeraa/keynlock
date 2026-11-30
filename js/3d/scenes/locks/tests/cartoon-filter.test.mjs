@@ -3,145 +3,65 @@ import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three-core.js';
 import { createCartoonFilter } from '../src/js/effects/cartoon-filter.js';
 import {setInspectionWindowOpacity} from '../src/js/effects/inspection-window.js';
-import { drawingFragmentShader } from '../src/js/effects/drawing-shader.js';
-import { readFileSync } from 'node:fs';
 
-test('drawing shader avoids Three.js built-in GLSL function name collisions', () => {
-  const threeSource = readFileSync(new URL('../src/vendor/three.js', import.meta.url), 'utf8');
-  assert.match(threeSource, /'float luminance\( const in vec3 rgb \) \{/);
-  assert.doesNotMatch(drawingFragmentShader, /\bfloat\s+luminance\s*\(/);
-  assert.match(drawingFragmentShader, /float inkLuma\(/);
-});
-
-test('painterly shader retains soft light bands and selective ink edges without paper noise', () => {
-  assert.match(drawingFragmentShader, /float paintedBand\(/);
-  assert.match(drawingFragmentShader, /smoothstep\(\.36, \.64, fract\(position\)\)/);
-  assert.match(drawingFragmentShader, /float nearSide/);
-  assert.match(drawingFragmentShader, /smoothstep\(\.23, \.67, length\(centerN\.rgb/);
-  assert.doesNotMatch(drawingFragmentShader, /uPaper|paperNoise|paperFibers/);
-  assert.match(drawingFragmentShader, /vec3 coolShadow/);
-  assert.match(drawingFragmentShader, /vec3 warmLight/);
-  assert.ok(!drawingFragmentShader.includes('discard'),
-    'toon shading and ink must preserve transparent scene compositing');
-});
-
-test('drawing layers render independently, preserve scene statistics and allocate contours on demand', () => {
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(39, 1, .08, 100);
-  const translucentPart = new THREE.Mesh(new THREE.BoxGeometry(),
-    new THREE.MeshStandardMaterial({ transparent: true, opacity: .35 }));
-  scene.add(translucentPart);
-  const inspectionWall=new THREE.Mesh(new THREE.BoxGeometry(),
-    new THREE.MeshStandardMaterial({transparent:true,depthWrite:false,opacity:.3}));
-  scene.add(inspectionWall);
+test('SIKISI ink and toon share a composite and keep transparent objects out of normals',()=>{
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(39,1,.08,100);
+  const wall=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial());
+  setInspectionWindowOpacity(wall.material,.42);
+  scene.add(wall);
   const snow=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial());
   snow.userData.atmosphere=true;
   scene.add(snow);
-  const drawn = [];
-  let activeTarget = null;
-  const renderer = {
-    info: { render: { calls: 0, triangles: 0 } },
-    getPixelRatio: () => 1.5,
-    getRenderTarget: () => activeTarget,
-    setRenderTarget(value) { activeTarget = value; },
-    render(input, view) {
-      drawn.push({ input, view, target: activeTarget, override: scene.overrideMaterial,
-        transparentVisible: translucentPart.visible, wallVisible:inspectionWall.visible,
-        snowVisible:snow.visible });
-      this.info.render = input === scene ? { calls: 8, triangles: 600 } :
-        { calls: 1, triangles: 2 };
+  const passes=[];
+  const size=new THREE.Vector2(960,720);
+  let target=null;
+  const renderer={
+    info:{render:{calls:0,triangles:0}},shadowMap:{autoUpdate:true},
+    extensions:{has:()=>false},
+    getPixelRatio:()=>1.5,getDrawingBufferSize:out=>out.copy(size),
+    getClearColor:out=>out.set(0),getClearAlpha:()=>0,setClearColor(){},clear(){},
+    getRenderTarget:()=>target,setRenderTarget(value){target=value;},
+    render(input){
+      passes.push({input,target,override:scene.overrideMaterial,wall:wall.visible,snow:snow.visible,
+        shadows:this.shadowMap.autoUpdate});
+      this.info.render=input===scene?{calls:8,triangles:600}:{calls:1,triangles:2};
     },
   };
-  const filter = createCartoonFilter({ THREE, renderer, scene, camera });
-  filter.resize(640, 480);
-  assert.deepEqual(filter.render(), { calls: 8, triangles: 600 });
-  assert.equal(drawn.length, 1, 'no extra render passes by default');
+  const filter=createCartoonFilter({THREE,renderer,scene,camera,inspectionWindow:wall.material});
+  assert.deepEqual(filter.render(),{calls:8,triangles:600});
+  assert.equal(passes.length,1);
+  filter.setOptions({toon:true,toonStrength:.85,bands:5});
+  assert.deepEqual(filter.render(),{calls:9,triangles:602,sceneTriangles:600});
+  const material=passes.at(-1).input.children[0].material;
+  const uniforms=material.uniforms;
+  assert.equal(uniforms.uToon.value,.85);
+  assert.equal(uniforms.uBands.value,5);
+  assert.equal(uniforms.uInk.value,0);
+  assert.match(material.fragmentShader,/float paintedBand\(/);
+  assert.match(material.fragmentShader,/float planeGap/);
+  assert.match(material.fragmentShader,/max\(color.a,/);
+  assert.doesNotMatch(material.fragmentShader,/\bfloat\s+luminance\s*\(|paperNoise|discard/);
 
-  // The cel-only layer uses color, then a screen quad; no normal pass.
-  filter.setOptions({ toon: true, toonStrength: .85, bands: 5 });
-  assert.deepEqual(filter.render(),
-    { calls: 9, triangles: 602, sceneTriangles: 600 });
-  assert.equal(drawn.length, 3);
-  const colorTarget = drawn[1].target;
-  assert.ok(colorTarget.isWebGLRenderTarget);
-  assert.ok(colorTarget.depthTexture.isDepthTexture);
-  assert.equal(colorTarget.width, 960);
-  assert.equal(colorTarget.height, 720);
-  assert.equal(drawn[2].target, null);
-  const quad = drawn[2].input.children[0];
-  const uniforms = quad.material.uniforms;
-  assert.equal(uniforms.uToon.value, .85);
-  assert.equal(uniforms.uBands.value, 5);
-  assert.equal(uniforms.uOutline.value, 0);
-  assert.equal(uniforms.uOutlineWidth.value, 1);
-  assert.ok(quad.material.fragmentShader.includes('eyeDepth'));
-  assert.ok(quad.material.fragmentShader.includes('tNormal'));
-  assert.ok(!quad.material.fragmentShader.includes('paperNoise'));
-  assert.ok(quad.material.fragmentShader.includes('tonemapping_fragment'));
+  filter.setOptions({outline:true,outlineStrength:.7,outlineWidth:4});
+  assert.deepEqual(filter.render(),{calls:25,triangles:1802,sceneTriangles:600});
+  const normal=passes.find(pass=>pass.override?.isMeshNormalMaterial);
+  assert.equal(normal.wall,false);
+  assert.equal(normal.snow,false);
+  assert.equal(normal.shadows,false);
+  assert.equal(scene.overrideMaterial,null);
+  assert.equal(wall.layers.mask,1);
+  assert.equal(camera.layers.mask,1);
+  assert.equal(target,null);
+  assert.equal(uniforms.uWidth.value,6);
+  assert.equal(uniforms.uInk.value,.7);
 
-  // Outlines use depth plus scene normals to catch contacting geometry.
-  setInspectionWindowOpacity(inspectionWall.material,1);
-  filter.setOptions({ outline: true, outlineStrength: .7, outlineWidth: 2.5 });
-  const frame = filter.render();
-  assert.deepEqual(frame, { calls: 17, triangles: 1202, sceneTriangles: 600 });
-  assert.equal(drawn.length, 6);
-  assert.equal(drawn[3].target, colorTarget);
-  assert.equal(drawn[4].input, scene);
-  assert.ok(drawn[4].target.isWebGLRenderTarget);
-  assert.notEqual(drawn[4].target, colorTarget);
-  assert.ok(drawn[4].override.isMeshNormalMaterial);
-  assert.equal(drawn[4].transparentVisible, false);
-  assert.equal(drawn[4].wallVisible,true,
-    'the opaque front wall participates in the normal buffer and hides rear lines');
-  assert.equal(drawn[4].snowVisible,false,
-    'flying dust does not produce outlines on top of mechanical edges');
-  assert.equal(translucentPart.visible, true, 'transparent mesh visibility restored');
-  assert.equal(snow.visible,true,'the floating particles return to the color pass');
-  assert.equal(scene.overrideMaterial, null);
-  assert.equal(uniforms.tNormal.value, drawn[4].target.texture);
-  assert.equal(uniforms.uOutline.value, .7);
-  assert.equal(uniforms.uOutlineWidth.value, 2.5);
-  assert.equal(activeTarget, null, 'original framebuffer restored');
-
-  filter.resize(320, 200, 2);
-  assert.equal(colorTarget.width, 640);
-  assert.equal(colorTarget.height, 400);
-  assert.equal(drawn[4].target.width, 640);
-  assert.equal(drawn[4].target.height, 400);
-  assert.ok(Math.abs(uniforms.uTexel.value.x - 1 / 640) < 1e-10);
-
-  filter.setOptions({ outline: false });
-  assert.equal(uniforms.uOutline.value, 0);
-  assert.equal(uniforms.tNormal.value, colorTarget.texture, 'unused normal buffer released');
-  assert.deepEqual(filter.render(),
-    { calls: 9, triangles: 602, sceneTriangles: 600 });
-  assert.equal(drawn.length, 8);
-  filter.setOptions({ toon: false });
-  assert.deepEqual(filter.render(), { calls: 8, triangles: 600 });
-  assert.equal(drawn.length, 9);
-  filter.setOptions({ toon: true });
-  filter.render();
-  assert.notEqual(drawn[9].target, colorTarget, 'old color target released on disable');
-  filter.dispose();
-  translucentPart.geometry.dispose();
-  translucentPart.material.dispose();
-  inspectionWall.geometry.dispose();
-  inspectionWall.material.dispose();
-  snow.geometry.dispose();
-  snow.material.dispose();
-});
-
-test('legacy master controls can switch the independent layers together', () => {
-  const scene = new THREE.Scene();
-  const camera = new THREE.Camera();
-  const renderer = { getPixelRatio: () => 1,
-    getRenderTarget: () => null, setRenderTarget() {},
-    info: { render: { calls: 0, triangles: 0 } }, render() {} };
-  const filter = createCartoonFilter({ THREE, renderer, scene, camera });
-  filter.setOutline(.9);
-  filter.setEnabled(true);
-  filter.render();
-  filter.setEnabled(false);
-  filter.render();
+  setInspectionWindowOpacity(wall.material,1);
+  size.set(640,400);
+  assert.deepEqual(filter.render(),{calls:17,triangles:1202,sceneTriangles:600});
+  assert.equal(passes.at(-2).wall,true,'opaque glass participates in the normal buffer immediately');
+  assert.equal(passes.at(-2).target.width,640);
+  filter.setOptions({toon:false,outline:false});
+  assert.equal(uniforms.tNormal.value,null);
+  assert.deepEqual(filter.render(),{calls:8,triangles:600});
   filter.dispose();
 });

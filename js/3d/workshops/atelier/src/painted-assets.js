@@ -6,9 +6,9 @@
  * same files were also emitted separately.)
  */
 export const atelierWoodSources = [
-  new URL('./assets/textures/wood-oak-gouache-v2.webp', import.meta.url).href,
-  new URL('./assets/textures/wood-walnut-gouache-v2.webp', import.meta.url).href,
-  new URL('./assets/textures/wood-ash-gouache-v2.webp', import.meta.url).href,
+  new URL('../../../shared/materials/wood/wood-oak-gouache-v2.webp', import.meta.url).href,
+  new URL('../../../shared/materials/wood/wood-walnut-gouache-v2.webp', import.meta.url).href,
+  new URL('../../../shared/materials/wood/wood-ash-gouache-v2.webp', import.meta.url).href,
 ];
 
-export const atelierWallpaperSource = new URL('./assets/textures/atelier-wallpaper-gouache.webp', import.meta.url).href;
+export const atelierWallpaperSource = new URL('../../../shared/materials/surfaces/atelier-wallpaper-gouache.webp', import.meta.url).href;

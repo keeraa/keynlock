@@ -1,9 +1,10 @@
+import {PICK_TRAVEL_Y,pickPitchAt} from '../geometry/pick-travel.js';
 import { SCENARIO_PUZZLES, SCENARIO_VIEWS, createScenarioTape } from '../runtime/scenarios.js';
 
 /** Tooling is only constructed on ?debug=1 and never appears in player mode. */
-export function createLockDevtools({ THREE, window, document, root, scene, state,
+export function createLockDevtools({ THREE, window, document, root, scene, camera, state,
   scenarioController, getPinXs, getPinPuzzle, pinStacks, pinGroup, pinShearY,
-  coreCenterZ, pinGearDrive, pinGearOutput, shackleBody, gameActions }) {
+  coreCenterZ, pinGearDrive, pinGearOutput, shackleBody, gameActions, pickRig, platePuzzle }) {
   if (new URLSearchParams(window.location.search).get('debug') !== '1')
     return { tick() {}, dispose() {} };
 
@@ -183,6 +184,14 @@ export function createLockDevtools({ THREE, window, document, root, scene, state
       spring: pinStacks.slice(0, count).map(st => Number(st.spring.scale.y.toFixed(3))),
       gears: [pinGearDrive.rotation.z, pinGearOutput.rotation.z].map(v => Number(v.toFixed(3))),
       insert: Number(state.insertP.toFixed(2)), explode: Number(state.explodeP.toFixed(2)),
+      cameraZoom: camera.zoom,
+      pickHook: pickRig.rotation.z-pickPitchAt(state.pickX,PICK_TRAVEL_Y),
+      bindingPin: state.pinSequence[state.pinSetCount],
+      fixedPins: state.pinSetCount,
+      ...(state.mode==='plate'?{plate: {
+        positions:platePuzzle.model.plates.map(plate=>plate.position),
+        symbol:platePuzzle.model.plates[0].symbol, selected:platePuzzle.model.selectedPlate,
+      }}:{}),
       shackleReleased: shackleBody.released,
       fps: document.querySelector('#fpsCount')?.textContent,
     };

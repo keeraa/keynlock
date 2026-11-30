@@ -9,10 +9,6 @@ export function attachLockControls({ $, document, state, getPinPuzzle,
 
   document.querySelectorAll('#modeButtons button').forEach(button => button.addEventListener('click',
     () => send({ type: 'mode', mode: button.dataset.mode })));
-  $('plateRows').addEventListener('click', event => {
-    const button = event.target.closest('[data-plate]');
-    if (button) send({type:'plate-select',index:Number(button.dataset.plate)});
-  });
   $('plateCountPicker').addEventListener('click', event => {
     const button = event.target.closest('[data-plate-count]');
     if (button) send({type:'plate-count',count:Number(button.dataset.plateCount)});
@@ -70,6 +66,7 @@ export function attachLockControls({ $, document, state, getPinPuzzle,
       puzzle: getPinPuzzle(), picking: state.picking, insertTarget: state.insertTarget,
       plateSelected: getPlatePuzzle().selectedPlate,
       plateCount: getPlatePuzzle().plateCount,
+      rotarySelected: state.rotary?.get(state.mode)?.selected,
     });
     if (handled) event.preventDefault();
     if (command) dispatch(command, { source: 'keyboard' });

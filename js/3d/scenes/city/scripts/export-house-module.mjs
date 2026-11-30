@@ -32,6 +32,7 @@ await mkdir(resolve(target,'vendor'),{recursive:true});
 for(const file of ['three.js','three-core.js','OrbitControls.js']){
   await cp(resolve(root,'vendor',file),resolve(target,'vendor',file));
 }
+await cp(resolve(root,'vendor/shared-rendering'),resolve(target,'vendor/shared-rendering'),{recursive:true});
 
 // Keep exported links entirely within the isolated package.
 const pagePath=resolve(target,'house-builder/index.html');

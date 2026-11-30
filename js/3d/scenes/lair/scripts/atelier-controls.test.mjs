@@ -82,7 +82,7 @@ test('each wood swatch works despite another failed asset; wallpaper initializes
     style.setVariant('easel', 0);
     assert.equal(materials.easel.color.value, '#c38e58', 'fallback swatches work before image downloads');
     await style.initialize();
-    assert.ok(wallpaperMaterial.map.name.endsWith('/atelier/src/assets/textures/atelier-wallpaper-gouache.webp'));
+    assert.ok(wallpaperMaterial.map.name.endsWith('/shared/materials/surfaces/atelier-wallpaper-gouache.webp'));
     assert.equal(wallpaperMaterial.color.value, '#ffffff');
     style.setVariant('easel',1);
     assert.equal(materials.easel.map, null, 'missing walnut uses safe fallback');

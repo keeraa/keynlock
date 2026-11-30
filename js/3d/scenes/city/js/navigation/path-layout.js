@@ -87,12 +87,28 @@ function findGridPath(from,goals,{bounds,landscape,crossings,occupied}){
   const open=[],seen=new Map();
   // Crossings use the same Manhattan lower bound as regular lattice moves.
   // The heuristic limits rescans on dense layouts without skipping bridges.
-  const goalBox={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
-  for(const [x,z] of target){goalBox.minX=Math.min(goalBox.minX,x);goalBox.maxX=Math.max(goalBox.maxX,x);
-    goalBox.minZ=Math.min(goalBox.minZ,z);goalBox.maxZ=Math.max(goalBox.maxZ,z);}
+  // A single box around a citywide network would give a zero heuristic for
+  // every courtyard inside it, including those far from the nearest street.
+  const goalBuckets=new Map();
+  for(const [x,z] of target){
+    const cell=key(Math.floor(x/48),Math.floor(z/48));
+    const box=goalBuckets.get(cell);
+    if(box){
+      box.minX=Math.min(box.minX,x);box.maxX=Math.max(box.maxX,x);
+      box.minZ=Math.min(box.minZ,z);box.maxZ=Math.max(box.maxZ,z);
+    }else goalBuckets.set(cell,{minX:x,maxX:x,minZ:z,maxZ:z});
+  }
+  const goalBoxes=[...goalBuckets.values()];
   const heuristic=target.length<16?
     (i,j)=>target.reduce((best,[x,z])=>Math.min(best,Math.abs(i-x)+Math.abs(j-z)),Infinity):
-    (i,j)=>Math.max(0,goalBox.minX-i,i-goalBox.maxX)+Math.max(0,goalBox.minZ-j,j-goalBox.maxZ);
+    (i,j)=>{
+      let nearest=Infinity;
+      for(const box of goalBoxes){
+        const distance=Math.max(0,box.minX-i,i-box.maxX)+Math.max(0,box.minZ-j,j-box.maxZ);
+        nearest=Math.min(nearest,distance);
+      }
+      return nearest;
+    };
   const push=node=>{
     open.push(node);let p=open.length-1;
     while(p>0){const parent=(p-1)>>1;if(open[parent].f<=node.f)break;
@@ -158,8 +174,8 @@ function findGridPath(from,goals,{bounds,landscape,crossings,occupied}){
 
 function makeEntry(building,bounds,landAllowed,blockedByBuilding){
   const door=buildingEntrance(building),footprint=buildingFootprint(building);
-  const [fx,fz]=door.forward;
-  const face=fx?footprint.halfX:footprint.halfZ;
+  const angle=building.rotation||0,fx=Math.sin(angle),fz=Math.cos(angle);
+  const face=Math.min(footprint.halfX/Math.abs(fx),footprint.halfZ/Math.abs(fz));
   const distance=(door.x-building.x)*fx+(door.z-building.z)*fz;
   const clearDistance=Math.max(distance,face)+1.65;
   const behind=[door.x+fx*(clearDistance-distance),door.z+fz*(clearDistance-distance)];
@@ -177,22 +193,16 @@ function makeEntry(building,bounds,landAllowed,blockedByBuilding){
     }
     return true;
   });
-  let portal=null;
-  for(let advance=0;advance<=7&&!portal;advance++)for(const side of [0,1,-1,2,-2]){
-    const px=behind[0]+fx*advance-fz*side,pz=behind[1]+fz*advance+fx*side;
-    const i=Math.round(px/STEP),j=Math.round(pz/STEP);
+  for(let advance=0;advance<=7;advance++)for(const side of [0,1,-1,2,-2]){
+    const reach=[behind[0]+fx*advance,behind[1]+fz*advance];
+    const i=Math.round((reach[0]-fz*side)/STEP),j=Math.round((reach[1]+fx*side)/STEP);
     if(i<bounds.minX+1||i>bounds.maxX-1||j<bounds.minZ+1||j>bounds.maxZ-1||occupied(i,j)||
       !landAllowed(i,j))continue;
     const snapped=[i*STEP,j*STEP];
-    const reach=fx?[snapped[0],door.z]:[door.x,snapped[1]];
-    if(!clearApproach([[door.x,door.z],reach,snapped]))continue;
-    portal=[i,j];break;
+    const connector=[[door.x,door.z],reach,snapped];
+    if(clearApproach(connector))return {door,portal:[i,j],connector:compress(connector)};
   }
-  if(!portal)return null;
-  const snapped=[portal[0]*STEP,portal[1]*STEP];
-  // First segment must leave through the real doorway/steps, not a side wall.
-  const reach=fx?[snapped[0],door.z]:[door.x,snapped[1]];
-  return {door,portal,connector:compress([[door.x,door.z],reach,snapped])};
+  return null;
 }
 
 function makeForecourt(building,all,bounds){
@@ -258,7 +268,26 @@ function majorBridgeApproaches(bridges,buildings,entries,options){
   return result;
 }
 
-export function planBuildingPaths(buildings,{bounds=PATH_BOUNDS,landscape=null}={}){
+function streetTargets(streets,bounds,occupied){
+  const targets=new Map();
+  for(const {kind,p} of streets){
+    if(kind!=='street')continue;
+    for(let i=1;i<p.length;i++){
+      const [x,z]=p[i-1],dx=p[i][0]-x,dz=p[i][1]-z;
+      const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)*2/STEP));
+      for(let step=0;step<=steps;step++){
+        const px=x+dx*step/steps,pz=z+dz*step/steps;
+        const gx=Math.round(px/STEP),gz=Math.round(pz/STEP),cell=key(gx,gz);
+        if(targets.has(cell)||gx<bounds.minX||gx>bounds.maxX||
+          gz<bounds.minZ||gz>bounds.maxZ||occupied(gx,gz))continue;
+        targets.set(cell,[px,pz]);
+      }
+    }
+  }
+  return targets;
+}
+
+export function planBuildingPaths(buildings,{bounds=PATH_BOUNDS,landscape=null,streets=[]}={}){
   const valid=buildings.filter((b,i)=>buildings.slice(0,i).every(other=>other.id!==b.id));
   const profiles=landscape?bridgeProfiles(landscape):[];
   const blockedByBuilding=buildingObstacleLookup(valid);
@@ -266,7 +295,7 @@ export function planBuildingPaths(buildings,{bounds=PATH_BOUNDS,landscape=null}=
   const landAllowed=(x,z)=>!landscape||
     (!onBridge(x,z)&&landscapeCellAllowed(landscape,x,z,[]));
   const entries=valid.map(building=>makeEntry(building,bounds,landAllowed,blockedByBuilding));
-  const paths=[],networkCells=new Set(),anchors=entries.filter(Boolean).map(e=>({id:e.door.id,kind:e.door.kind,x:e.door.x,z:e.door.z}));
+  const paths=[...streets],networkCells=new Set(),anchors=entries.filter(Boolean).map(e=>({id:e.door.id,kind:e.door.kind,x:e.door.x,z:e.door.z}));
   const plazas=valid.map(building=>makeForecourt(building,valid,bounds)).filter(Boolean);
   const blockedCache=new Map();
   const occupied=(i,j)=>{
@@ -277,9 +306,12 @@ export function planBuildingPaths(buildings,{bounds=PATH_BOUNDS,landscape=null}=
   };
   const options={bounds,landscape,occupied,blockedByBuilding};
   options.crossings=bridgeCrossings(profiles,options);
-  const ready=entries.filter(Boolean);
+  const authoredEntrances=new Set(streets.map(street=>street.buildingId));
+  const authoredCells=streetTargets(streets,bounds,occupied);
+  for(const cell of authoredCells.keys())networkCells.add(cell);
+  const ready=entries.filter(entry=>entry&&!authoredEntrances.has(entry.door.id));
   const pending=[...ready];
-  if(pending.length>1){
+  if(!networkCells.size&&pending.length>1){
     // Find the first *reachable* pair, rather than treating the first two
     // buildings as a compulsory seed. Newly reached streets then help others.
     seed:for(let i=0;i<pending.length;i++)for(let j=i+1;j<pending.length;j++){
@@ -295,26 +327,32 @@ export function planBuildingPaths(buildings,{bounds=PATH_BOUNDS,landscape=null}=
       pending.splice(j,1);pending.splice(i,1);
       break seed;
     }
-    // Retry remaining entrances after each addition: a route inaccessible
-    // from the original seed may be reachable from another branch.
-    let progress=true;
-    while(networkCells.size&&pending.length&&progress){
-      progress=false;
-      for(let i=0;i<pending.length;i++){
-        const entry=pending[i];
-        const route=findGridPath(entry.portal,networkCells,options);
-        if(!route)continue;
-        route.cells.forEach(cell=>networkCells.add(key(...cell)));
-        const landmark=entry.door.kind==='landmark';
-        paths.push({id:`walk-${entry.door.id}`,kind:'path',
-          pavingType:landmark?'street':'walk',width:landmark?1.42:.88,
-          p:compress([...entry.connector,...route.points])});
-        pending.splice(i--,1);progress=true;
-      }
+  }
+  // Retry remaining entrances after each addition: another branch can fill
+  // gaps between the house and the authored streets or the first route.
+  let progress=true;
+  while(networkCells.size&&pending.length&&progress){
+    progress=false;
+    for(let i=0;i<pending.length;i++){
+      const entry=pending[i];
+      const route=findGridPath(entry.portal,networkCells,options);
+      if(!route)continue;
+      const authoredEnd=authoredCells.get(key(...route.cells.at(-1)));
+      route.cells.forEach(cell=>networkCells.add(key(...cell)));
+      const landmark=entry.door.kind==='landmark';
+      paths.push({id:`walk-${entry.door.id}`,kind:'path',
+        pavingType:landmark?'street':'walk',width:landmark?1.42:.88,
+        p:compress([...entry.connector,...route.points,...(authoredEnd?[authoredEnd]:[])])});
+      pending.splice(i--,1);progress=true;
     }
   }
   paths.push(...majorBridgeApproaches(profiles,valid,entries,options));
-  const failures=entries.filter(e=>!e).length+(ready.length>1?pending.length:0);
+  const anchored=new Set(anchors.map(anchor=>anchor.id));
+  for(const building of valid){
+    if(anchored.has(building.id)||!authoredEntrances.has(building.id))continue;
+    const {id,kind,x,z}=buildingEntrance(building);
+    anchors.push({id,kind,x,z});
+  }
   const network=buildPedestrianNetwork({paths,anchors});
   const origin=network.anchors[0]?.nodeId;
   const reached=new Set(),frontier=origin===null||origin===undefined?[]:[origin];
@@ -327,6 +365,7 @@ export function planBuildingPaths(buildings,{bounds=PATH_BOUNDS,landscape=null}=
     }
   }
   const connected=network.anchors.filter(anchor=>reached.has(anchor.nodeId)).length;
+  const failures=valid.length-(valid.length>1?connected:anchors.length);
   const length=paths.reduce((sum,path)=>sum+path.p.slice(1).reduce((n,b,i)=>n+Math.hypot(b[0]-path.p[i][0],b[1]-path.p[i][1]),0),0);
   return {paths,plazas,anchors,network,length,connected,failures,
     junctions:network.nodes.filter(node=>node.edges.length>=3).length};

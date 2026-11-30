@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "building": {"radius": 10, "wingLength": 48, "wingWidth": 8, "height": 4.8, "floorElevation": 8},
+  "paintings": {"heightM": 0.72, "maxWidthM": 1.8, "frameWidthM": 0.045, "rows": [0.78, 1.92], "maxTopM": 2.5, "gapM": 0.09, "loadRadiusM": 15, "maxLoaded": 72},
+  "halls": [
+    {"id":"cn","title":"Китай и Корея","color":"#9d543b","walls":[["nature","Природа, растения и животные"],["figures","Люди и сюжетные сцены"]]},
+    {"id":"jp","title":"Япония","color":"#b38742","walls":[["nature","Природа, растения и животные"],["figures","Люди и сюжетные сцены"]]},
+    {"id":"portraits","title":"Портреты","color":"#7b608e","walls":[["women","Женщины"],["men","Мужчины"]]},
+    {"id":"nature","title":"Природа","color":"#5c8066","walls":[["landscape","Пейзажи и животные"],["water","Моря, реки и корабли"]]},
+    {"id":"world","title":"Повседневный мир","color":"#548791","walls":[["life","Люди и быт"],["buildings","Города и архитектура"],["still","Натюрморты и цветы"]]},
+    {"id":"stories","title":"Истории","color":"#ad7852","walls":[["religion","Религиозные образы"],["myths","Мифы и сказки"],["history","Исторические события"]]}
+  ]
+}

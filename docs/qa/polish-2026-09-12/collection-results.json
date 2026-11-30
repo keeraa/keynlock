@@ -1,0 +1,26 @@
+{
+  "completedDisabled": false,
+  "drops": [
+    "japan-03",
+    "japan-05",
+    "japan-08",
+    "japan-04",
+    "japan-06",
+    "japan-02",
+    "japan-01",
+    "japan-07"
+  ],
+  "partialDisabled": true,
+  "restored": {
+    "equipped": {
+      "collectionId": "japan-wood",
+      "handleId": "japan-wood-08"
+    },
+    "rail": [
+      "japan-wood-08",
+      "japan-wood-02",
+      "japan-wood-03"
+    ]
+  },
+  "selected": "Japan"
+}

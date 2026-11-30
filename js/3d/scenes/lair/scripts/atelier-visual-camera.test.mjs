@@ -21,4 +21,3 @@ test('in-room easel close-ups use the original framing with the easel depth offs
   assert.equal(overview.target.z, -3.25);
   assert.ok(overview.position.z > atelier.position.z);
 });
-

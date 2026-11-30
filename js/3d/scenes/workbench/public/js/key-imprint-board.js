@@ -79,7 +79,7 @@ export function paintKeyBlueprint(ctx,THREE,targets){
 export function createKeyImprintBoard(THREE,parent){
   const board=new THREE.Group();
   // A wooden backplate is fixed flush to the rear workshop wall.
-  board.position.set(-.78,1.68,-1.01);
+  board.position.set(-.78,.64,-1.01);
   board.visible=false;parent.add(board);
   const wood=new THREE.Mesh(new THREE.BoxGeometry(3.12,1.04,.060),
     new THREE.MeshStandardMaterial({color:0x6e5039,roughness:.94}));

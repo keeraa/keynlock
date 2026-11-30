@@ -261,8 +261,7 @@ export function createLandscapeSampler(input,buildings=[]){
     }
     return h;
   }
-  function roadHeightAt(x,z){
-    let h=heightAt(x,z);
+  function roadHeightFromGround(x,z,h){
     for(const bridge of bridges){
       const {along,across}=bridgeLocal(bridge,x,z);
       if(Math.abs(along)>bridge.span/2+BRIDGE_ROAD_RAMP_LENGTH||
@@ -272,7 +271,8 @@ export function createLandscapeSampler(input,buildings=[]){
     }
     return h;
   }
-  return {landscape,bridges,heightAt,roadHeightAt,plainHeight,
+  const roadHeightAt=(x,z)=>roadHeightFromGround(x,z,heightAt(x,z));
+  return {landscape,bridges,heightAt,roadHeightAt,roadHeightFromGround,plainHeight,
     hillHeightAt:lookups.hillAt,
     riverAt:(x,z)=>nearestRiver(landscape,x,z)};
 }

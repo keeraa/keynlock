@@ -282,10 +282,22 @@ export function createRoomWalk({ scene, camera, interaction, onMenu, onInteract 
     footsteps.update(Math.hypot(nextX - x, nextZ - z), surface, sprint);
   }
 
+  function restoreView(view) {
+    if(!active)return;
+    camera.position.fromArray(view.position);
+    camera.position.x=THREE.MathUtils.clamp(camera.position.x,area.minX,area.maxX);
+    camera.position.z=THREE.MathUtils.clamp(camera.position.z,area.minZ,area.maxZ);
+    camera.position.y=ROOM_FLOOR_Y+eyeHeight;
+    camera.quaternion.fromArray(view.quaternion).normalize();
+    rotation.setFromQuaternion(camera.quaternion,'YXZ');
+    clearInput();
+    // A navigation return is not a gesture: use drag-look until the next click.
+    if(hasLock())document.exitPointerLock?.();
+  }
   /** Turn the walker to a heading (tests and scripted views). */
   function face(yaw = 0, pitch = 0) { rotation.set(pitch, yaw, 0); }
 
-  return { start, stop, getPose, face, resize, update, refreshObstacles, setTarget, handleKey,
+  return { restoreView, start, stop, getPose, face, resize, update, refreshObstacles, setTarget, handleKey,
     releaseKey: code => keys.delete(code), startPose, prepare, captureMouse: requestLock,
     setMenuOpen, isMenuOpen: () => menuOpen };
 }

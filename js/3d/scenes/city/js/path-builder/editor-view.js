@@ -12,7 +12,7 @@ const TERRAIN_TIPS={river:'Река: проведи русло по земле, 
   'tree-maple':'Красный клён: выбери место на земле и нажми, чтобы посадить.'};
 
 // Translates DOM events and renders state; map data stays in the controller.
-export function createEditorView(root=document){
+export function createEditorView(root=document,{readOnly=false}={}){
   const $=id=>root.getElementById(id);
   const typeButtons=[...root.querySelectorAll('[data-place]')];
   const terrainButtons=[...root.querySelectorAll('[data-terrain]')];
@@ -21,6 +21,68 @@ export function createEditorView(root=document){
   let toastTimer=0,workspaceFrame=0;
   const listen=(target,type,handler)=>target.addEventListener(type,handler,{signal:listeners.signal});
   const slider=id=>Number($(id).value);
+  const districtLayer=$('cityDistricts'),districtElements=new Map();
+
+  function districts(markers){
+    const active=new Set(markers.map(marker=>marker.id));
+    for(const [id,element] of districtElements){
+      if(active.has(id))continue;
+      element.remove();
+      districtElements.delete(id);
+    }
+    if(!markers.length)return;
+    const width=districtLayer.clientWidth,height=districtLayer.clientHeight;
+    const occupied=[];
+    for(const {id,name,u,v,kind} of markers){
+      let marker=districtElements.get(id);
+      if(!marker){
+        marker=root.createElement('div');
+        marker.className='city-district';
+        if(kind==='place')marker.classList.add('city-place');
+        marker.dataset.districtId=id;
+        const label=root.createElement(readOnly&&kind==='place'?'button':'span');
+        if(label.tagName==='BUTTON'){
+          label.type='button';
+          label.dataset.focusPlace=id;
+        }
+        label.textContent=name;
+        const line=root.createElement('i');
+        line.setAttribute('aria-hidden','true');
+        marker.append(label,line);
+        districtLayer.append(marker);
+        districtElements.set(id,marker);
+      }
+      const x=u*width,y=v*height;
+      marker.hidden=x<10||x>width-10||y<70||y>height-32;
+      if(marker.hidden)continue;
+      const label=marker.firstElementChild;
+      const line=marker.lastElementChild;
+      const w=label.offsetWidth,h=label.offsetHeight;
+      const left=Math.max(6,Math.min(width-w-6,x-w/2));
+      const position=[
+        [left,y-h-9],[left,y+9],[x+10,y-h/2],[x-w-10,y-h/2],
+        [left,y-h-31],[left,y+31],[left,y-h-54],[left,y+54],
+        [left,y-h-78],[left,y+78],
+      ].find(([l,t])=>l>=6&&l+w<=width-6&&t>=65&&t+h<=height-28&&
+        !occupied.some(rect=>l<rect.left+rect.w+4&&l+w+4>rect.left&&
+          t<rect.top+rect.h+3&&t+h+3>rect.top));
+      marker.style.transform=`translate(${x}px,${y}px)`;
+      label.style.visibility=position?'visible':'hidden';
+      line.hidden=!position;
+      if(!position)continue;
+      const [labelX,labelY]=position;
+      label.style.transform=`translate(${labelX-x}px,${labelY-y}px)`;
+      const dx=Math.max(labelX,Math.min(x,labelX+w))-x;
+      const dy=Math.max(labelY,Math.min(y,labelY+h))-y;
+      const length=Math.hypot(dx,dy);
+      line.hidden=length<12;
+      if(!line.hidden){
+        line.style.width=`${length}px`;
+        line.style.transform=`rotate(${Math.atan2(dy,dx)}rad)`;
+      }
+      occupied.push({left:labelX,top:labelY,w,h});
+    }
+  }
 
   function ground(groundSettings){
     $('groundDistrict').value=groundSettings.district;
@@ -77,6 +139,23 @@ export function createEditorView(root=document){
   }
 
   function bind(editor){
+    const viewButtons=[...root.querySelectorAll('[data-view]')];
+    const selectView=view=>viewButtons.forEach(button=>button.classList.toggle('active',button.dataset.view===view));
+    viewButtons.forEach(button=>listen(button,'click',()=>{
+      selectView(button.dataset.view);
+      editor.setView(button.dataset.view);
+    }));
+    if(readOnly){
+      selectView('bridge');
+      listen(districtLayer,'click',event=>{
+        const button=event.target.closest('[data-focus-place]');
+        if(button){
+          selectView('perspective');
+          editor.focusPlace(button.dataset.focusPlace);
+        }
+      });
+      return;
+    }
     const houseFrame=$('cityHouseEditorFrame');
     let houseLoaded=false;
     const switchWorkspace=(tab)=>{
@@ -121,7 +200,8 @@ export function createEditorView(root=document){
     for(const [id,handler] of [
       ['landscapeDemo',editor.loadLandscapeDemo],['landscapeClear',editor.clearLandscape],
       ['groveButton',editor.plantGrove],['treesClear',editor.clearTrees],
-      ['rotateButton',editor.rotate],['deleteButton',editor.remove],['demoButton',editor.loadDemo],
+      ['rotateButton',editor.rotate],['deleteButton',editor.remove],
+      ['demoButton',()=>{editor.loadDemo();selectView('overview');}],
       ['clearButton',editor.clearMap],['undoButton',editor.undo],['redoButton',editor.redo],
       ['exportButton',editor.download],
     ])listen($(id),'click',handler);
@@ -139,10 +219,6 @@ export function createEditorView(root=document){
       listen($(id),'change',event=>{update(event);slideStarted=false;});
     }
     listen($('gridToggle'),'change',e=>editor.setGridVisible(e.target.checked));
-    root.querySelectorAll('[data-view]').forEach(button=>listen(button,'click',()=>{
-      root.querySelectorAll('[data-view]').forEach(other=>other.classList.toggle('active',other===button));
-      editor.setView(button.dataset.view);
-    }));
     listen(root,'keydown',event=>{
       if(event.key==='Escape'){
         event.preventDefault();editor.exitTool();return;
@@ -163,6 +239,7 @@ export function createEditorView(root=document){
 
   return {
     canvas:$('pathCanvas'),
+    districts,
     get pathsVisible(){return $('pathsToggle').checked;},
     getActiveTab:()=>$('houseWorkspace').hidden?'city':'house',
     brushSettings:()=>({riverWidth:slider('riverWidth'),riverDepth:slider('riverDepth'),

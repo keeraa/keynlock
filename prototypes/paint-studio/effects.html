@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Анимации краски · KEYNLOCK</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "../menu-lab/collection/vendor/three.js" } }
+    </script>
+    <style>
+      #pause[aria-pressed='true'] {
+        background: var(--green);
+        color: white;
+      }
+      .effect-list {
+        display: grid;
+        gap: 5px;
+      }
+      .effect-list button {
+        text-align: left;
+        padding: 7px 10px;
+      }
+      .effect-workspace {
+        grid-template-columns: 230px minmax(0, 1fr);
+      }
+      .effect-workspace .sheet {
+        width: min(100%, 960px);
+        aspect-ratio: 8/5;
+        max-height: none;
+      }
+      .effect-workspace canvas {
+        cursor: default;
+      }
+      .effect-workspace canvas[hidden] { display: none; }
+      .effect-workspace .ink-flow-canvas { cursor: crosshair; }
+      .effect-workspace .marbling-canvas {
+        cursor: crosshair;
+        touch-action: none;
+      }
+      .marble-colors {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin: 14px 0;
+      }
+      .marble-color {
+        width: 37px;
+        aspect-ratio: 1;
+        padding: 0;
+        border-radius: 50%;
+        background: var(--pigment);
+      }
+      .marble-color[aria-label='Белый'] { border: 1px solid #a6a397; }
+      .marble-color:hover,
+      .marble-color[aria-pressed='true'] {
+        background: var(--pigment);
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+      }
+      .effect-caption {
+        margin: 14px auto 0;
+        width: min(100%, 960px);
+      }
+      #knife-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 18px;
+        margin: 14px 0;
+      }
+      #knife-controls[hidden] { display: none; }
+      #knife-controls .marble-colors { margin: 0; }
+      #jet-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px 24px;
+        margin: 14px 0;
+      }
+      #jet-controls[hidden] { display: none; }
+      #jet-controls .marble-colors { margin: 8px 0 0; }
+      #jet-controls .marble-color { width: 30px; }
+      @media (max-width: 800px) {
+        .effect-workspace {
+          grid-template-columns: 1fr;
+        }
+        .effect-list {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="index.html">Мастерская цвета</a>
+      <nav aria-label="Демо">
+        <a href="index.html">Акварель</a><a href="living.html">Живые картины</a
+        ><a href="effects.html" aria-current="page">Эффекты</a>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <h1>Анимации краски</h1>
+          <p>
+            Выберите эффект. Щёлкните по сцене для повтора. Для капли, отпечатка
+            и некоторых других эффектов щелчок задаёт место действия.
+          </p>
+        </div>
+      </section>
+      <div class="workspace effect-workspace">
+        <aside aria-label="Выбор эффекта">
+          <div class="effect-list" id="effects"></div>
+        </aside>
+        <section class="sheet-wrap" aria-label="Превью эффекта">
+          <div class="sheet">
+            <canvas
+              width="960"
+              height="600"
+              aria-label="Анимация краски"
+            ></canvas>
+          </div>
+          <div class="effect-caption">
+            <p id="description" role="status"></p>
+            <div id="marble-controls" hidden>
+              <div
+                id="marble-colors"
+                class="marble-colors"
+                role="group"
+                aria-label="Цвет капли"
+              ></div>
+              <div class="actions">
+                <button id="marble-reset" class="primary">Новый узор</button>
+                <button id="marble-drop">Капля в центр</button>
+              </div>
+            </div>
+            <div id="playback-controls">
+              <div id="jet-controls" hidden>
+                <div>
+                  <span id="left-jet-label">Левая струя</span>
+                  <div class="marble-colors" id="left-jet-colors" role="group" aria-labelledby="left-jet-label"></div>
+                </div>
+                <div>
+                  <span id="right-jet-label">Правая струя</span>
+                  <div class="marble-colors" id="right-jet-colors" role="group" aria-labelledby="right-jet-label"></div>
+                </div>
+              </div>
+              <div id="knife-controls" hidden>
+                <div class="marble-colors" id="knife-colors" role="group" aria-label="Цвет гуаши"></div>
+                <button id="knife-hatch" type="button">Заштриховать сцену</button>
+              </div>
+              <label class="range" id="rain-controls" hidden>
+                <span id="rain-amount-label">Количество капель</span>
+                <output id="rain-amount-value" for="rain-amount">24</output>
+                <input
+                  id="rain-amount"
+                  aria-labelledby="rain-amount-label"
+                  type="range"
+                  min="4"
+                  max="48"
+                  value="24"
+                />
+              </label>
+              <div class="actions">
+                <button id="replay" class="primary">Повторить</button
+                ><button id="pause" aria-pressed="false">Пауза</button>
+                <button id="jet-shift" type="button" aria-pressed="false" hidden>Смещение вниз</button>
+              </div>
+              <label class="range" id="scrub-controls"
+                >Кадр<input
+                  id="scrub"
+                  type="range"
+                  min="0"
+                  max="1000"
+                  value="0"
+              /></label>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="effects.js"></script>
+  </body>
+</html>

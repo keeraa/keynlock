@@ -22,10 +22,16 @@ if (!['capture', 'compare', 'update'].includes(mode))
   throw new Error(`Invalid KEYNLOCK_VISUAL_MODE=${mode}`);
 
 const scenarios = [
+  { name: 'pin-startup' },
+  { name: 'pin-startup-inserted', targets: { insert: 1 }, picking: true },
   { name: 'pin-four-front', input: { mode: 'pin', pins: 4, view: 'front' } },
   { name: 'pin-six-side', input: { mode: 'pin', pins: 6, view: 'side' } },
   { name: 'pin-pick-inserted', input: { mode: 'pin', pins: 4, view: 'front' },
-    targets: { insert: 1 } },
+    targets: { insert: 1 }, picking: true, pinSteps: 1 },
+  { name: 'pin-pick-fixed', input: { mode: 'pin', pins: 4, view: 'front' },
+    targets: { insert: 1 }, picking: true, fixPin: true },
+  { name: 'pin-pick-keyway', input: { mode: 'pin', pins: 4, view: 'side' },
+    targets: { insert: 1 }, picking: true },
   { name: 'pin-assembly-exploded', input: { mode: 'pin', pins: 4, view: 'front' },
     targets: { explode: 1 } },
   { name: 'classic-level-two', input: { puzzle: 'classic', level: 2, view: 'front' } },
@@ -33,14 +39,30 @@ const scenarios = [
   { name: 'disc-front', input: { mode: 'disc', view: 'front' } },
   { name: 'code-side', input: { mode: 'code', view: 'side' } },
   { name: 'plate-classic-front', input: { mode: 'plate', view: 'front' } },
+  { name: 'pin-top-menu-mobile', input: { mode: 'pin', pins: 4, view: 'front' },
+    viewport: { width: 390, height: 844 } },
 ];
 
 function changedPixelFraction(actual, expected, totalPixels = 1440 * 900) {
   const executable = spawnSync('magick', ['-version'], { encoding: 'utf8' }).status === 0
     ? 'magick' : 'compare';
   const args = executable === 'magick' ? ['compare', '-metric', 'AE'] : ['-metric', 'AE'];
-  const result = spawnSync(executable, [...args, expected, actual, 'null:'], { encoding: 'utf8' });
-  if (result.error) throw new Error('Install ImageMagick to compare screenshots.');
+  let result = spawnSync(executable, [...args, expected, actual, 'null:'], { encoding: 'utf8' });
+  // Same absolute pixel-error metric on hosts without ImageMagick.
+  if (result.error?.code === 'ENOENT') {
+    result = spawnSync(process.env.KEYNLOCK_PYTHON || 'python3', ['-c', [
+      'import sys, warnings',
+      'warnings.filterwarnings("ignore",category=DeprecationWarning)',
+      'from PIL import Image',
+      'a=Image.open(sys.argv[1]).convert("RGBA")',
+      'b=Image.open(sys.argv[2]).convert("RGBA")',
+      'assert a.size == b.size, "Screenshot sizes differ"',
+      'changed=sum(x!=y for x,y in zip(a.getdata(),b.getdata()))',
+      'print(changed,file=sys.stderr)',
+      'sys.exit(1 if changed else 0)',
+    ].join('\n'), expected, actual], { encoding: 'utf8' });
+  }
+  if (result.error) throw new Error('Install ImageMagick or Python Pillow to compare screenshots.');
   if (![0, 1].includes(result.status))
     throw new Error(`ImageMagick cannot compare screenshots: ${result.stderr}`);
   const changedPixels = Number((result.stderr || '').match(/^\s*([0-9]+)/)?.[1]);
@@ -71,20 +93,56 @@ try {
     deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console',message=>{
+    if(message.type()==='error'&&/WebGLProgram|GL_INVALID|FRAMEBUFFER_INCOMPLETE/.test(message.text()))
+      errors.push(message.text());
+  });
 
   for (const scenario of scenarios) {
+    if(scenario.viewport)await page.setViewportSize(scenario.viewport);
     const url = new URL(process.env.KEYNLOCK_URL || 'http://127.0.0.1:4173/');
-    url.search = scenarioSearch({ seed: 97461, ...scenario.input }, { debug: true });
+    url.search = scenario.input?scenarioSearch({ seed: 97461, ...scenario.input }, { debug: true }):'?debug=1';
     const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     assert.equal(response?.status(), 200);
     await page.waitForFunction(() => document.querySelector('#loading')?.classList.contains('done') &&
       Boolean(window.__keynlockDev?.getMetrics()), undefined, { timeout: 25_000 });
     assert.equal(await page.locator('#fallback').isVisible(), false, 'WebGL renderer must start');
+    if(scenario.viewport){
+      const menu=await page.locator('#lockMenu').boundingBox();
+      assert.ok(menu.y<24&&menu.width>scenario.viewport.width-24);
+      const tabs=await page.getByRole('tab').evaluateAll(elements=>
+        elements.map(element=>element.getBoundingClientRect().y));
+      assert.ok(tabs.every(y=>y===tabs[0]),'tabs remain in one horizontal row on a narrow screen');
+      assert.equal(await page.locator('#insertButton').isVisible(),true);
+    }
     assert.ok(await page.evaluate(() => Boolean(document.querySelector('#viewport').getContext('webgl2'))),
       'WebGL2 is required to review mechanism screenshots');
+    if(scenario.picking)assert.match(await page.locator('#toolButton').textContent(), /Инструмент: отмычка/i);
+    assert.equal(await page.locator('#tooltip').count(),0);
     if (scenario.targets) await page.evaluate(targets => window.__keynlockDev.setTargets(targets), scenario.targets);
-    // Let the same damped mechanical animation reach a stable pose before capture.
-    await page.waitForTimeout(scenario.targets ? 2600 : 650);
+    for(let i=0;i<(scenario.pinSteps??0);i++){
+      await page.keyboard.press('ArrowRight');
+    }
+    // In software WebGL the animation may progress slower than wall time.
+    if(scenario.picking)await page.waitForFunction(index=>{
+      const {pickHook,lift}=window.__keynlockDev.getMetrics();
+      return pickHook>.001&&lift[index]===0;
+    },scenario.pinSteps??0,{timeout:25_000});
+    if(scenario.fixPin){
+      const binding=await page.evaluate(()=>window.__keynlockDev.getMetrics().bindingPin);
+      for(let i=0;i<binding;i++)await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('KeyW');
+      await page.waitForFunction(()=>window.__keynlockDev.getMetrics().fixedPins===1,
+        undefined,{timeout:25_000});
+      const fixed=await page.evaluate(()=>window.__keynlockDev.getMetrics());
+      assert.equal(fixed.lift[binding],fixed.shear[binding]);
+      await page.waitForTimeout(750);
+      const held=await page.evaluate(()=>window.__keynlockDev.getMetrics());
+      assert.ok(Math.abs(held.pickHook-fixed.pickHook)<.0002,'the pick stays at the fixed pin');
+    }
+    if(scenario.targets?.explode)await page.waitForFunction(
+      ()=>window.__keynlockDev.getMetrics().explode>=.99,undefined,{timeout:25_000});
+    await page.waitForTimeout(scenario.targets&&!scenario.picking&&!scenario.targets.explode ? 2600 : 650);
     await page.addStyleTag({ content: `#keynlock-devtools,#fpsCount,#polygonCount{visibility:hidden!important}
       *,*::before,*::after{caret-color:transparent!important;transition:none!important}` });
     const file = join(latest, `${scenario.name}.png`);

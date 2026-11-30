@@ -8,12 +8,12 @@ import { WRENCH_PICKER_ORDER } from '../mechanisms/plate-symbols.js';
  * @param {{code:string, repeat?:boolean, metaKey?:boolean, ctrlKey?:boolean,
  * altKey?:boolean, targetTag?:string,
  * mode:string, puzzle:PuzzleView|null, picking:boolean, insertTarget:number,
- * plateSelected?:number,plateCount?:number}} input
+ * plateSelected?:number,plateCount?:number,rotarySelected?:number}} input
  * @returns {{handled:boolean,command:GameCommand|null}}
  */
 export function mapGameKey(input) {
   const { code, repeat = false, metaKey = false, ctrlKey = false, altKey = false, targetTag = '',
-    mode, puzzle, picking, insertTarget, plateSelected = 0, plateCount = 4 } = input;
+    mode, puzzle, picking, insertTarget, plateSelected = 0, plateCount = 4, rotarySelected = 0 } = input;
   const ignored = { handled: false, command: null };
   const handled = (/** @type {GameCommand|null} */ command = null) => ({ handled: true, command });
   // Browser/system shortcuts always take precedence over gameplay, including reset.
@@ -23,6 +23,19 @@ export function mapGameKey(input) {
     code === 'KeyD' || code === 'ArrowRight' ? 1 : 0;
   const up = code === 'KeyW' || code === 'ArrowUp';
   const down = code === 'KeyS' || code === 'ArrowDown';
+
+  if (mode === 'code' || mode === 'disc') {
+    if (code === 'KeyR' || code === 'KeyN') return handled(repeat ? null : {type:'reset'});
+    if (code === 'Space' || code === 'Enter')
+      return targetTag === 'BUTTON' ? ignored : handled(repeat ? null : {type:'open'});
+    if (mode === 'disc' && !insertTarget) return ignored;
+    const last = mode === 'code' ? 2 : 5;
+    if (direction) return handled(repeat ? null : {
+      type:'rotary-select', index:Math.max(0,Math.min(last,rotarySelected+direction)),
+    });
+    if (up || down) return handled(repeat ? null : {type:'rotary-adjust',delta:up?1:-1});
+    return ignored;
+  }
 
   if (mode === 'plate') {
     if (code === 'KeyR' || code === 'KeyN') return handled(repeat ? null : {type:'reset'});

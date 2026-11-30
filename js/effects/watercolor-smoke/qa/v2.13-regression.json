@@ -1,0 +1,36 @@
+{
+  "version": "2.13.0",
+  "baseline": "2.12.0",
+  "passed": true,
+  "seed": 123456,
+  "steps": 180,
+  "resolution": 384,
+  "checks": [
+    {
+      "mode": "paper",
+      "fieldsExactlyMatch": true,
+      "drawCallsBefore": 12,
+      "drawCallsAfter": 12,
+      "texturesBefore": 10,
+      "texturesAfter": 10
+    },
+    {
+      "mode": "smoke",
+      "fieldsExactlyMatch": true,
+      "drawCallsBefore": 22,
+      "drawCallsAfter": 22,
+      "texturesBefore": 13,
+      "texturesAfter": 12
+    },
+    {
+      "mode": "wash",
+      "fieldsExactlyMatch": true,
+      "drawCallsBefore": 23,
+      "drawCallsAfter": 23,
+      "texturesBefore": 13,
+      "texturesAfter": 13
+    }
+  ],
+  "memorySavedSmokeTargetBytes": 1179648,
+  "timingConclusion": "CPU/GPU timing varies across runs; no FPS gain asserted."
+}

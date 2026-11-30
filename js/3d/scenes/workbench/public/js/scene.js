@@ -13,7 +13,7 @@ import {assemblyOverheadDirection,assemblyOverheadPosition,
 import {targetGuideGeometry,shouldRebuildTargetGuide} from './key-guide.js';
 import {createFileSurfaceMaterials,createMetalShavings,FILE_BODY_SCALE,
   FILE_STEEL_CENTER_X,
-  FILE_MAX_STROKE,fileWorkingAnchor,fileStoppedAtContour,fileTouchesContour,
+  FILE_MAX_STROKE,fileWorkingAnchor,fileStoppedAtContour,fileTouchesContour,fileCuttingStrength,
   createFileSteelGeometry,
   createFileHandleGeometry,fileAxialStrokePixels,
   fallingFragmentLocalY,
@@ -21,7 +21,8 @@ import {createFileSurfaceMaterials,createMetalShavings,FILE_BODY_SCALE,
   FILE_CONTACT_DEPTH_FRONT,FILE_CONTACT_DEPTH_BACK} from './filing-effects.js';
 import {createKeyBladeGeometry,KEY_BLADE_OFFSET_Z} from './key-blade.js';
 import {zoneSurfaceSamples,createZoneFaceGeometry,createZoneRimGeometry,
-  createZoneOutlineGeometry,zoneHighlightOpacity,dirtyCutZoneIndices} from './key-zone-highlight.js';
+  createZoneOutlineGeometry,zoneHighlightOpacity,dirtyCutZoneIndices,
+  ZONE_FRONT_Z,ZONE_BACK_Z} from './key-zone-highlight.js';
 import {emptyWearProfile,normalizeWearProfile,applyWearToOutline,
   machinedTopAtX,inspectMachinedKey,splitMachinedOutlineAt} from './key-wear.js';
 import {createKeyBow} from './key-bow.js';
@@ -41,7 +42,7 @@ function makeTextLabel(THREE,text,color='#d5bd8c'){
   sprite.scale.set(.46,.18,1);return sprite;
 }
 
-export function createWorkshopScene(canvas){
+export function createWorkshopScene(canvas,{onFileRollChange=()=>{}}={}){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));
   renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
@@ -143,7 +144,8 @@ export function createWorkshopScene(canvas){
   let cutValues=[0,0,0,0],cutTargets=[...TARGET_CUTS],layout=cutLayout(4),
     wearProfile=emptyWearProfile();
   const blade=addMesh(blankRoot,
-    createKeyBladeGeometry(THREE,keyProfileSegments(cutValues,layout)[0]),mat.key,[0,0,.015]);
+    createKeyBladeGeometry(THREE,keyProfileSegments(cutValues,layout)[0]),mat.key,
+    [0,0,KEY_BLADE_OFFSET_Z]);
   const bow=createKeyBow(THREE,blankRoot,mat.key,mat.copper);
   const targetMaterial=new THREE.LineBasicMaterial({color:0xffd18a,
     transparent:true,opacity:.93,depthTest:true,depthWrite:false});
@@ -155,10 +157,13 @@ export function createWorkshopScene(canvas){
   Array.from({length:8},(_,i)=>{
     const marker=new THREE.Group();blankRoot.add(marker);
     const faceGeometry=new THREE.BufferGeometry();
-    const front=addMesh(marker,faceGeometry,mat.marker.clone(),[0,0,.114]);
+    const front=addMesh(marker,faceGeometry,mat.marker.clone(),[0,0,ZONE_FRONT_Z]);
     const back=addMesh(marker,faceGeometry,mat.marker.clone(),
-      [0,0,KEY_BLADE_OFFSET_Z-.018]);
+      [0,0,ZONE_BACK_Z]);
     const rim=addMesh(marker,new THREE.BufferGeometry(),mat.marker.clone());
+    front.material.side=THREE.FrontSide;
+    back.material.side=THREE.BackSide;
+    rim.material.side=THREE.FrontSide;
     const outline=new THREE.LineSegments(new THREE.BufferGeometry(),
       new THREE.LineBasicMaterial({color:0xffedbf,transparent:true,opacity:0,
         depthWrite:false,depthTest:true}));
@@ -201,8 +206,7 @@ export function createWorkshopScene(canvas){
   function updatePhysicalFileContact(){
     const edge=machinedTopAtX(cutValues,layout,wearProfile,fileRequestedLocalX);
     const stoppedY=fileStoppedAtContour(fileRequestedLocalY,edge);
-    fileTarget.y=THREE.MathUtils.clamp(
-      blankRoot.position.y+stoppedY*blankRoot.scale.y,-1.4,2.7);
+    fileTarget.y=blankRoot.position.y+stoppedY*blankRoot.scale.y;
   }
   function applyFileOrientation(){
     const inverted=fileOrientation==='bottom';
@@ -360,7 +364,7 @@ export function createWorkshopScene(canvas){
     refreshKey();
   }
   function rotateFile(delta){
-    fileRoll=THREE.MathUtils.euclideanModulo(fileRoll+delta+Math.PI,Math.PI*2)-Math.PI;
+    fileRoll+=Math.sign(delta)*Math.PI/4;
     return fileRoll;
   }
   function filingContact(){
@@ -412,11 +416,13 @@ export function createWorkshopScene(canvas){
     isGearMode:()=>gearStudyActive
   });
   function setFilePointer(clientX,clientY){
-    const projection=keyPointer(clientX,clientY);if(!projection)return;
+    const projection=keyPointer(clientX,clientY,
+      {front:FILE_CONTACT_DEPTH_FRONT,back:FILE_CONTACT_DEPTH_BACK});
+    if(!projection)return;
     const {point,back}=projection;
     fileRequestedLocalX=point.x;
     fileRequestedLocalY=point.y;
-    fileTarget.x=THREE.MathUtils.clamp(blankRoot.position.x+point.x*blankRoot.scale.x,-3,3);
+    fileTarget.x=blankRoot.position.x+point.x*blankRoot.scale.x;
     // The middle of the steel works at the underside of the key. Its leading
     // half travels INTO the scene behind the brass (depth-tested), while the
     // ferrule and handle remain in front of the workpiece.
@@ -563,7 +569,11 @@ export function createWorkshopScene(canvas){
       Math.PI*2)-Math.PI;
     sawRig.rotation.y+=yawDelta*.24;
     // Roll around the length of the file, exposing any of its four working faces.
-    fileBody.rotation.x+= (fileRoll-fileBody.rotation.x)*.28;
+    const rollDelta=fileRoll-fileBody.rotation.x;
+    if(Math.abs(rollDelta)>.0001){
+      fileBody.rotation.x+=rollDelta*.28;
+      onFileRollChange(fileBody.rotation.x);
+    }
     fileBody.position.x=fileWorkingAnchor()+filingMotion;
     filingMotion*=isFiling?.91:.55;
     if(fallenPiece){
@@ -609,6 +619,7 @@ export function createWorkshopScene(canvas){
   },
     setBlueprint,setCuts,setWear,setActiveCut,setFiling,
     setKeyMethod,setFileOrientation,rotateFile,filingContact,filingPulse,filingChips,
+    getFileCuttingStrength:()=>fileCuttingStrength(fileBody.rotation.x),
     setFilePointer,setFilePointerActive,fileStrokePixels,
     hitTest,pointerToolPoint,updateInstalled,setAssemblyDesign,
     setGearMode,setGearHover,getGearState,turnGear,resetGear,oilPart,

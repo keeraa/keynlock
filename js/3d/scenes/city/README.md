@@ -6,6 +6,7 @@ The seven district identifiers follow `js/data/world.js` in the main game. Distr
 
 ## Editors
 
+- `/shipyard/` — пять процедурных кораблей и лодок Кейнлока на Three.js r187; общий масштаб, вращение, ракурсы и сохранение снимка. [Модели и API](shipyard/README.md).
 - `/house-builder/` — main parametric 3D house editor (opens by default).
 - `/landmark-lab/` — special architectural models and their levels of detail.
 - `/street-lab/` — district house and block composition tests.

@@ -13,11 +13,10 @@ export const WOOD_FINISHES = Object.freeze(Object.keys(FINISHES));
 // Artist-painted masters, compressed for the game. These replace the old
 // procedural stripe-heavy washes on all visible furniture surfaces.
 export const WOOD_FINISH_ASSETS = Object.freeze({
-  walnut: new URL('./assets/wood-gouache-walnut.webp', import.meta.url).href,
-  oak: new URL('./assets/wood-gouache-oak.webp', import.meta.url).href,
-  ash: new URL('./assets/wood-gouache-ash.webp', import.meta.url).href,
-  // The Atelier's dark walnut gouache (its easels), for a darker table: one file for both.
-  dark: new URL('../../atelier/src/assets/textures/wood-walnut-gouache-v2.webp', import.meta.url).href,
+  walnut: new URL('../../../shared/materials/wood/wood-gouache-walnut.webp', import.meta.url).href,
+  oak: new URL('../../../shared/materials/wood/wood-gouache-oak.webp', import.meta.url).href,
+  ash: new URL('../../../shared/materials/wood/wood-gouache-ash.webp', import.meta.url).href,
+  dark: new URL('../../../shared/materials/wood/wood-walnut-gouache-v2.webp', import.meta.url).href,
 });
 
 const fract = x => x - Math.floor(x);

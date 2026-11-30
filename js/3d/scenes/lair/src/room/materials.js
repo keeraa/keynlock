@@ -5,7 +5,7 @@ import { atelierWallpaperSource } from '@keynlock/atelier/room-assets';
 import { t } from '../i18n.js';
 import { ROOM_CEILING_Y, ROOM_LENGTH } from '../room-layout.js';
 
-const roomWalnutSource = new URL('./assets/surfaces/walnut-floor-gouache.jpg', import.meta.url).href;
+const roomWalnutSource = new URL('../../../../shared/materials/wood/walnut-floor-gouache.jpg', import.meta.url).href;
 
 export function createMaterials() {
   const textureLoader = new THREE.TextureLoader();
@@ -22,11 +22,11 @@ export function createMaterials() {
   const walnutMap = load(WOOD_FINISH_ASSETS.walnut);
   const ashMap = load(WOOD_FINISH_ASSETS.ash);
   const oakMap = load(WOOD_FINISH_ASSETS.oak);
-  const plasterMap = load(new URL('./assets/surfaces/sand-plaster-gouache.jpg', import.meta.url).href, 1.7, 1.4);
+  const plasterMap = load(new URL('../../../../shared/materials/architecture/sand-plaster-gouache.jpg', import.meta.url).href, 1.7, 1.4);
   const ochreMap = load(atelierWallpaperSource);
   const floorMap = load(roomWalnutSource, 3.25, .17);
   const timberMap = load(roomWalnutSource);
-  const ceilingMap = load(new URL('./assets/surfaces/taupe-ceiling-gouache.jpg', import.meta.url).href, 2.2, 4);
+  const ceilingMap = load(new URL('../../../../shared/materials/architecture/taupe-ceiling-gouache.jpg', import.meta.url).href, 2.2, 4);
   const botanicalMap = makeWallpaperTexture('botanical');
   const damaskMap = makeWallpaperTexture('damask');
   for (const texture of [botanicalMap, damaskMap]) {

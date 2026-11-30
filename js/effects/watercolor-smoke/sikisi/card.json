@@ -1,0 +1,13 @@
+{
+  "id": "watercolor-smoke",
+  "kind": "effect",
+  "title": "Акварель и акварельный дым",
+  "description": "GPU-акварель на пористой бумаге, дым и цветные заливки. Палитра из семи цветов, препятствия, капли, выброс при падении. Host-injected THREE, без DOM и сетевых зависимостей. Runtime 2.13.0.",
+  "scope": ["all"],
+  "tags": ["watercolor", "smoke", "paper", "gpu", "three", "keynlock"],
+  "source": "KEYNLOCK — собственная разработка",
+  "license": "UNLICENSED — внутренний модуль KEYNLOCK, публичная лицензия не назначена",
+  "origin": "keynlock",
+  "glyph": "🎨",
+  "short": "Акварель, дым и заливки с препятствиями"
+}

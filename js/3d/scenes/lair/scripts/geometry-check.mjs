@@ -271,7 +271,7 @@ assert.equal(outlines.isEnabled(), false, 'ink outline toggle works');
 outlines.setEnabled(true);
 
 for (const name of ['wood-gouache-walnut.webp', 'wood-gouache-ash.webp', 'wood-gouache-oak.webp']) {
-  assert.ok(existsSync(new URL(`../../../workshops/alchemy/src/assets/${name}`, import.meta.url)), `${name} available`);
+  assert.ok(existsSync(new URL(`../../../shared/materials/wood/${name}`, import.meta.url)), `${name} available`);
 }
 // Window light: one function places the beams, the floor patch and the lit dust.
 assert.ok(unique('window-light-air').visible && unique('window-light-floor').visible, 'window light is on by default');

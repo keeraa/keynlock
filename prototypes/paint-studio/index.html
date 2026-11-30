@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Акварельная мастерская · KEYNLOCK</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "../menu-lab/compare/vendor/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="index.html">Мастерская цвета</a>
+      <nav aria-label="Демо">
+        <a href="index.html" aria-current="page">Акварель</a
+        ><a href="living.html">Живые картины ↗</a
+        ><a href="effects.html">Эффекты</a>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <span class="eyebrow">01 / Вода и пигмент</span>
+          <h1>Вода помнит цвет.</h1>
+        </div>
+        <p>
+          Смешивайте краски на мокром листе.<br />Дайте им высохнуть — и снова
+          добавьте воду.
+        </p>
+      </section>
+      <div class="workspace">
+        <aside class="controls" aria-label="Кисти и краска">
+          <div class="group">
+            <span class="label">Картина</span>
+            <div class="tools">
+              <select id="picture-source" aria-label="Картина для акварели">
+                <option value="ART-0004">Ван Гог · Большие платаны</option>
+                <option value="ART-0005">Моне · Кувшинки</option>
+                <option value="ART-0050">Ван Гог · Аделина Раву</option>
+              </select>
+              <label class="upload" for="picture-file">Загрузить свою</label>
+              <input
+                id="picture-file"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Загрузить картину для акварели"
+              />
+              <button id="picture-start" class="primary">
+                Нарисовать акварелью
+              </button>
+            </div>
+            <label class="check">
+              <input
+                id="picture-original"
+                type="checkbox"
+                aria-controls="picture-preview"
+                disabled
+              />
+              Показать оригинал
+            </label>
+            <p class="hint" style="margin-top: 8px">Рисование начнётся на чистом листе.</p>
+          </div>
+          <div class="group">
+            <span class="label">Инструмент</span>
+            <div class="tools">
+              <button data-tool="paint" aria-pressed="true">Краска</button
+              ><button data-tool="water" aria-pressed="false">Вода</button
+              ><button data-tool="mist" aria-pressed="false">Туман</button
+              ><button data-tool="lift" aria-pressed="false">Снять цвет</button
+              ><button data-tool="spray" aria-pressed="false">Брызги</button>
+            </div>
+            <label class="range"
+              >Кисть
+              <select id="brush">
+                <option value="round">Круглая</option>
+                <option value="wash">Мягкая заливочная</option>
+                <option value="flat">Плоская</option>
+              </select></label
+            >
+            <div id="spray-settings" hidden>
+              <label class="range"
+                >Крупные капли<input
+                  id="drop-size"
+                  type="range"
+                  min="2"
+                  max="20"
+                  value="6" /></label
+              ><label class="range"
+                >Количество капель<input
+                  id="drop-count"
+                  type="range"
+                  min="4"
+                  max="45"
+                  value="18" /></label
+              ><label class="range"
+                >Разброс<input
+                  id="drop-spread"
+                  type="range"
+                  min="20"
+                  max="160"
+                  value="40"
+              /></label>
+            </div>
+            <label class="range" id="brush-size"
+              >Размер кисти <output id="size-out">28</output
+              ><input
+                id="size"
+                aria-label="Размер кисти"
+                type="range"
+                min="6"
+                max="90"
+                value="28"
+            /></label>
+          </div>
+          <div class="group">
+            <span class="label">Палитра</span>
+            <div class="palette" id="palette"></div>
+            <label class="range"
+              >Пигмент <output id="strength-out">65%</output
+              ><input
+                id="strength"
+                aria-label="Количество пигмента"
+                type="range"
+                min="10"
+                max="150"
+                value="65" /></label
+            ><label class="range"
+              >Вода в кисти <output id="water-out">85%</output
+              ><input
+                id="water"
+                aria-label="Вода в кисти"
+                type="range"
+                min="0"
+                max="180"
+                value="85"
+            /></label>
+          </div>
+          <div class="group">
+            <span class="label">Бумага</span
+            ><label class="check"
+              ><input id="wet" type="checkbox" />Показать влажность</label
+            >
+            <div class="actions">
+              <button id="dry" class="small">Высушить</button
+              ><button id="clear" class="small">Чистый лист</button>
+            </div>
+          </div>
+          <div class="group">
+            <button id="example">Пример смешивания</button>
+            <p class="hint" style="margin-top: 12px">
+              Ведите кистью с зажатой мышью или пальцем. Для повторного
+              смачивания выберите «Вода» и пройдите по высохшей краске.
+            </p>
+          </div>
+        </aside>
+        <section class="sheet-wrap" aria-label="Лист для рисования">
+          <div class="sheet" id="sheet">
+            <canvas aria-label="Акварельный лист"></canvas>
+            <div class="picture-preview" id="picture-preview" hidden>
+              <img alt="Оригинал картины" />
+            </div>
+          </div>
+          <div class="sheet-footer">
+            <span id="status" role="status">Готовим бумагу…</span
+            ><span>Смешение / впитывание / вода</span>
+          </div>
+          <p id="error" class="notice" role="alert"></p>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <span>KEYNLOCK · экспериментальная мастерская</span
+      ><a href="../../docs/paint-experiments.md">О демо и источниках</a>
+    </footer>
+    <script type="module" src="watercolor.js"></script>
+  </body>
+</html>

@@ -5,9 +5,25 @@ import {keynlockCoastCrossesTile} from './keynlock-geography.js';
 // canals and hills. The lowered waterbed needs 6-metre coastal cells: at 12 m,
 // one shoreline vertex can pull an entire triangle down into a pointed cliff.
 const COLUMNS=110,ROWS=75,CELL=24,MAX_QUADS=34000;
+export const TERRAIN_CHUNK_CELLS=12;
 const WIDTH=LANDSCAPE_BOUNDS.width,DEPTH=LANDSCAPE_BOUNDS.depth;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const index=(x,z)=>z*COLUMNS+x;
+
+// Ground, paving and stitched edges ask for the same height samples many times.
+// Share them for one rebuild only, since foundations and terrain can change.
+export function createTerrainMeshSamplers(terrain){
+  const rows=new Map();
+  function ground(x,z){
+    let row=rows.get(z);
+    if(!row){row=new Map();rows.set(z,row);}
+    let height=row.get(x);
+    if(height===undefined){height=terrain.heightAt(x,z);row.set(x,height);}
+    return height;
+  }
+  const road=(x,z)=>terrain.roadHeightFromGround(x,z,ground(x,z));
+  return {ground,road,clear:()=>rows.clear()};
+}
 
 export function terrainSubdivisionStats(landscape={}){
   const levels=new Uint8Array(COLUMNS*ROWS);levels.fill(1);
@@ -59,8 +75,13 @@ export function terrainSubdivisionStats(landscape={}){
 }
 
 export function createTerrainMeshGeometry(THREE,landscape={}){
-  const profile=terrainSubdivisionStats(landscape),positions=[],uvs=[],indices=[],stitches=[];
-  for(let tileZ=0;tileZ<ROWS;tileZ++)for(let tileX=0;tileX<COLUMNS;tileX++){
+  return createChunkGeometry(THREE,terrainSubdivisionStats(landscape),
+    {startX:0,startZ:0,endX:COLUMNS,endZ:ROWS});
+}
+
+function createChunkGeometry(THREE,profile,{startX,startZ,endX,endZ}){
+  const positions=[],uvs=[],indices=[],stitches=[];
+  for(let tileZ=startZ;tileZ<endZ;tileZ++)for(let tileX=startX;tileX<endX;tileX++){
     const subdivisions=profile.levels[index(tileX,tileZ)];
     const west=tileX?profile.levels[index(tileX-1,tileZ)]:subdivisions;
     const east=tileX<COLUMNS-1?profile.levels[index(tileX+1,tileZ)]:subdivisions;
@@ -101,7 +122,7 @@ export function createTerrainMeshGeometry(THREE,landscape={}){
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
   geometry.setIndex(indices);
   geometry.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(positions.length),3));
-  geometry.userData.terrainStats={triangles:profile.triangles,activeTiles:profile.activeTiles};
+  geometry.userData.terrainStats={triangles:indices.length/3,activeTiles:profile.activeTiles};
   geometry.userData.terrainStitches=stitches;
   return geometry;
 }
@@ -149,8 +170,20 @@ export function updateTerrainMeshGeometry(geometry,heightAt,{regions=null}={}){
 // The river/hill topology only changes when the landscape is edited. Buildings
 // move much more often: refresh their foundation heights in the existing GPU
 // buffers instead of rebuilding the whole triangulation each drag frame.
-export function createTerrainMeshUpdater(THREE){
-  let geometry=createTerrainMeshGeometry(THREE),lastTerrainKey=null,lastPads=null;
+const overlaps=(a,b)=>a.minX<=b.maxX&&a.maxX>=b.minX&&a.minZ<=b.maxZ&&a.maxZ>=b.minZ;
+
+export function createTerrainMeshUpdater(THREE,{chunkCells=COLUMNS}={}){
+  let lastTerrainKey=null,lastPads=null,profile;
+  const chunks=[];
+  for(let startZ=0;startZ<ROWS;startZ+=chunkCells){
+    for(let startX=0;startX<COLUMNS;startX+=chunkCells){
+      const endX=Math.min(startX+chunkCells,COLUMNS),endZ=Math.min(startZ+chunkCells,ROWS);
+      chunks.push({startX,startZ,endX,endZ,geometry:null,bounds:{
+        minX:startX*CELL-WIDTH/2,maxX:endX*CELL-WIDTH/2,
+        minZ:DEPTH/2-endZ*CELL,maxZ:DEPTH/2-startZ*CELL,
+      }});
+    }
+  }
   const padRegion=building=>{
     const c=Math.abs(Math.cos(building.rotation||0)),s=Math.abs(Math.sin(building.rotation||0));
     const halfX=((building.width||0)*c+(building.depth||0)*s)/2+4;
@@ -163,29 +196,42 @@ export function createTerrainMeshUpdater(THREE){
     region:padRegion(building),
   }]));
   return {
-    get geometry(){return geometry;},
-    update(landscape,heightAt,buildings){
+    chunks,
+    get profile(){return profile;},
+    update(landscape,heightAt,buildings,{coverage=null,subdivision=null}={}){
       // Bridges change the network and paving, but not the shape of the soil.
       // Only edits to streams/hills change terrain tessellation.
       const terrainKey=JSON.stringify([landscape.rivers||[],landscape.hills||[]]);
       const pads=buildings?padsFor(buildings):null;
-      if(lastTerrainKey!==terrainKey){
-        const next=createTerrainMeshGeometry(THREE,landscape);
-        updateTerrainMeshGeometry(next,heightAt);
-        geometry.dispose();geometry=next;lastTerrainKey=terrainKey;
-      }else if(!pads||!lastPads){
-        updateTerrainMeshGeometry(geometry,heightAt);
-      }else{
+      const changed=lastTerrainKey!==terrainKey;
+      if(changed)profile=subdivision||terrainSubdivisionStats(landscape);
+      let dirty=null;
+      if(!changed&&pads&&lastPads){
         const regions=[];
         for(const [id,pad] of lastPads)if(pads.get(id)?.key!==pad.key)regions.push(pad.region);
         for(const [id,pad] of pads)if(lastPads.get(id)?.key!==pad.key)regions.push(pad.region);
-        if(regions.length)updateTerrainMeshGeometry(geometry,heightAt,
-          regions.length>12?{}:{regions});
-        else geometry.userData.lastUpdatedVertices=0;
+        if(regions.length<=12)dirty=regions;
       }
+      for(const chunk of chunks){
+        const visible=!coverage||coverage.some(region=>overlaps(chunk.bounds,region));
+        if(changed||!visible){
+          chunk.geometry?.dispose();
+          chunk.geometry=null;
+        }
+        if(!chunk.geometry){
+          if(!visible)continue;
+          chunk.geometry=createChunkGeometry(THREE,profile,chunk);
+          updateTerrainMeshGeometry(chunk.geometry,heightAt);
+          continue;
+        }
+        const regions=dirty?.filter(region=>overlaps(chunk.bounds,region));
+        if(regions?.length===0)chunk.geometry.userData.lastUpdatedVertices=0;
+        else updateTerrainMeshGeometry(chunk.geometry,heightAt,{regions});
+      }
+      lastTerrainKey=terrainKey;
       lastPads=pads;
-      return geometry;
+      return chunks[0].geometry;
     },
-    dispose(){geometry.dispose();},
+    dispose(){for(const chunk of chunks)chunk.geometry?.dispose();},
   };
 }

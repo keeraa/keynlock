@@ -32,6 +32,14 @@ jobs:
         run: |
           npm --prefix js/3d/scenes/city run test:game-map
           node js/3d/scenes/city/shipyard/model-check.mjs
+      - name: Verify the standalone Sites build
+        run: |
+          checkout="$RUNNER_TEMP/keynlock-city-site"
+          mkdir -p "$checkout"
+          git archive "HEAD:js/3d/scenes/city" | tar -x -C "$checkout"
+          npm --prefix "$checkout" run check
+          npm --prefix "$checkout" run test:house-module
+          npm --prefix "$checkout" run build
       - name: Install browser dependencies
         run: |
           npm --prefix js/3d ci --no-audit --no-fund

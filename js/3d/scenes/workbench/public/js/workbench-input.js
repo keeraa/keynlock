@@ -38,7 +38,7 @@ function cancelFiling(){
   const wasFiling=state.filing||state.spaceFiling;
   const pointerId=state.filingPointer;
   state.filing=false;state.spaceFiling=false;state.filingPointer=undefined;
-  scene.setFiling(false);
+  scene.setFiling?.(false);
   if(pointerId!==undefined)releaseCapture(pointerId);
   // Cuts are applied during the gesture; persist them even without pointerup/keyup.
   if(wasFiling)save();

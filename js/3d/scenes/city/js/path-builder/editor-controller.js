@@ -1,7 +1,7 @@
 import {validateBuildingPlacement} from '../navigation/path-layout.js';
 import {createRoadRecalculation} from './road-recalculation.js';
 import {simplifyRiverPoints} from './river-brush.js';
-import {MODEL_TYPES} from './model-types.js';
+import {MODEL_TYPES,referenceFootprint} from './model-types.js';
 import {normalizeHouseConfig} from '../../modules/house-builder/index.js';
 import {resolveGroundSettings} from './ground-art.js';
 import {MAX_BUILDINGS,normalizeHouseAtmosphere,loadBuildings,saveBuildings,loadGround,saveGround,
@@ -13,22 +13,23 @@ import {normalizeLandscape,landscapePlacementCheck,riverIntersectsBuildings,
 import {createEditorHistory} from './editor-history.js';
 import {addAutomaticRiverBridges} from './auto-bridges.js';
 import {addAutomaticChannelBridges} from './auto-channel-bridges.js';
+import {starterCity,starterCityStreets,STARTER_CITY_BRIDGE_PAIRS} from './starter-city.js';
+import {citySquares,starterCityTrees} from './city-places.js';
 
-const demo=()=>[
-  {id:'sample-a',type:'house',x:-33,z:-7,rotation:0},
-  {id:'sample-b',type:'townhouse',x:-13,z:16,rotation:Math.PI},
-  {id:'sample-c',type:'workshop',x:22,z:16,rotation:0},
-  {id:'sample-d',type:'church',x:13,z:-19,rotation:0},
-  {id:'sample-e',type:'house',x:-34,z:20,rotation:Math.PI/2},
-];
 const clone=items=>items.map(item=>({...item}));
 // Owns map state and editing commands. The view and the 2D/3D scene are adapters.
 export function createMapEditor({view,storage,planner,
   requestFrame=callback=>globalThis.requestAnimationFrame(callback),
   cancelFrame=id=>globalThis.cancelAnimationFrame(id),
 }){
-  let buildings=loadBuildings(demo,storage),selected=null,tool=null,terrainTool=null,layout=null,spatial=[];
   let {landscape,checkInitialGroves}=loadLandscape(storage);
+  const cityForTerrain=()=>starterCity().filter(building=>landscapePlacementCheck(landscape,{
+    ...building,...referenceFootprint(building.type,building.config),
+  }).valid);
+  let buildings=loadBuildings(cityForTerrain,storage),selected=null,tool=null,terrainTool=null,layout=null,spatial=[];
+  if(checkInitialGroves&&buildings.some(building=>building.id==='city-port-warehouse')){
+    landscape=normalizeLandscape({...landscape,trees:[...landscape.trees,...starterCityTrees()]});
+  }
   let groundSettings=loadGround(storage);
   let pavingMode=loadPavingMode(storage)||'auto',pathsVisible=true;
   let houseDraft=null,houseAtmosphereDraft=null;
@@ -101,12 +102,12 @@ export function createMapEditor({view,storage,planner,
     spatial=scene.syncBuildings(buildings);
     if(autoBridges){
       landscape=addAutomaticRiverBridges(landscape,spatial,layout?.paths||[]);
-      landscape=addAutomaticChannelBridges(landscape,spatial);
+      landscape=addAutomaticChannelBridges(landscape,spatial,STARTER_CITY_BRIDGE_PAIRS);
     }
     scene.setLandscapePlan(landscape,spatial);
     scene.setPavingStyle(pavingMode);
     if(save){persist();persistLandscape();}
-    roads.recalculate(spatial,{landscape,animate,save});
+    roads.recalculate(spatial,{landscape,streets:starterCityStreets(spatial,landscape),animate,save});
   }
   function applyRoadLayout(next,{animate,save}){
     if(checkInitialGroves){
@@ -119,6 +120,8 @@ export function createMapEditor({view,storage,planner,
       checkInitialGroves=false;
       if(save)persistLandscape();
     }
+    const squares=citySquares(spatial,landscape);
+    if(squares.length)next={...next,plazas:[...next.plazas,...squares]};
     scene.setGroundPlan(spatial,next,groundSettings,pavingMode,landscape);
     scene.setPathPlan(next,{animate,landscape});
     scene.setPathsVisible(pathsVisible);
@@ -358,23 +361,32 @@ export function createMapEditor({view,storage,planner,
     scheduleGround();
   }
   return {
-    start(nextScene,{pathsVisible:showPaths=true}={}){
+    start(nextScene,{pathsVisible:showPaths=true,initialView='overview'}={}){
       scene=nextScene;
       pathsVisible=showPaths;
       view.ground(groundSettings);view.paving(pavingMode);
       rebuild({autoBridges:true});
+      scene.setView(initialView);
     },
     isValid,place,move,endMove,cancelMove,setSelected,landscapeStroke,landscapeAction,eraseBridge,
     loadLandscapeDemo,clearLandscape,plantGrove,clearTrees,rotate,remove,undo,redo,download,
     setPaving,setGroundDistrict,setGroundValue,setHouseDraft,
     toggleBuildingTool(type){setTool(tool===type?null:type);},
     setTerrainTool,
-    loadDemo(){replace(demo());toast('Пример застройки загружен');},
+    loadDemo(){
+      replace(cityForTerrain());
+      scene.setView('overview');
+      toast('Кварталы Кийенлока загружены. Можно отменить действие.');
+    },
     clearMap(){if(buildings.length){replace([]);toast('Участок очищен. Можно отменить действие.');}},
     exitTool(){setTool(null);},
     setPathsVisible(value){pathsVisible=value;scene?.setPathsVisible(value);},
     setGridVisible(value){scene?.setGridVisible(value);},
     setView(value){scene?.setView(value);},
+    focusPlace(id){
+      const building=buildings.find(item=>item.id===id);
+      if(building)scene?.setView('perspective',building);
+    },
     setActive(value){scene?.setActive(value);},
     dispose(){
       roads.dispose();

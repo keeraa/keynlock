@@ -33,7 +33,7 @@ export function createKeyMode({state,scene,$,query,listen,save,toast,feedback,
     $('cutCaption').textContent=state.keyMethod==='soap'?'ПО СЛЕПКУ':
       state.keyMethod==='imprint'?'ПО СХЕМЕ':'ФАКТ / ЧЕРТЁЖ';
     $('filingNote').textContent=manual?
-      'Выпиливайте профиль на глаз. Автодоводка отключена; результат покажет проверка ключа.':
+      'Выпиливайте профиль на глаз. Автодоводка отключена. О перепиле или поломке сообщит уведомление.':
       'На 95% паз автоматически совпадает с чертежом. Дальнейшие движения углубляют его: можно перепилить ключ насквозь.';
     query('[data-key-method]').forEach(button=>{
       const active=button.dataset.keyMethod===state.keyMethod;
@@ -55,8 +55,8 @@ export function createKeyMode({state,scene,$,query,listen,save,toast,feedback,
       button.setAttribute('aria-pressed',String(active));
     });
     $('keyToolInstruction').textContent=orientation==='bottom'?
-      'Зубцы направлены вниз. Ведите середину насечки под ключом: стержень уходит за него. ЛКМ + движение вдоль оси — пилить; Q / E — поворот.':
-      'Зубцы направлены вверх. Ведите середину насечки по зубцам: стержень уходит за ключ. ЛКМ + движение вдоль оси — пилить; Q / E — поворот.';
+      'Зубцы направлены вниз. Ведите середину насечки под ключом: стержень уходит за него. ЛКМ + движение вдоль оси — пилить; Q / E — поворот влево / вправо.':
+      'Зубцы направлены вверх. Ведите середину насечки по зубцам: стержень уходит за ключ. ЛКМ + движение вдоль оси — пилить; Q / E — поворот влево / вправо.';
     if(state.mode==='key')$('sceneDescription').textContent=getDescription();
     save();
   }
@@ -97,7 +97,7 @@ export function createKeyMode({state,scene,$,query,listen,save,toast,feedback,
     const inspection=describeKeyInspection(result,state.targets,state.keyMethod);
     state.keyInspection=inspection;
     if(inspection.tooth>=0)selectCut(inspection.tooth);
-    renderCuts();toast(inspection.message);
+    renderCuts();toast(inspection.message,{damage:result.overshot||result.extraOvercut||result.brokenAt>=0});
   });
   query('[data-key-method]').forEach(button=>listen(button,'click',
     ()=>setKeyMethod(button.dataset.keyMethod)));

@@ -41,7 +41,7 @@ export function createGeometryPrimitives({ THREE, RoundedBoxGeometry, addMesh, s
     uv.needsUpdate=true;
     return geometry;
   }
-  function capsulePin(parent,length,r,x,y,z,mt,pinIndex=0) {
+  function makeKeyPinGeometry(length,r,pinIndex) {
     // The visible lower key pin retains its rounded tip and photographic finish.
     const profile=[];
     for(let i=0;i<=10;i++){
@@ -49,10 +49,9 @@ export function createGeometryPrimitives({ THREE, RoundedBoxGeometry, addMesh, s
       profile.push(new THREE.Vector2(r*Math.cos(a),-length/2+r+r*Math.sin(a)));
     }
     profile.push(new THREE.Vector2(r,length/2),new THREE.Vector2(0,length/2));
-    const geometry=finishPinUV(new THREE.LatheGeometry(profile,40),length,pinIndex);
-    return addMesh(parent,geometry,mt,[x,y,z]);
+    return finishPinUV(new THREE.LatheGeometry(profile,40),length,pinIndex);
   }
-  function driverPin(parent,length,r,x,y,z,mt,pinIndex=0){
+  function makeDriverPinGeometry(length,r,pinIndex){
     // Flat mating faces form a real shear split. The small edge chamfers
     // retain the silhouette of the original uninterrupted copper pin.
     const bevel=.009;
@@ -64,8 +63,7 @@ export function createGeometryPrimitives({ THREE, RoundedBoxGeometry, addMesh, s
       new THREE.Vector2(r-bevel*.45,length/2),
       new THREE.Vector2(0,length/2)
     ];
-    const geometry=finishPinUV(new THREE.LatheGeometry(profile,40),length,pinIndex);
-    return addMesh(parent,geometry,mt,[x,y,z]);
+    return finishPinUV(new THREE.LatheGeometry(profile,40),length,pinIndex);
   }
   function ring(parent,r,tube,x,y,z,mt,axis='z') {
     const g=cachedGeometry(torusGeometryCache,`${r}|${tube}`,
@@ -114,5 +112,5 @@ export function createGeometryPrimitives({ THREE, RoundedBoxGeometry, addMesh, s
     });
     return addMesh(parent,g,springMaterial);
   }
-  return { box, cyl, capsulePin, driverPin, ring, rod, moveArticulatedRod, moveTelescopicRod, makeSpring };
+  return { box, cyl, makeKeyPinGeometry, makeDriverPinGeometry, ring, rod, moveArticulatedRod, moveTelescopicRod, makeSpring };
 }

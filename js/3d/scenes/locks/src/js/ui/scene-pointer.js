@@ -1,9 +1,9 @@
-// Scene hit testing and inspection; no ownership of lock mechanics.
+// Scene hit testing for clicks; no ownership of lock mechanics.
 import {isPlugBoreOpening} from '../geometry/pin-bores.js';
-export function createScenePointerInteractions({THREE,$,canvas,camera,raycastables,inspectionWindow,
+export function createScenePointerInteractions({THREE,canvas,camera,raycastables,inspectionWindow,
   mat,plugSurface,plugSideReveal,plugCutStart,plugCutEnd,getPinPuzzle,getPinXs,
-  pinStacks,state,dispatch,shacklePivot,status,window}) {
-  const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2(),tooltip=$('tooltip');
+  pinStacks,state,dispatch,shacklePivot,status}) {
+  const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
   let pointerStart=null,dragged=false;
   function findTarget(event){
     const r=canvas.getBoundingClientRect();
@@ -24,21 +24,17 @@ export function createScenePointerInteractions({THREE,$,canvas,camera,raycastabl
     return null;
   }
   function isVisibleTree(o){let a=o;while(a){if(a.visible===false)return false;a=a.parent;}return true;}
-  canvas.addEventListener('pointerdown',e=>{pointerStart={x:e.clientX,y:e.clientY};dragged=false;tooltip.style.display='none';});
+  canvas.addEventListener('pointerdown',e=>{pointerStart={x:e.clientX,y:e.clientY};dragged=false;});
   canvas.addEventListener('pointermove',e=>{
     if(pointerStart&&Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y)>4)dragged=true;
-    if(e.buttons!==0)return;
-    const obj=findTarget(e);
-    if(obj&&obj.userData.partName){
-      tooltip.textContent=obj.userData.partName+(obj.userData.partDescription?' · '+obj.userData.partDescription:'');
-      tooltip.style.display='block';tooltip.style.left=Math.min(window.innerWidth-330,e.clientX+15)+'px';
-      tooltip.style.top=Math.min(window.innerHeight-70,e.clientY+17)+'px';
-      canvas.style.cursor='help';
-    }else{tooltip.style.display='none';canvas.style.cursor='grab';}
   });
   canvas.addEventListener('pointerup',e=>{
     if(!dragged&&pointerStart){
       const obj=findTarget(e);
+      if ((state.mode==='code'||state.mode==='disc') && Number.isInteger(obj?.userData.rotaryIndex)) {
+        dispatch({type:'rotary-select',index:obj.userData.rotaryIndex},{source:'scene'});
+        pointerStart=null;return;
+      }
       if(state.mode==='plate'&&Number.isInteger(obj?.userData.plateIndex)){
         dispatch({type:'plate-select',index:obj.userData.plateIndex},{source:'scene'});
         pointerStart=null;return;
@@ -55,7 +51,7 @@ export function createScenePointerInteractions({THREE,$,canvas,camera,raycastabl
     }
     pointerStart=null;
   });
-  canvas.addEventListener('pointerleave',()=>{pointerStart=null;tooltip.style.display='none';});
-  return {raycaster,pointer,isVisibleTree,tooltip,
+  canvas.addEventListener('pointerleave',()=>{pointerStart=null;});
+  return {raycaster,pointer,isVisibleTree,
     cancelPointerClick:()=>{pointerStart=null;}};
 }

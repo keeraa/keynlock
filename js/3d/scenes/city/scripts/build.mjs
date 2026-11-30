@@ -12,7 +12,7 @@ await mirrorRendering(new URL('../vendor/shared-rendering/',import.meta.url));
 // dist/ is reproducible output, so stale assets cannot survive a rebuild.
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
-for(const item of ['index.html','css','js','vendor','modules','house-builder','street-lab','landmark-lab','path-builder']) {
+for(const item of ['index.html','css','js','vendor','modules','house-builder','street-lab','landmark-lab','path-builder','shipyard']) {
   await cp(resolve(root,item),resolve(output,item),{recursive:true,force:true});
 }
 await mkdir(resolve(output,'assets'),{recursive:true});

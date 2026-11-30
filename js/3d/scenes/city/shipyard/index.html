@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#e6e4d9">
+  <title>Верфь · KEYNLOCK</title>
+  <link rel="icon" type="image/png" href="./assets/keynlock-flag.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"../vendor/three.js"}}</script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="../house-builder/"><span class="brand-icon">⚿</span> KEYNLOCK <span class="brand-divider"></span><small>МИР В ДЕТАЛЯХ</small></a><nav><a href="../path-builder/">Город</a><a href="../landmark-lab/">Архитектура</a><span aria-current="page">Верфь</span></nav><span class="edition">ПОРТОВЫЕ ЭТЮДЫ / № 05</span></header>
+  <main>
+    <aside class="catalogue">
+      <div class="intro"><span class="eyebrow">КЕЙНЛОК · МОРСКОЕ СОБРАНИЕ</span><h1>Тихая<br><em>гавань.</em></h1><p>Пять судов одного города.<br>От рыбацких сетей до дальних берегов.</p></div>
+      <div class="list-heading"><span>СУДОВОЙ РЕЕСТР</span><span>01—05</span></div>
+      <div id="vessels" class="vessel-list" role="group" aria-label="Выбор судна"></div>
+      <button class="fleet-button" id="fleet" aria-pressed="false"><span>☷</span> Вся флотилия <span>↗</span></button>
+      <div class="lod-panel" aria-label="Уровни детализации">
+        <div class="list-heading"><span>ДЕТАЛИЗАЦИЯ · LOD</span><span id="lodCurrent">Подготовка…</span></div>
+        <div class="lod-modes" role="group" aria-label="Режим детализации"><button data-lod="auto" aria-pressed="true">Авто</button><button data-lod="high" aria-pressed="false">Ближний</button><button data-lod="medium" aria-pressed="false">Средний</button><button data-lod="low" aria-pressed="false">Дальний</button></div>
+        <div class="lod-metrics"><span id="lodTriangles">— треуг.</span><span id="lodMemory" title="Общие буферы геометрии трёх уровней; текстуры и тени не включены">— МиБ · все LOD</span></div>
+      </div>
+      <div class="catalogue-foot"><span class="compass">✧</span><p>Дерево, соль и медь.<br>У каждого борта — своя история.</p></div>
+    </aside>
+    <section id="stage" class="stage" aria-label="Трёхмерная верфь">
+      <canvas id="canvas" aria-label="Модель корабля. Перетаскивайте для вращения, используйте колесо для приближения."></canvas>
+      <div class="stage-top"><span><i></i> ИНТЕРАКТИВНЫЙ ЭТЮД</span><span id="index">03 / 05</span></div>
+      <div class="stage-title"><span class="eyebrow" id="category"></span><h2 id="name"></h2><p id="subtitle"></p></div>
+      <div class="stage-tools"><button id="motion" aria-pressed="true" title="Включить или выключить движение воды и качку">≈ <span>Живая вода</span></button><button id="rotate" aria-pressed="false" title="Автоматическое вращение">⟳ <span>Вращение</span></button><button id="capture" title="Сохранить изображение">↓ <span>Снимок</span></button></div>
+      <div class="stage-bottom"><div class="views" role="group" aria-label="Ракурс"><button data-view="perspective" class="active" aria-pressed="true">¾</button><button data-view="side" aria-pressed="false">Борт</button><button data-view="bow" aria-pressed="false">Нос</button><button data-view="top" aria-pressed="false">План</button></div><span class="mouse-hint">ВРАЩАЙТЕ МЫШЬЮ · ПРИБЛИЖАЙТЕ КОЛЕСОМ</span><span class="north">N ↑</span></div>
+      <div id="stageLoading" class="stage-loading" role="status" hidden>Подготавливаем судно…</div>
+      <div class="error" id="error" hidden role="alert">Не удалось запустить 3D. Для верфи нужен браузер с WebGL 2.</div>
+    </section>
+    <aside class="passport"><span class="eyebrow">ИЗ ПОРТОВОГО АРХИВА</span><div class="plate-number" id="plate">III</div><h3 id="type"></h3><p class="story" id="story"></p><div class="rule"></div><dl><div><dt>Длина корпуса</dt><dd id="length"></dd></div><div><dt>Ширина</dt><dd id="beam"></dd></div><div><dt>Движитель</dt><dd id="propulsion"></dd></div><div><dt>Приписка</dt><dd id="district"></dd></div></dl><div class="detail-note"><span class="eyebrow">ПРИМЕТЫ СУДНА</span><p id="details"></p></div><div class="passport-foot"><span class="seal">⚿</span><span>ВЕРФИ КЕЙНЛОКА<br><small>ПЯТЬ АВТОРСКИХ КОНЦЕПТОВ</small></span></div></aside>
+  </main>
+  <footer><span>KEYNLOCK <b> / </b> ВЕРФЬ И ГОРОД</span><span id="status" aria-live="polite">Подготавливаем суда…</span><span>THREE.JS <b>R187</b></span></footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

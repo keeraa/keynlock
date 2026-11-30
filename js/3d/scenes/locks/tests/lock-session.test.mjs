@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLockState } from '../src/js/state/lock-state.js';
 import { createLockSession } from '../src/js/gameplay/lock-session.js';
+import { createLockPresentation } from '../src/js/ui/lock-presentation.js';
 import { modeDetails } from '../src/js/gameplay/modes.js';
 import { createPlatePuzzle } from '../src/js/gameplay/plate-rules.js';
 
@@ -23,7 +24,7 @@ function fixture() {
   const platePuzzle = createPlatePuzzle(() => .37);
   platePuzzle.reset();
   const pinKey = { blade: { geometry: { dispose() { calls.push('disposeGeometry'); } } }, rig: {} };
-  const session = createLockSession({ $, document, state, modeDetails,
+  const session = createLockSession({ state, modeDetails, showMode:createLockPresentation({$,document}).showMode,
     mechanismRegistry: { activate: name => calls.push(`activate:${name}`),
       reset: name => calls.push(`reset:${name}`) },
     getPinPuzzle: () => puzzle, setPinPuzzle: value => { puzzle = value; },
@@ -49,7 +50,6 @@ function fixture() {
 
 test('mode session activates the matching mechanism and restores free state', () => {
   const f = fixture();
-  f.$('pinPuzzleSelect').value = 'free';
   f.state.picking = true; f.state.turnP = .9;
   f.session.setMode('disc');
   assert.equal(f.state.mode, 'disc');
@@ -57,7 +57,7 @@ test('mode session activates the matching mechanism and restores free state', ()
   assert.equal(f.state.picking, false);
   assert.ok(f.calls.includes('activate:disc'));
   assert.equal(f.$('pinGamesSection').style.display, 'none');
-  f.$('pinPuzzleSelect').value = 'classic';
+  f.state.pinSetup={type:'classic',level:2};
   f.session.setMode('pin');
   assert.deepEqual(f.puzzle(), { type: 'classic', level: 2 });
   f.session.reset();
@@ -120,6 +120,7 @@ test('five or six plate strips still require every one of their pegs at the four
 
 test('unlocking remains gated by insertion and the active puzzle objective', () => {
   const f = fixture();
+  f.state.picking = false;
   f.session.attemptShackleOpen();
   assert.equal(f.state.turnTarget, 0);
   assert.equal(f.state.unlockTarget, 0);

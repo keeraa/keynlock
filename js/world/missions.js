@@ -158,8 +158,7 @@
       node.setAttribute('aria-label',missionLabel(place));
       node.setAttribute('aria-expanded',String(id===selectedMapMission));
       node.setAttribute('aria-controls','mapMissionCard');
-      node.style.setProperty('--mx',`${place.x}%`);
-      node.style.setProperty('--my',`${place.y}%`);
+      worldMapViewport.placeAnchor(node,place.x,place.y);
       const icon=document.createElement('img');
       icon.className='mapMissionIcon';
       icon.src=place.icon;
@@ -191,7 +190,7 @@
     renderWorldMap();
     if(id){
       const node=document.querySelector(`.missionNode[data-location="${id}"]`);
-      node?.scrollIntoView({block:'nearest',inline:'nearest'});
+      worldMapViewport.reveal(node);
       document.querySelector('#mapMissionCard').scrollTop=0;
     }
   }

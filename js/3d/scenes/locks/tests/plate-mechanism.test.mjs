@@ -6,7 +6,7 @@ import { createSeededRandom } from '../src/js/runtime/scenario-model.js';
 import { createPlatePuzzle, PLATE_COUNT, PLATE_MIN_COUNT, PLATE_MAX_COUNT,
   PLATE_POSITIONS, PLATE_TARGET } from
   '../src/js/gameplay/plate-rules.js';
-import { PLATE_SYMBOLS, plateSymbolSvg, PLATE_SYMBOL_TO_WRENCH,
+import { PLATE_SYMBOLS, PLATE_SYMBOL_TO_WRENCH,
   WRENCH_TO_PLATE_SYMBOL, WRENCH_PICKER_ORDER } from '../src/js/mechanisms/plate-symbols.js';
 import { buildPlateMechanism, createPlateBodyGeometry, PLATE_FRONT_OFFSET_Z,
   plateRowY, plateFrameScale, PLATE_HOLE_STEP, PLATE_ROW_STEP } from '../src/js/mechanisms/plate-lock.js';
@@ -109,8 +109,6 @@ test('all five etched symbols can be rendered identically on plates and tools', 
     'the original five tool marks are the only valid plate motifs');
   for (let i = 0; i < PLATE_SYMBOLS.length; i++) {
     assert.ok(PLATE_SYMBOLS[i].strokes.length > 0);
-    assert.match(plateSymbolSvg(i), /<svg/);
-    assert.match(plateSymbolSvg(i), /<polyline/);
   }
   assert.deepEqual(PLATE_SYMBOL_TO_WRENCH,[2,0,3,4,1]);
   assert.deepEqual(WRENCH_TO_PLATE_SYMBOL,[1,4,0,2,3]);

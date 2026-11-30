@@ -1,14 +1,45 @@
-.mapTopHud{display:flex;z-index:1320;pointer-events:none;}
-.mapTopHud .screenTopHudClose{pointer-events:auto;}
-/* A single map surface keeps artwork and location coordinates in sync.
-   Cover the viewport without distortion; native scrolling exposes the rest. */
-.worldMapScreen{position:fixed;inset:0;z-index:1200;display:block;padding:0;overflow:hidden;background:#d5c39e;}
+.worldMapScreen{--map-toolbar-height:calc(62px + env(safe-area-inset-top,0px));position:fixed;inset:0;z-index:1200;display:block;padding:0;overflow:hidden;background:#182421;}
 .worldMapScreen[hidden]{display:none;}
-.worldMapDialog{width:100%;height:100dvh;max-height:none;padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;}
-.worldMapDialog::-webkit-scrollbar{display:none;}
-.worldMapCanvas{position:relative;width:max(100vw,calc(100dvh * 1586 / 992));height:max(100dvh,calc(100vw * 992 / 1586));min-height:0;margin:0;overflow:hidden;border:0;border-radius:0;box-shadow:none;background:#d5c39e;}
-.worldMapArtwork{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;z-index:0;pointer-events:none;user-select:none;}
-.worldMapDialog.is-panning{cursor:grabbing;user-select:none;}
+.mapTopHud{position:absolute;inset:0 0 auto;height:var(--map-toolbar-height);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:env(safe-area-inset-top,0px) 14px 0;background:#14201e;border-bottom:1px solid #ad946148;z-index:32;}
+.mapTopHud .screenTopHudClose{width:42px;height:42px;flex:0 0 42px;border-radius:9px;}
+.mapRenderStats{display:flex;gap:12px;margin-right:auto;color:#cab998;font:12px/1.4 var(--ui-font,Arial,sans-serif);font-variant-numeric:tabular-nums;}
+.mapRenderStats[hidden]{display:none;}
+.mapRenderStats span{white-space:nowrap;}
+.mapRenderStats strong{color:#f2dfb2;font-weight:600;}
+.mapZoomControls{display:flex;align-items:center;gap:5px;}
+.mapZoomControls .uiButton{--button-border:#ad94616b;--button-ink:#f2dfb2;--button-bg:#22332d;--button-padding:0 13px;min-width:40px;min-height:40px;white-space:nowrap;}
+.mapZoomControls .uiButton:disabled{opacity:.45;cursor:default;}
+.mapZoomControls .uiButton[aria-pressed=true]{--button-bg:#b49a63;--button-ink:#172520;}
+#worldMapNight{font-size:21px;line-height:1;}
+#worldMapNight[aria-pressed=false] .mapNightSun,#worldMapNight[aria-pressed=true] .mapNightMoon{display:none;}
+.mapZoomControls [hidden],.worldMapScene[hidden],.worldMapArtwork[hidden],.mapSceneStatus[hidden],.mapRotateHelp[hidden]{display:none;}
+.mapRotateHelp{position:absolute;z-index:24;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);margin:0;padding:8px 13px;border:1px solid #ad94616b;border-radius:5px;background:#14201ef2;color:#f2dfb2;font:13px/1.4 var(--ui-font,Arial,sans-serif);text-align:center;pointer-events:none;}
+/* The map and its projected anchors share the pan offset and scale. */
+.worldMapDialog{position:absolute;top:var(--map-toolbar-height);bottom:0;left:0;width:100%;overflow:hidden;overflow:clip;overscroll-behavior:contain;touch-action:none;}
+.worldMapDialog:focus-visible{outline-offset:-2px;}
+.worldMapCanvas{position:absolute;left:0;top:0;overflow:hidden;--map-marker-size:28px;}
+.has-map-scene .worldMapCanvas{overflow:visible;}
+.worldMapScene{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;}
+.worldMapArtwork{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none;}
+.worldMapDialog.is-loading-scene .worldMapCanvas{visibility:hidden;}
+.mapSceneStatus{position:absolute;inset:50% 0 auto;margin:0;text-align:center;color:#ecd7ad;}
+.is-fallback-scene .mapSceneStatus{inset:auto auto 8px 8px;z-index:22;padding:6px 8px;border-radius:4px;background:#14201eee;color:#e4d4b0;font-size:12px;pointer-events:none;}
+.mapDistrictLabel{position:absolute;left:var(--mx);top:var(--my);transform:translate(-50%,-50%);z-index:4;pointer-events:none;white-space:nowrap;padding:3px 8px;border:1px solid #9d845b;border-radius:3px;background:#f1deb5;color:#392b1d;font:600 clamp(10px,1.5vw,20px)/1.2 var(--title-font,Georgia,serif);box-shadow:0 2px 5px #33281f52;}
+.worldMapDialog:is(.is-zoomed,.has-map-scene){cursor:grab;}
+.worldMapDialog.is-panning,.worldMapDialog.is-panning button{cursor:grabbing;user-select:none;}
+@media(max-width:480px){
+  .mapTopHud{gap:5px;padding-inline:6px;}
+  .mapRenderStats{flex-direction:column;gap:0;font-size:9px;}
+  .mapZoomControls{gap:3px;}
+  .mapZoomControls .uiButton{--button-padding:0 6px;min-width:29px;font-size:11px;}
+}
+@media(max-width:390px){
+  .mapZoomControls :is(#worldMapRotate,#worldMapTopDown,#worldMapReset){font-size:0;}
+  .mapZoomControls :is(#worldMapRotate,#worldMapTopDown,#worldMapReset)::before{font-size:15px;}
+  #worldMapRotate::before{content:'⟳';}
+  #worldMapTopDown::before{content:'▦';}
+  #worldMapReset::before{content:'⌂';}
+}
 
 .lairOverlay{position:fixed;inset:0;z-index:160;display:none;}
 .lairOverlay.open{display:block;}
@@ -82,23 +113,32 @@
     var(--lair-bg, none) center center/cover no-repeat!important;overflow:hidden;}
 
 /* Mission medallions and their details share the game's controls and tokens. */
-#worldMapCanvas .mapIconNode{position:absolute;left:var(--mx);top:var(--my);transform:translate(-50%,-50%);width:64px;min-width:0;padding:0;border:0;background:none;cursor:pointer;z-index:8;isolation:isolate;}
-.mapMissionIcon{display:block;width:100%;height:64px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(0,0,0,.55));transition:transform var(--motion-fast),filter var(--motion-fast);}
+#worldMapCanvas .mapNode{position:absolute;left:var(--mx);top:var(--my);min-width:0;padding:0;border:0;background:none;cursor:pointer;z-index:8;}
+#worldMapCanvas .mapIconNode{transform:translate(-50%,-50%);width:var(--map-marker-size);isolation:isolate;}
+#worldMapCanvas .mapLairNode{transform:translate(-50%,-67%);width:max(7%,36px);height:max(7.8%,42px);border-radius:7px;z-index:12;}
+#worldMapCanvas .mapLairNode span{display:none;}
+.has-map-scene #worldMapCanvas .mapLairNode{transform:translate(-50%,-110%);width:max-content;height:auto;min-height:28px;padding:4px 9px;background:#325548;border:1px solid #cfbb88;border-radius:4px;color:#fff1cc;font:600 clamp(11px,1.35vw,17px)/1 var(--title-font,Georgia,serif);box-shadow:0 2px 5px #192b28b8;}
+.has-map-scene #worldMapCanvas .mapLairNode::after{content:"";position:absolute;top:calc(100% - 2px);left:50%;width:7px;height:7px;background:#325548;border:solid #cfbb88;border-width:0 1px 1px 0;transform:translateX(-50%) rotate(45deg);}
+.has-map-scene #worldMapCanvas .mapLairNode span{display:inline;}
+#worldMapCanvas .mapLairNode:is(:hover,:focus-visible){box-shadow:0 0 0 2px #fff0ba,0 0 18px #18242180;}
+.mapMissionIcon{display:block;width:100%;height:var(--map-marker-size);object-fit:contain;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6));transition:transform var(--motion-fast),filter var(--motion-fast);}
 #worldMapCanvas .mapIconNode:is(:hover,:focus-visible,.selected){z-index:20;}
 #worldMapCanvas .mapIconNode:is(:hover,:focus-visible,.selected) .mapMissionIcon{transform:translateY(-3px) scale(1.12);filter:drop-shadow(0 0 5px var(--color-gold));}
 #worldMapCanvas .mapIconNode:focus-visible{outline:2px solid var(--ui-focus);outline-offset:5px;border-radius:50%;}
 #worldMapCanvas .mapIconNode.locked .mapMissionIcon{filter:grayscale(1) brightness(.7);}
 #worldMapCanvas .mapNodeLabel{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:220px;padding:7px 12px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text-strong);font:16px/1.2 var(--accent-font);box-shadow:var(--shadow-panel);opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--motion-fast),transform var(--motion-fast);}
 #worldMapCanvas .mapIconNode:is(:hover,:focus-visible) .mapNodeLabel{opacity:1;visibility:visible;transform:translate(-50%,0);}
-.mapNodeTiers{display:flex;justify-content:center;gap:4px;margin-top:3px;}
+.mapNodeTiers{position:absolute;left:50%;top:100%;transform:translateX(-50%);display:flex;justify-content:center;gap:3px;visibility:hidden;pointer-events:none;}
+.mapIconNode:is(:hover,:focus-visible,.selected) .mapNodeTiers{visibility:visible;}
 .mapTierPip{display:grid;place-items:center;width:13px;height:13px;border:1px solid var(--color-gold-soft);border-radius:50%;background:var(--color-surface);font:700 11px/1 var(--ui-font);color:var(--color-gold-pale);}
 .mapTierPip.done{background:var(--color-gold-soft);color:var(--color-surface);}
 .mapTierPip.current{box-shadow:0 0 0 2px rgba(37,26,13,.5);}
 .mapTierPip.unsupported{opacity:.35;border-style:dashed;}
-.mapPlayer{position:absolute;left:var(--mx);top:var(--my);transform:translate(-50%,-50%);width:76px;height:76px;border:2px solid var(--color-gold-soft);border-radius:50%;box-shadow:0 0 12px rgba(221,171,81,.45);pointer-events:none;z-index:7;transition:left 1.16s ease,top 1.16s ease;}
+.mapPlayer{position:absolute;left:var(--mx);top:var(--my);transform:translate(-50%,-50%);width:calc(var(--map-marker-size) + 6px);height:calc(var(--map-marker-size) + 6px);border:2px solid var(--color-gold-soft);border-radius:50%;box-shadow:0 0 12px rgba(221,171,81,.45);pointer-events:none;z-index:7;transition:left 1.16s ease,top 1.16s ease;}
+#worldMapCanvas .mapLairNode.current~.mapPlayer{opacity:0;}
 .worldMapScreen{--map-sidebar:380px;}
 .worldMapScreen.has-mission .worldMapDialog{width:calc(100% - var(--map-sidebar));}
-.mapMissionCard{position:absolute;right:12px;top:12px;width:356px;max-height:calc(100dvh - 24px);overflow:auto;z-index:30;box-shadow:var(--shadow-dialog);background:var(--surface-panel);border-radius:var(--radius-panel);}
+.mapMissionCard{position:absolute;right:12px;top:calc(var(--map-toolbar-height) + 12px);width:356px;max-height:calc(100dvh - var(--map-toolbar-height) - 24px);overflow:auto;z-index:30;box-shadow:var(--shadow-dialog);background:var(--surface-panel);border-radius:var(--radius-panel);}
 .mapMissionCard[hidden]{display:none;}
 .mapCardClose{position:absolute;right:10px;top:10px;width:36px;height:36px;padding:0;display:grid;place-items:center;font-size:24px;background:var(--color-surface);z-index:2;}
 .mapCardHeader{position:relative;display:grid;align-items:end;min-height:210px;isolation:isolate;overflow:hidden;}
@@ -112,9 +152,7 @@
 .mapCardStatus{font-size:12px;line-height:1.4;color:var(--color-text-muted);}
 #mapLocationAction{width:100%;margin-top:8px;}
 @media(max-width:760px){
-  #worldMapCanvas .mapIconNode{width:54px;}
-  .mapMissionIcon{height:54px;}
-  .worldMapScreen.has-mission .worldMapDialog{width:100%;height:42dvh;}
+  .worldMapScreen.has-mission .worldMapDialog{width:100%;bottom:58dvh;}
   .mapMissionCard{top:calc(42dvh + 8px);bottom:8px;right:8px;width:calc(100% - 16px);max-height:none;}
   .mapCardHeader{min-height:180px;}
   .mapCardHeading{padding:56px 14px 14px;}

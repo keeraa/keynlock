@@ -1,0 +1,78 @@
+[
+  {
+    "case": "pigment trial",
+    "status": "Оттенок не совпал с образцом."
+  },
+  {
+    "case": "pigment match",
+    "choice": [
+      "orange",
+      "orange",
+      "blue"
+    ],
+    "status": "Точный оттенок получен."
+  },
+  {
+    "case": "pigment clear",
+    "disabled": true
+  },
+  {
+    "case": "mix wrong metal",
+    "status": "Не тот металлцвет верный, но элемент не совпадает с целью"
+  },
+  {
+    "case": "mix success",
+    "chosen": "hydrargyrum",
+    "recipe": [
+      1,
+      1,
+      0,
+      1
+    ],
+    "status": "Совпало: персиковыйцвет получен"
+  },
+  {
+    "case": "mix reset",
+    "disabled": true,
+    "selected": null
+  },
+  {
+    "case": "unknown wrong metal",
+    "status": "Не тот металлконцентрации верны, но элемент не совпадает с целью"
+  },
+  {
+    "case": "unknown success",
+    "chosen": "argentum",
+    "recipe": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "status": "Получен оранжевыйконцентрации разгаданы"
+  },
+  {
+    "case": "unknown reset",
+    "disabled": true,
+    "selected": null
+  },
+  {
+    "case": "sep wrong metal",
+    "status": "Не тот металлпримеси убраны, но элемент не совпадает с целью"
+  },
+  {
+    "case": "sep success",
+    "chosen": "hydrargyrum",
+    "recipe": null,
+    "status": "Очищено до красныйпримеси удалены"
+  },
+  {
+    "case": "sep reset",
+    "disabled": true,
+    "selected": null
+  },
+  {
+    "case": "practice resource conservation",
+    "unchanged": true
+  }
+]

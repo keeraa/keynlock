@@ -1,7 +1,8 @@
 // Procedural cross-cut steel and pooled brass filings for the key workbench.
 // The tiny particles share one InstancedMesh draw call and allocate no meshes
 // while the user is filing.
-export const FILE_BODY_SCALE=.70;
+import {KEY_BOTTOM_Y} from './logic.js';
+export const FILE_BODY_SCALE=1.05;
 export const FILE_STEEL_LENGTH=2.05;
 // A narrow face fits inside even the smallest (8-notch) filing channel.
 export const FILE_STEEL_HEIGHT=.065;
@@ -10,9 +11,13 @@ export const FILE_STEEL_WIDTH=.070;
 export const FILE_STEEL_HEEL_X=-2.70;
 export const FILE_STEEL_CENTER_X=FILE_STEEL_HEEL_X+FILE_STEEL_LENGTH/2;
 export const FILE_MAX_STROKE=.20;
+// Four flat faces alternate with four upward-facing corners every quarter turn.
+export function fileCuttingStrength(roll){
+  return 1+1.5*Math.sin(2*roll)**2;
+}
 // Offset in the key blank's own coordinates. The point of the file comes to
 // rest just below the actual edge, including worn and previously filed cuts.
-export const FILE_CONTACT_CLEARANCE=.085;
+export const FILE_CONTACT_CLEARANCE=.1275;
 // The vise and blank sit near the rear wall, with the camera framing the file.
 export const FILE_KEYROOT_Z=-2.85;
 export const FILE_CAMERA_POSITION=Object.freeze([-2.13,1.47,-.43]);
@@ -28,11 +33,16 @@ export const FILE_CONTACT_DEPTH_FRONT=-.008;
 export const FILE_CONTACT_DEPTH_BACK=.123;
 
 export function fileStoppedAtContour(requestedY,edgeY){
+  // Above the smooth edge (teeth down), follow the pointer on that side.
+  // Never teleport the tool across the brass to its cutting edge.
+  if(edgeY!==null&&requestedY<KEY_BOTTOM_Y)
+    return Math.min(requestedY,KEY_BOTTOM_Y-FILE_CONTACT_CLEARANCE);
   return edgeY===null?requestedY:Math.max(requestedY,edgeY+FILE_CONTACT_CLEARANCE);
 }
 
 export function fileTouchesContour(requestedY,edgeY){
-  return edgeY!==null&&requestedY<=edgeY+FILE_CONTACT_CLEARANCE+.12;
+  return edgeY!==null&&requestedY>=KEY_BOTTOM_Y&&
+    requestedY<=edgeY+FILE_CONTACT_CLEARANCE+.12;
 }
 
 // Only motion along the metal shaft contributes to the filing stroke. Moving

@@ -276,6 +276,8 @@
     if(e.target===$worldMapScreen) closeMap(true);
   });
   $worldMapCanvas?.querySelectorAll('.mapNode:not(.missionNode)').forEach(node=>{
+    const place=MAP_LOCATIONS[node.dataset.location];
+    worldMapViewport.placeAnchor(node,place.x,place.y);
     node.addEventListener('click',()=>travelToMapLocation(node.dataset.location));
   });
   document.querySelectorAll('.lairScene [data-lair-open],.lairScene [data-lair-action]').forEach(btn=>{

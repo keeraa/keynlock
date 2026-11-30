@@ -5,15 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#09151d" />
   <title>SIKISI — Anatomy of a Lock · Three.js r187</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./app.css" />
 </head>
 <body>
 <div id="app">
   <canvas id="viewport" aria-label="Интерактивная 3D-модель механического замка"></canvas>
-  <header class="brand ui">
-    <div class="mark">S</div>
-    <div><div class="brand-name">SIKISI</div><div class="brand-sub">MECHANICAL STUDIES</div></div>
-  </header>
   <section class="wrench-picker ui" id="wrenchPicker" aria-label="Выбор натяжного инструмента">
     <button class="wrench-choice" data-wrench="4" aria-pressed="false" aria-label="Прямой тонкий" title="Прямой тонкий"></button>
     <button class="wrench-choice active" data-wrench="2" aria-pressed="true" aria-label="Двойной изгиб" title="Двойной изгиб"></button>
@@ -21,24 +18,28 @@
     <button class="wrench-choice" data-wrench="3" aria-pressed="false" aria-label="Крючковый" title="Крючковый"></button>
     <button class="wrench-choice" data-wrench="1" aria-pressed="false" aria-label="Волнистый" title="Волнистый"></button>
   </section>
-  <div class="specs ui" aria-label="Статистика сцены">
-    <div><div class="value">4</div><div class="key">МЕХАНИЗМА</div></div>
-    <div><div class="value">360°</div><div class="key">ОБЗОР</div></div>
-    <div><div class="value">r187</div><div class="key">THREE.JS</div></div>
-    <div><div class="value" id="polygonCount">—</div><div class="key">ПОЛИГОНОВ</div></div>
-    <div><div class="value" id="fpsCount">—</div><div class="key">FPS</div></div>
-  </div>
   <div class="hint ui"><span class="mouse"></span> Вращение — ЛКМ · Сдвиг камеры — ⌘ + ЛКМ · Масштаб — колесо</div>
   <span class="screen-reader-only" id="status" role="status" aria-live="polite"></span>
   <button id="oilToolButton" class="oil-tool ui" type="button" aria-label="Маслёнка: выбрать инструмент для смазки" aria-pressed="false" title="Выбери маслёнку и удерживай ЛКМ на детали для смазывания">
     <span class="oil-tool-state"></span>
   </button>
-  <aside class="right-rail ui" aria-label="Панель управления замком">
-    <nav class="settings-tabs" role="tablist" aria-label="Разделы настроек">
-      <button type="button" id="tabLock" class="settings-tab active" data-settings-tab="lock" aria-controls="settingsLock" aria-selected="true" role="tab">Замок</button>
-      <button type="button" id="tabVisual" class="settings-tab" data-settings-tab="visual" aria-controls="settingsVisual" aria-selected="false" role="tab">Визуал</button>
-      <button type="button" id="tabStory" class="settings-tab" data-settings-tab="story" aria-controls="settingsStory" aria-selected="false" role="tab">Задания</button>
-    </nav>
+  <aside class="top-menu ui" id="lockMenu" aria-label="Панель управления замком">
+    <header class="settings-header">
+      <div class="brand">
+        <div class="mark">S</div>
+        <div><div class="brand-name">SIKISI</div><div class="brand-sub">MECHANICAL STUDIES</div></div>
+      </div>
+      <nav class="settings-tabs" role="tablist" aria-label="Разделы настроек">
+        <button type="button" id="tabLock" class="settings-tab active" data-settings-tab="lock" aria-controls="settingsLock" aria-selected="true" role="tab">Замок</button>
+        <button type="button" id="tabVisual" class="settings-tab" data-settings-tab="visual" aria-controls="settingsVisual" aria-selected="false" role="tab">Визуал</button>
+        <button type="button" id="tabStory" class="settings-tab" data-settings-tab="story" aria-controls="settingsStory" aria-selected="false" role="tab">Задания</button>
+      </nav>
+      <div class="specs" aria-label="Статистика сцены">
+        <div><div class="value" id="polygonCount">—</div><div class="key">ПОЛИГОНОВ</div></div>
+        <div><div class="value" id="fpsCount">—</div><div class="key">FPS</div></div>
+      </div>
+    </header>
+    <div class="settings-content" id="lockMenuContent">
     <div class="settings-page" id="settingsLock" role="tabpanel" aria-labelledby="tabLock">
     <section class="section">
       <div class="panel-title" id="modeTitle">Штифтовый</div>
@@ -82,15 +83,24 @@
         <button data-plate-count="5" aria-pressed="false">5</button>
         <button data-plate-count="6" aria-pressed="false">6</button>
       </div>
-      <div class="plate-rows" id="plateRows" role="group" aria-label="Пластины замка"></div>
       <button class="button primary plate-open" type="button" id="plateOpenButton" disabled>Выставь все 4 пластины</button>
       <button class="plate-reset" type="button" id="plateResetButton">Перемешать пластины</button>
       <p class="plate-feedback" id="plateFeedback" role="status"></p>
       <p class="range-note">W/S — пластина · A/D — сдвиг · 1–5 — натяжитель внизу экрана · Пробел — открыть. Русская раскладка поддерживается.</p>
     </section>
+    <section class="section rotary-puzzle" id="rotarySection" hidden>
+      <p class="rotary-clue" id="rotaryClue"></p>
+      <div class="rotary-wheels" id="rotaryWheels" role="group" aria-label="Положения дисков"></div>
+      <div class="rotary-controls">
+        <button class="button" id="rotaryDown" type="button" aria-label="Предыдущее положение">−</button>
+        <button class="button" id="rotaryUp" type="button" aria-label="Следующее положение">+</button>
+        <span class="range-value" id="rotaryProgress"></span>
+      </div>
+      <p class="rotary-feedback" id="rotaryFeedback" role="status"></p>
+    </section>
     <section class="section" id="lockActionsSection">
       <div class="button-row"><button class="button primary" id="insertButton">Вставить ключ</button><button class="button" id="turnButton" disabled>Повернуть</button></div>
-      <div class="button-row"><button class="button" id="toolButton">Инструмент: ключ</button><button class="button" id="pickButton" disabled>Поднять штифт</button></div>
+      <div class="button-row" id="pinToolActions"><button class="button" id="toolButton">Инструмент: отмычка</button><button class="button" id="pickButton" disabled>Поднять штифт</button></div>
       <div class="button-row"><button class="button" id="wrongButton">Неверный ключ</button><button class="button" id="resetButton">Сброс</button></div>
     </section>
     <footer class="foot" id="lockFootnote">Клик по дужке или пробел — попытка открыть замок. ЛКМ — вращение · ПКМ — сдвиг · Колесо — масштаб.</footer>
@@ -215,9 +225,9 @@
         <p class="range-note">ЛКМ по деталям · Колесо — масштаб · R — заново · Esc — выход. Русская раскладка поддерживается.</p>
       </section>
     </div>
+    </div>
   </aside>
   <p id="pinPuzzleFeedback" class="game-feedback ui" role="status" aria-live="polite"></p>
-  <div id="tooltip" role="tooltip"></div>
   <div id="loading"><div><b>SIKISI</b><small>ПОДГОТОВКА МЕХАНИЗМА · THREE.JS R187</small></div></div>
   <div id="fallback"><div>Не удалось запустить 3D-сцену.<p id="errorReason" style="font-size:12px;color:#9fb4c0"></p></div></div>
 </div>

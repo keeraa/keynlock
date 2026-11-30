@@ -7,6 +7,9 @@ export const MODEL_TYPES=Object.freeze({
   'custom-house':{label:'Дом из конструктора',kind:'house',scale:.88,config:{...HOUSE_DEFAULTS}},
   townhouse:{label:'Высокий дом',kind:'house',scale:.88,config:{...HOUSE_DEFAULTS,floors:3,width:6.5,depth:6.5,roofType:'hip',roofColor:'#596f73',plasterColor:'#b7c4b4',shutters:false}},
   workshop:{label:'Мастерская',kind:'house',scale:.88,config:{...HOUSE_DEFAULTS,floors:1,width:11,depth:8.5,roofHeight:1.6,roofColor:'#a78c67',plasterColor:'#d1b89c',timberFrame:true,frontWindows:2}},
+  'port-warehouse':{label:'Портовый склад',kind:'house',scale:.88,widthScale:1.55,
+    config:{...HOUSE_DEFAULTS,width:12,depth:9,floors:2,roofHeight:3,roofColor:'#985646',
+      plasterColor:'#b47a5c',woodColor:'#654735',doorStyle:'cargo',shutters:false,frontWindows:2,sideWindows:1}},
   church:{label:'Церковь',kind:'landmark',scale:.52},
   theater:{label:'Театр',kind:'landmark',scale:.784},
   museum:{label:'Музей',kind:'landmark',scale:.784},
@@ -23,6 +26,7 @@ const MODEL_SHAPES=Object.freeze({
   house:[9.02,9.03,4.52],
   townhouse:[7.46,9.03,4.52],
   workshop:[12.02,11.03,5.52],
+  'port-warehouse':[13.02,11.53,5.77],
   church:[16.70,27.76,14.20],
   theater:[21.20,30.55,13.29],
   museum:[24.90,22.42,11.35],
@@ -42,6 +46,6 @@ export function referenceFootprint(type,customConfig=null){
       pathAccess:{x:0,z:(c.depth/2+1.27)*scale}};
   }
   if(!definition||!shape)throw new Error(`Неизвестное здание: ${type}`);
-  return {kind:definition.kind,width:shape[0]*definition.scale,depth:shape[1]*definition.scale,
+  return {kind:definition.kind,width:shape[0]*definition.scale*(definition.widthScale??1),depth:shape[1]*definition.scale,
     pathAccess:{x:0,z:shape[2]*definition.scale}};
 }

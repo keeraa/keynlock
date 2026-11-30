@@ -9,6 +9,33 @@ import {zoneSurfaceSamples,createZoneFaceGeometry,createZoneRimGeometry,
   createZoneOutlineGeometry} from '../public/js/key-zone-highlight.js';
 import {readFileSync} from 'node:fs';
 import {fallingFragmentLocalY} from '../public/js/filing-effects.js';
+import {createKeyBladeGeometry,KEY_BLADE_OFFSET_Z,KEY_BLADE_DEPTH} from '../public/js/key-blade.js';
+import {KEY_BOTTOM_Y,keyProfileSegments} from '../public/js/logic.js';
+
+test('flat-edge highlight covers the metal from above with teeth down without z-fighting',()=>{
+  const cuts=[.1,.2,.1,.2],layout=cutLayout(4),index=1;
+  const root=new THREE.Group();root.scale.y=-.5;
+  const blade=new THREE.Mesh(createKeyBladeGeometry(THREE,keyProfileSegments(cuts,layout)[0]),
+    new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  blade.position.z=KEY_BLADE_OFFSET_Z;
+  const rim=new THREE.Mesh(createZoneRimGeometry(THREE,cuts,layout,index),
+    new THREE.MeshBasicMaterial({side:THREE.FrontSide}));
+  root.add(blade,rim);root.updateMatrixWorld(true);
+  try{
+    for(const zFraction of [.05,.25,.5,.75,.95]){
+      const z=KEY_BLADE_OFFSET_Z+KEY_BLADE_DEPTH*zFraction;
+      const ray=new THREE.Raycaster(new THREE.Vector3(layout[index].center,-KEY_BOTTOM_Y*.5+.1,z),
+        new THREE.Vector3(0,-1,0));
+      const hits=ray.intersectObjects([rim,blade]);
+      assert.equal(hits[0]?.object,rim,'the entire upper thickness is covered by the highlight');
+      const metal=hits.find(hit=>hit.object===blade);
+      assert.ok(metal&&metal.distance-hits[0].distance>.002,
+        'highlight and metal never share a depth plane');
+    }
+  }finally{
+    for(const mesh of [blade,rim]){mesh.geometry.dispose();mesh.material.dispose();}
+  }
+});
 
 test('a detached key fragment falls downward with teeth up or down',()=>{
   const drop=2.4,bounce=.08,worldFalls=[];

@@ -1,0 +1,278 @@
+.mainMenuBackdrop, .mainMenuWordmark { display: none; }
+
+.bootLoader.marblingMenu .bootLoaderStage {
+  --menu-left: clamp(26px, 7.5vw, 136px);
+  --menu-top: clamp(36px, 10vh, 118px);
+  --menu-width: min(29.6vw, 352px);
+  --panel-right: clamp(22px, 5.5vw, 106px);
+  --menu-camera-ease: cubic-bezier(.34, .02, .21, 1);
+  --menu-camera-duration: 690ms;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  isolation: isolate;
+}
+
+.bootLoader.marblingMenu .bootLoaderStage::before,
+.bootLoader.marblingMenu .bootLoaderStage::after,
+.bootLoader.marblingMenu .bootLoaderHero,
+.bootLoader.marblingMenu .bootLoaderLogo,
+.bootLoader.marblingMenu .bootLoaderBar,
+.bootLoader.marblingMenu .bootLoaderStatus,
+.bootLoader.marblingMenu .bootLoaderRetry { display: none; }
+
+.bootLoader.marblingMenu .mainMenuBackdrop {
+  display: block;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 81% 37%, #c96e8e, transparent 36%),
+    radial-gradient(ellipse at 53% 64%, #557b9f, transparent 46%),
+    radial-gradient(ellipse at 66% 28%, #7caf9f, transparent 38%),
+    #eadecd;
+}
+
+#mainMenuMarbling {
+  --marbling-aspect: 2.24;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(168%, calc(100dvh * var(--marbling-aspect)));
+  height: max(100%, calc(168dvw / var(--marbling-aspect)));
+  opacity: 0;
+  transform: translate3d(-50%, -50%, 0) scale(1.025);
+  transition: transform var(--menu-camera-duration) var(--menu-camera-ease);
+}
+
+#mainMenuMarbling.is-ready { opacity: 1; }
+
+.mainMenuRainDrops {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 51%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mainMenuBackdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #f9f2e5eb, #f9f2e594 26%, #f9f2e51f 48%, transparent 66%),
+    linear-gradient(180deg, #fbefd538, transparent 45%);
+  transition: opacity 440ms ease;
+}
+
+.mainMenuCloseup #mainMenuMarbling {
+  transform: translate3d(calc(-50% - 11vw), -50%, 0) scale(1.3);
+}
+
+.mainMenuSettingsCloseup #mainMenuMarbling {
+  transform: translate3d(calc(-50% - 19vw), -50%, 0) scale(1.56);
+}
+
+.mainMenuCloseup .mainMenuBackdrop::after { opacity: .66; }
+.mainMenuSweeping .mainMenuBackdrop::after {
+  opacity: .62;
+  transition-duration: 150ms;
+}
+
+.bootLoader.marblingMenu .mainMenuWordmark {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  top: var(--menu-top);
+  left: var(--menu-left);
+  margin: 0;
+  color: #282333;
+  font: 600 clamp(52px, min(11.8vw, 17dvh), 162px)/.9 Georgia, serif;
+  letter-spacing: -.072em;
+  text-shadow: 0 1px 18px #fff8e3a8;
+  pointer-events: none;
+  transition: opacity 550ms ease, transform var(--menu-camera-duration) var(--menu-camera-ease);
+}
+
+.mainMenuCloseup .mainMenuWordmark {
+  opacity: .6;
+  transform: translate3d(-3vw, 0, 0) scale(.95);
+  transform-origin: left top;
+}
+
+.bootLoader.marblingMenu .bootLoaderControls { display: contents; }
+
+.bootLoader.marblingMenu .mainMenu {
+  position: absolute;
+  z-index: 2;
+  left: var(--menu-left);
+  top: 53%;
+  transform: translateY(-50%);
+  width: var(--menu-width);
+  gap: 0;
+}
+
+.bootLoader.marblingMenu .mainMenuButton {
+  min-height: clamp(31px, 6.8dvh, 66px);
+  padding: 8px 9px 8px 2px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: #282333;
+  box-shadow: none;
+  animation: none;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: .015em;
+  position: relative;
+  font: 500 clamp(18.4px, 2.4vw, 32px)/1.1 Georgia, serif;
+  transition: transform 280ms ease, color 180ms ease, text-shadow 180ms ease;
+}
+
+.bootLoader.marblingMenu .mainMenuPrimary { font-weight: 700; }
+.bootLoader.marblingMenu .mainMenuButton:hover:not(:disabled) {
+  color: #663d58;
+  box-shadow: none;
+  transform: translateX(5px);
+}
+.bootLoader.marblingMenu .mainMenuButton.mainMenuSweepActive {
+  color: var(--main-menu-ink);
+  text-shadow: 0 0 12px #fffaf0d4;
+}
+.bootLoader.marblingMenu .mainMenuBack {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+}
+.mainMenuBack[hidden] { display: none !important; }
+.bootLoader.marblingMenu .mainMenuButton:focus-visible { outline-color: #6c426f; }
+.bootLoader.marblingMenu .mainMenuButton:disabled { opacity: .47; }
+
+.bootLoader.marblingMenu .mainMenuPanel {
+  position: absolute;
+  z-index: 3;
+  top: 53%;
+  right: var(--panel-right);
+  width: min(630px, 60.2vw, calc(100% - var(--menu-left) - var(--menu-width) - var(--panel-right) - 24px));
+  translate: 0 -50%;
+  max-height: min(82dvh, 910px);
+  margin: 0;
+  overflow: auto;
+  padding: clamp(21px, 4.2vw, 46px);
+  border: 1px solid #7b615b4d;
+  border-radius: 6px;
+  background: #f9f2e9ec;
+  color: #2d2734;
+  box-shadow: 0 22px 70px #35273b28;
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  transition:
+    opacity 540ms var(--menu-camera-ease),
+    transform 595ms var(--menu-camera-ease),
+    display 595ms allow-discrete;
+}
+
+.bootLoader.marblingMenu .mainMenuPanel[hidden],
+.bootLoader.marblingMenu.mainMenuPanelOutgoing .mainMenuPanel {
+  opacity: 0;
+  transform: translateX(20px) scale(.98);
+  pointer-events: none;
+}
+
+.bootLoader.marblingMenu.mainMenuPanelOutgoing .mainMenuPanel {
+  transition-duration: 260ms;
+  transition-timing-function: ease-in-out;
+}
+
+@starting-style {
+  .bootLoader.marblingMenu .mainMenuPanel:not([hidden]) {
+    opacity: 0;
+    transform: translateX(20px) scale(.98);
+  }
+}
+
+.bootLoader.marblingMenu .mainMenuPanelHeader {
+  gap: 16px;
+  margin-bottom: 21px;
+  font: 600 clamp(24px, 3.2vw, 44px)/1.08 Georgia, serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.bootLoader.marblingMenu .mainMenuSlotList { gap: 10px; }
+.bootLoader.marblingMenu .mainMenuSlot {
+  padding: 13px 14px;
+  border-color: #66526141;
+  background: #fffaf28c;
+  color: #342a3e;
+}
+
+.bootLoader.marblingMenu .mainMenuSlot strong { font-size: 17px; }
+.bootLoader.marblingMenu .mainMenuSlot small { font-size: 14px; }
+.bootLoader.marblingMenu .mainMenuSlot time { font-size: 13px; }
+.bootLoader.marblingMenu .mainMenuSlot:hover:not(:disabled) { background: #f8e5d6; }
+.bootLoader.marblingMenu .mainMenuSlot small,
+.bootLoader.marblingMenu .mainMenuSlot time,
+.bootLoader.marblingMenu .mainMenuSettings output,
+.bootLoader.marblingMenu #saveBackupStatus,
+.bootLoader.marblingMenu [data-save-slot-status] { color: #624c5e; }
+.bootLoader.marblingMenu .mainMenuSettings { gap: 18px; }
+.bootLoader.marblingMenu .mainMenuSettings label { font-size: clamp(13px, 1.7vw, 18px); }
+.bootLoader.marblingMenu .mainMenuSettings input { accent-color: #735372; }
+.bootLoader.marblingMenu .saveBackupActions .uiButton {
+  background: #fffaf28c;
+  border-color: #6652614a;
+  color: #493744;
+  font-size: clamp(12px, 1.5vw, 16px);
+}
+.bootLoader.marblingMenu .saveBackupActions .uiButton:hover { background: #f8e5d6; }
+
+@media (max-width: 650px) {
+  .bootLoader.marblingMenu .bootLoaderStage {
+    --menu-left: clamp(20px, 6vw, 36px);
+    --menu-width: min(59.2vw, 288px);
+  }
+  .bootLoader.marblingMenu .mainMenuWordmark { font-size: clamp(42px, 13.5vw, 83px); }
+  .bootLoader.marblingMenu .mainMenu {
+    transition: top 530ms var(--menu-camera-ease), transform 530ms var(--menu-camera-ease);
+  }
+  .bootLoader.marblingMenu .mainMenuButton {
+    min-height: 44px;
+    transition-property: transform, color, text-shadow, min-height, padding, font-size;
+  }
+  .bootLoader.marblingMenu.mainMenuCloseup .mainMenu {
+    top: max(94px, 18dvh);
+    transform: none;
+  }
+  .bootLoader.marblingMenu.mainMenuCloseup .mainMenuButton { min-height: 33px; padding-block: 4px; font-size: 16px; }
+  .bootLoader.marblingMenu .mainMenuPanel {
+    top: max(324px, calc(18dvh + 223px));
+    left: var(--menu-left);
+    right: var(--menu-left);
+    width: auto;
+    max-height: max(104px, min(calc(82dvh - 240px), calc(100dvh - 335px)));
+    translate: none;
+  }
+  .mainMenuBackdrop::after {
+    background: linear-gradient(105deg, #f9f2e5e5, #f9f2e59c 65%, #f9f2e51f);
+  }
+}
+
+@media (max-height: 550px) and (min-width: 651px) {
+  .bootLoader.marblingMenu .bootLoaderStage { --menu-top: 5dvh; }
+  .bootLoader.marblingMenu .mainMenuWordmark { font-size: clamp(46px, 13dvh, 84px); }
+  .bootLoader.marblingMenu .mainMenu { top: 55%; }
+  .bootLoader.marblingMenu .mainMenuButton { font-size: clamp(16px, 3.84dvh, 21px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mainMenuMarbling, .mainMenuBackdrop::after,
+  .bootLoader.marblingMenu .mainMenuWordmark,
+  .bootLoader.marblingMenu .mainMenu,
+  .bootLoader.marblingMenu .mainMenuButton,
+  .bootLoader.marblingMenu .mainMenuPanel { transition: none; }
+}

@@ -1,0 +1,42 @@
+{
+  "passed": true,
+  "baseline": "watercolor-smoke-2.9.0.zip",
+  "results": [
+    {
+      "mode": "paper",
+      "impact": 0,
+      "matches2_9": true,
+      "meanEdgeDistance": 0.020988350115282307
+    },
+    {
+      "mode": "paper",
+      "impact": 1,
+      "matches2_9": true,
+      "meanEdgeDistance": 0.025070438273729546
+    },
+    {
+      "mode": "smoke",
+      "impact": 0,
+      "matches2_9": true,
+      "meanEdgeDistance": 0.02690180227283457
+    },
+    {
+      "mode": "smoke",
+      "impact": 1,
+      "matches2_9": true,
+      "meanEdgeDistance": 0.036532421855850386
+    },
+    {
+      "mode": "wash",
+      "impact": 0,
+      "matches2_9": true,
+      "meanEdgeDistance": 0.023569739190166868
+    },
+    {
+      "mode": "wash",
+      "impact": 1,
+      "matches2_9": true,
+      "meanEdgeDistance": 0.030273560252121537
+    }
+  ]
+}

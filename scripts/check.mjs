@@ -52,6 +52,7 @@ expectedScriptOrder.splice(1,0,'js/core/story-dialogs.js','js/core/main-menu.js'
 expectedScriptOrder.splice(1,0,'js/data/world.js','js/data/economy.js','js/data/restoration.js','js/data/paintings.js');
 expectedScriptOrder.splice(1,0,'js/core/save-store.js');
 expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/core/puzzle-modes.js'),0,'js/core/resources.js');
+expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/world/navigation.js'),0,'js/world/map-viewport.js');
 expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/world/guards.js'),0,'js/world/restoration.js');
 expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/world/guards.js'),0,'js/core/painting-rewards.js');
 expectedScriptOrder.splice(expectedScriptOrder.indexOf('js/world/alchemy-stations.js'),0,'js/world/alchemy-engine.js');

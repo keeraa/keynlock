@@ -1,10 +1,11 @@
+import {makeFreePickProfiles} from '../geometry/pin-picking-profile.js';
 import {createPinDriveTrain} from './pin-drive.js';
 import {createPinPickingTools} from './pin-tools.js';
 import {createPinBoreDetails, configurePlugBoreShader} from '../geometry/pin-bores.js';
 
 /** The buildPinMechanism scene is built once; all meshes keep their original transforms. */
 export function buildPinMechanism({THREE,document,rand,grainMap,material,mat,root,depthRatio,
-  tag,part,addMesh,box,cyl,ring,makeSpring,capsulePin,driverPin,createSpurGear,
+  tag,part,addMesh,box,cyl,ring,makeSpring,makeKeyPinGeometry,makeDriverPinGeometry,createSpurGear,
   createKeywayPlugGeometry,makeHousing,keyCutHeight,makeKey,modeGroups,coreCenterY,coreCenterZ}) {
   // PIN-TUMBLER STUDY: each visible stack uses one continuous pill-shaped pin.
   const raisedMechanism=.12;
@@ -63,9 +64,14 @@ export function buildPinMechanism({THREE,document,rand,grainMap,material,mat,roo
   // The joint still lands exactly at the same shear line when the pin is set.
   const pinExtraTravel=.13;
   const pinShearY=coreCenterY+.286;
-  // Small, permanent manufacturing offsets determine the binding order under
-  // the selected tension wrench. They do not change with each reset.
+  // Initial manufacturing offsets; the free-play controller deals a fresh
+  // binding order when the player starts a new lock.
   const pinClearances=[.009,.002,.013,.005,.011,.007];
+  const keyProfiles=[];
+  let freeProfile=false;
+  const freePickProfiles=makeFreePickProfiles({coreCenterY,pinShearY,driverTop:pinStackRise+.145,
+    restBottoms:pinLengths.map(length=>pinStackRise+.145-length-pinExtraTravel),
+    layouts:[4,5,6].map(makePinPositions),makeKeyPinGeometry,makeDriverPinGeometry});
   for(let i=0;i<6;i++){
     const x=pinXs[i]??0, L=pinLengths[i];
     const stack=new THREE.Group();stack.position.set(x,pinStackRise,0);pinGroup.add(stack);
@@ -96,9 +102,12 @@ export function buildPinMechanism({THREE,document,rand,grainMap,material,mat,roo
     const driverLength=L+pinExtraTravel-keyLength;
     const lowerCenter=restBottom+keyLength*.5-pinStackRise;
     const upperCenter=restBottom+keyLength+driverLength*.5-pinStackRise;
-    const pin=capsulePin(stack,keyLength,.088,0,lowerCenter,coreCenterZ,pinMaterial,i);
-    const driver=driverPin(stack,driverLength,.088,0,upperCenter,coreCenterZ,
-      pinMaterial.clone(),i);
+    const pin=addMesh(stack,makeKeyPinGeometry(keyLength,.088,i),pinMaterial,[0,lowerCenter,coreCenterZ]);
+    const driver=addMesh(stack,makeDriverPinGeometry(driverLength,.088,i),
+      pinMaterial.clone(),[0,upperCenter,coreCenterZ]);
+    const requiredLift=coreCenterY+keyCutHeight(i)-restBottom;
+    keyProfiles.push({restBottom,keyLength,driverLength,requiredLift,
+      pinGeometry:pin.geometry,driverGeometry:driver.geometry});
     tag(pin,`Кодовый штифт ${i+1}`,'Нижний штифт повторяет нарезку ключа и вращается с сердцевиной после выравнивания.');
     tag(driver,`Запирающий штифт ${i+1}`,'Верхний штифт удерживается пружиной в неподвижном корпусе до линии среза.');
     // The spring presses on the flat upper driver, never on the key pin.
@@ -107,8 +116,18 @@ export function buildPinMechanism({THREE,document,rand,grainMap,material,mat,roo
     tag(spring,`Пружина ${i+1}`,'Пружина опирается на верхний запирающий штифт и сжимается при его подъёме.');
     part(stack,[(i-2.5)*.29,1,.45],.9,`Канал ${i+1}`,
       'Нижний и верхний штифты смыкаются на линии среза, сохраняя общий медный силуэт.');
-    pinStacks.push({stack,pin,driver,spring,L,i,keyLength,driverLength,restBottom,
-      requiredLift:coreCenterY+keyCutHeight(i)-restBottom,lift:0});
+    pinStacks.push({stack,pin,driver,spring,L,i,keyLength,driverLength,restBottom,requiredLift,lift:0});
+  }
+  function setPinStackProfile(freePicking){
+    if(freeProfile===freePicking)return;
+    freeProfile=freePicking;
+    for(const [i,st] of pinStacks.entries()){
+      const {restBottom,keyLength,driverLength,requiredLift,pinGeometry,driverGeometry}=
+        freePicking?freePickProfiles[i]:keyProfiles[i];
+      Object.assign(st,{restBottom,keyLength,driverLength,requiredLift,lift:0});
+      st.pin.geometry=pinGeometry;
+      st.driver.geometry=driverGeometry;
+    }
   }
   // Only the symbol-pin puzzle reveals these delicate alignment grooves and
   // its light guide. They share the existing pin transforms; the copper heads
@@ -160,7 +179,7 @@ export function buildPinMechanism({THREE,document,rand,grainMap,material,mat,roo
     coreCenterY,coreCenterZ,mat,grainMap,addMesh,tag,part,rand,document});
 
   return {raisedMechanism,pinGroup,pinHousing,pinPlug,plugCutStart,plugCutEnd,plugSideReveal,plugSurface,keywayInsert,
-    plugBores,plugBorePositions,pinFinishNames,pinTextureImages,pinTextures,pinStacks,makePinPositions,pinXs,
+    plugBores,plugBorePositions,pinFinishNames,pinTextureImages,pinTextures,pinStacks,setPinStackProfile,makePinPositions,pinXs,
     updatePlugCutawaySpan,pinStackRise,pinShearY,pinClearances,symbolGrooves,symbolBeam,
     makeManifoldGeometry,manifoldWalls,manifoldCap,...drive,...tools};
 }

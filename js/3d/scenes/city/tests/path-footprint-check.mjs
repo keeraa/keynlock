@@ -13,7 +13,8 @@ for(const [type,definition] of Object.entries(MODEL_TYPES)){
     :createHouseModel(THREE,definition.config,{detail:'low'});
   batchHouseGeometry(THREE,model.group);
   const group=model.group;
-  group.scale.setScalar(definition.scale);group.updateMatrixWorld(true);
+  group.scale.set(definition.scale*(definition.widthScale??1),definition.scale,definition.scale);
+  group.updateMatrixWorld(true);
   const box=new THREE.Box3().setFromObject(group);
   const expected=referenceFootprint(type);
   const actualWidth=2*Math.max(Math.abs(box.min.x),Math.abs(box.max.x));
@@ -28,7 +29,7 @@ for(const [type,definition] of Object.entries(MODEL_TYPES)){
   assert.equal(expected.kind,definition.kind);
   model.dispose();
 }
-assert.equal(Object.keys(MODEL_TYPES).length,10);
+assert.equal(Object.keys(MODEL_TYPES).length,11);
 for(const config of [
   {width:6,depth:5,floors:2,balcony:true,plasterDamage:true},
   {width:12,depth:10,floors:4,roofType:'hip',shutters:false},
@@ -48,4 +49,4 @@ for(const config of [
   custom.dispose();
 }
 assert.throws(()=>referenceFootprint('unknown'),/Неизвестное/);
-console.log('KEYNLOCK path-builder: 10 geometry-measured 2D/3D footprints and configurable house shapes match');
+console.log('KEYNLOCK path-builder: measured 2D/3D footprints and configurable house shapes match');

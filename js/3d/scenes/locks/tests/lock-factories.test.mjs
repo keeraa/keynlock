@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three-core.js';
+import {createLockFraming} from '../src/js/scene/lock-framing.js';
 import {createLockStage} from '../src/js/scene/lock-stage.js';
+import {cacheLockShadows} from '../src/js/scene/shadow-cache.js';
 import {createLockMaterials} from '../src/js/effects/lock-materials.js';
 import {createLockHardware} from '../src/js/mechanisms/lock-hardware.js';
 import {createHousingGeometries} from '../src/js/geometry/housing.js';
@@ -19,7 +21,7 @@ function seededRandom(){
   return ()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
 }
 
-test('stage factory preserves the original camera, lighting, table and controls',()=>{
+test('stage starts with the reference camera, lighting, table and controls',()=>{
   class Renderer {
     constructor(options){this.options=options;this.shadowMap={};}
     setPixelRatio(value){this.pixelRatio=value;}
@@ -34,12 +36,39 @@ test('stage factory preserves the original camera, lighting, table and controls'
   assert.equal(stage.renderer.options.canvas,canvas);
   assert.equal(stage.renderer.pixelRatio,1.5);
   assert.ok(stage.renderer.shadowMap.enabled);
-  assert.deepEqual(stage.camera.position.toArray(),[5.4,3.2,7.7]);
+  assert.deepEqual(stage.camera.position.toArray(),[-2.88,.03,13.32]);
+  assert.deepEqual(stage.controls.target.toArray(),[-1.67,.45,0]);
+  assert.ok(stage.controls.maxDistance-stage.camera.position.distanceTo(stage.controls.target)>2);
   assert.ok(stage.controls.enableDamping&&stage.controls.enablePan);
   assert.equal(stage.controls.panSpeed,.85);
   assert.equal(stage.scene.children.filter(child=>child.isLight).length,4);
   assert.equal(stage.scene.children.filter(child=>child.isMesh).length,2);
   assert.ok(stage.scene.children.some(mesh=>mesh.position.y===-2.13));
+});
+
+test('the stationary shadow refreshes only when a visible caster changes',()=>{
+  const scene=new THREE.Scene(),light=new THREE.DirectionalLight(),camera=new THREE.PerspectiveCamera();
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry());
+  mesh.castShadow=true;scene.add(mesh);
+  cacheLockShadows(scene,light);
+  assert.equal(light.shadow.autoUpdate,false);
+  const renderer={shadowMap:{enabled:true}};
+  function changed(expected){
+    light.shadow.needsUpdate=false;
+    scene.updateMatrixWorld();
+    scene.onBeforeRender(renderer,scene,camera);
+    assert.equal(light.shadow.needsUpdate,expected);
+  }
+  changed(true);
+  camera.position.x=2;changed(false);
+  mesh.position.y=.05;changed(true);
+  changed(false);
+  mesh.geometry=new THREE.BoxGeometry(2);changed(true);
+  mesh.morphTargetInfluences=[1,0];changed(true);
+  changed(false);
+  mesh.morphTargetInfluences[1]=.25;changed(true);
+  mesh.visible=false;changed(true);
+  changed(false);
 });
 
 test('metal palette shares exactly one deterministic roughness texture',()=>{
@@ -100,6 +129,12 @@ test('shared lock hardware builds four complete screws and a rigid reusable latc
     setDynamicBase:(obj,x,y,z)=>{obj.userData.dynamicBase=new THREE.Vector3(x,y,z);},
     box,cyl,ring,rod,...housing});
   assert.ok(hardware.inspectionWindow.isMesh);
+  const rear=parts.find(({obj})=>obj.userData.partName==='Задняя крышка').obj;
+  assert.deepEqual(rear.material,[mat.case,hardware.rearInterior]);
+  const normals=rear.geometry.getAttribute('normal');
+  const interior=rear.geometry.groups.find(group=>group.materialIndex===1);
+  assert.ok(interior.count>0);
+  for(let i=interior.start;i<interior.start+interior.count;i++)assert.equal(normals.getZ(i),1);
   assert.ok(Math.abs(hardware.shacklePivot.scale.z-1/.7)<1e-10);
   assert.equal(parts.filter(item=>item.obj.userData.partName==='Стяжной винт').length,4);
   const threaded=raycastables.filter(mesh=>mesh.userData.partName==='Резьба стяжного винта');
@@ -116,6 +151,51 @@ test('shared lock hardware builds four complete screws and a rigid reusable latc
   assert.equal(hardware.shackleBody.released,true);
   hardware.restoreShackle();
   assert.equal(hardware.shackleBody.released,false);
+});
+
+test('exploded framing keeps extremities clear of controls at desktop and mobile sizes',()=>{
+  const root=new THREE.Group();
+  for(const [x,y,z] of [[-5,0,-2],[1,5,3],[3,-2,1]]){
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial());
+    mesh.position.set(x,y,z);root.add(mesh);
+  }
+  const camera=new THREE.PerspectiveCamera(39,1,.08,100);
+  camera.position.set(.28,.85,8.4);
+  const original=camera.position.clone();
+  const controls={target:new THREE.Vector3(.28,.02,0),maxDistance:13.5,
+    update(){camera.lookAt(this.target);}};
+  let width=1440,height=900,menuBottom=195,toolsTop=745;
+  const framing=createLockFraming({THREE,camera,controls,root,
+    canvas:{getBoundingClientRect:()=>({left:0,top:0,width,height})},
+    panel:{getBoundingClientRect:()=>({bottom:menuBottom})},
+    wrenchPicker:{getBoundingClientRect:()=>({top:toolsTop,height:120})},
+    oilTool:{getBoundingClientRect:()=>({top:720,height:150})}});
+  function assertFits(top,right,bottom){
+    camera.updateMatrixWorld();
+    for(const mesh of root.children)for(const dx of [-.5,.5])for(const dy of [-.5,.5])for(const dz of [-.5,.5]){
+      const point=mesh.position.clone().add(new THREE.Vector3(dx,dy,dz)).project(camera);
+      const x=(point.x+1)*width/2,y=(1-point.y)*height/2;
+      assert.ok(x>=18-1e-6&&x<=right+1e-6&&y>=top-1e-6&&y<=bottom+1e-6);
+    }
+  }
+  framing.update(0);
+  const baseZoom=camera.zoom,baseProjection=camera.projectionMatrix.clone();
+  const target=controls.target.clone();
+  framing.update(0,.5);
+  assert.ok(camera.zoom>baseZoom&&camera.zoom<baseZoom*1.09);
+  framing.update(0,1);
+  assert.equal(camera.zoom,baseZoom*1.09);
+  assert.ok(camera.position.equals(original)&&controls.target.equals(target));
+  framing.update(0);
+  assert.ok(camera.projectionMatrix.equals(baseProjection));
+  framing.update(1,1);assertFits(211,1422,704);
+  assert.equal(camera.zoom,baseZoom);
+  width=420;height=800;menuBottom=290;toolsTop=708;
+  framing.update(1);assertFits(306,402,692);
+  framing.update(0);
+  assert.ok(camera.position.distanceTo(original)<1e-8);
+  assert.equal(camera.view.enabled,true);
+  assert.equal(controls.maxDistance,13.5);
 });
 
 test('oil preview caches UI coordinates and always restores the main renderer',()=>{
@@ -175,7 +255,7 @@ test('oil tool input owns pointer capture and routes Escape through game actions
   canvas.setPointerCapture=id=>{captured=id;};
   canvas.hasPointerCapture=id=>captured===id;
   canvas.releasePointerCapture=id=>{if(captured===id)captured=null;};
-  const input=createOilToolInput({canvas,document,window,button,tooltip:{style:{}},
+  const input=createOilToolInput({canvas,document,window,button,
     status:()=>{},dispatch:(command,meta)=>actions.push({command,meta}),
     cancelPointerClick:()=>{cancelled++;},
     findOilSurface:()=>({object:{}}),beginContact:()=>{started++;},

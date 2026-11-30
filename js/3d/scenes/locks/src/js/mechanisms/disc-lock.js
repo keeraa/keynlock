@@ -9,9 +9,10 @@ export function buildDiscMechanism({ THREE, root, modeGroups, raisedMechanism, d
   const detainerDiscs=[];
   for(let i=0;i<6;i++){
     const g=new THREE.Group();g.position.set(-1.17+i*.31,coreCenterY,coreCenterZ);discGroup.add(g);
-    addMesh(g,createNotchedDisc(),i%2?mat.brass:mat.copper);
+    const wheel=addMesh(g,createNotchedDisc(),i%2?mat.brass:mat.copper, [0,0,0],`Диск ${i+1}`,'Поворачивается вокруг продольной оси; паз освобождает запирающую планку.');
+    wheel.userData.rotaryIndex=i;
     cyl(g,.10,.12,0,0,0,mat.steel,'x');
-    part(g,[(i-2.5)*.44,Math.sin(i*1.4)*.2,.35],.74,`Кодовый диск ${i+1}`,'Поворачивается вокруг продольной оси; паз освобождает запирающую планку.');
+    part(g,[(i-2.5)*.44,Math.sin(i*1.4)*.2,.35],.74);
     detainerDiscs.push(g);
   }
   const sidebar = part(box(discGroup,1.96,.095,.10,-.42,-.055,.11,mat.steel,.028),[0,1,.55],1.05,

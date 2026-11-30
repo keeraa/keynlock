@@ -1,8 +1,10 @@
+import {cacheLockShadows} from './shadow-cache.js';
+
 /** Set up the static viewport, camera controls, lighting and receiving table. */
 export function createLockStage({THREE,OrbitControls,canvas,pixelRatio}) {
   const scene=new THREE.Scene();
   const camera=new THREE.PerspectiveCamera(39,1,.08,100);
-  camera.position.set(5.4,3.2,7.7);
+  camera.position.set(-2.88,.03,13.32);
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,
     powerPreference:'high-performance'});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -10,15 +12,15 @@ export function createLockStage({THREE,OrbitControls,canvas,pixelRatio}) {
   renderer.toneMappingExposure=1.23;
   renderer.setPixelRatio(Math.min(pixelRatio,1.5));
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type=THREE.PCFShadowMap;
 
   const controls=new OrbitControls(camera,canvas);
-  controls.target.set(.28,.02,0);
+  controls.target.set(-1.67,.45,0);
   controls.enableDamping=true;
   controls.dampingFactor=.065;
   controls.autoRotate=false;
   controls.minDistance=4.6;
-  controls.maxDistance=13.5;
+  controls.maxDistance=16.5;
   controls.minPolarAngle=.15;
   controls.maxPolarAngle=Math.PI-.15;
   // Command + left drag pans in r187; right-drag pans as usual.
@@ -36,6 +38,7 @@ export function createLockStage({THREE,OrbitControls,canvas,pixelRatio}) {
   keyLight.shadow.camera.bottom=-7;
   keyLight.shadow.bias=-.0003;
   scene.add(keyLight);
+  cacheLockShadows(scene,keyLight);
   const fill=new THREE.DirectionalLight(0x91c1dc,1.9);
   fill.position.set(4,1,-5);
   scene.add(fill);

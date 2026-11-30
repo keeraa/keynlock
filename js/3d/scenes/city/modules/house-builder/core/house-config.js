@@ -40,7 +40,7 @@ const LIMITS = Object.freeze({
 const OPTIONS = Object.freeze({
   roofType: ['gable', 'hip', 'flat'],
   windowStyle: ['arched', 'straight'],
-  doorStyle: ['arched', 'straight'],
+  doorStyle: ['arched', 'straight', 'cargo'],
 });
 const TOGGLES = ['shutters', 'chimney', 'balcony', 'timberFrame', 'plasterDamage'];
 

@@ -1,20 +1,23 @@
 import { normalizeScenario, parseScenario, scenarioSearch } from './scenarios.js';
 
 /** Apply reproducible mode, puzzle, seed and camera settings through real game actions. */
-export function createScenarioController({ window, document, camera, controls,
+export function createScenarioController({ window, camera, controls, beforeSetView=()=>{},
   rng, state, getPinXs, getPinPuzzle, dispatch }) {
   const originalView = camera.position.clone();
+  const originalTarget = controls.target.clone();
   let currentView = 'default';
   let currentSeed = parseScenario(window.location.search).seed;
 
   function setView(view) {
     const normalized = normalizeScenario({ view }).view;
     currentView = normalized;
-    controls.target.set(.28, .02, 0);
+    beforeSetView();
+    if(normalized==='default')controls.target.copy(originalTarget);
+    else controls.target.set(.28,.02,0);
     const positions = {
       default: originalView,
       front: { x: .28, y: .85, z: 8.4 },
-      side: { x: -8.2, y: .5, z: .25 },
+      side: { x: -10.4, y: 1.25, z: 3.35 },
       top: { x: .28, y: 8.1, z: 1.55 },
     };
     const next = positions[normalized];
@@ -27,7 +30,7 @@ export function createScenarioController({ window, document, camera, controls,
     const game = getPinPuzzle();
     return normalizeScenario({
       seed: currentSeed, mode: state.mode, puzzle: game?.type || 'free',
-      level: game?.level || Number(document.querySelector('#pinPuzzleLevels button.active')?.dataset.level) || 1,
+      level: game?.level || state.pinSetup.level,
       pins: getPinXs().length, view: currentView,
     });
   }
@@ -37,7 +40,7 @@ export function createScenarioController({ window, document, camera, controls,
     currentSeed = scenario.seed;
     rng.reset(scenario.seed);
     // Clear the selection first: a mode change can otherwise auto-start a stale game.
-    document.querySelector('#pinPuzzleSelect').value = 'free';
+    state.pinSetup={type:'free',level:state.pinSetup.level};
     dispatch({ type: 'mode', mode: scenario.mode }, { source: 'scenario' });
     if (scenario.mode === 'pin') {
       // Legacy free-mode links with ?pins=5/6 still work, but the visible

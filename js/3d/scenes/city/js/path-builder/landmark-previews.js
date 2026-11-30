@@ -68,7 +68,7 @@ function drawOnCanvas(scene,camera,canvas){
   ctx.globalAlpha=1;
 }
 
-/** Render the six real landmark models to small, reusable catalogue pictures. */
+/** Capture the six models for the static catalogue assets (see test:path-visual). */
 export async function populateLandmarkPreviews(){
   const holders=[...document.querySelectorAll('[data-landmark-preview]')];
   if(!holders.length)return;

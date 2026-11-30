@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "fieldsUnchanged": true,
+  "baseline": "v2.11.1-smoke-check.json",
+  "sampleCount": 4
+}

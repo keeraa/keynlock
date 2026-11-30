@@ -109,7 +109,7 @@ function alignAcrossRiver(raw,from,to,buildings){
     deckWidth:major?8.6:4.25,rise:major?2.8:1.85,major};
 }
 
-export function addAutomaticChannelBridges(input,buildings=[]){
+export function addAutomaticChannelBridges(input,buildings=[],priorityPairs=[]){
   const landscape=normalizeLandscape(input);
   // Re-survey existing automatic crossings as well. Previously stored bridges
   // were aligned to building-to-building diagonals, so preserving them would
@@ -119,11 +119,20 @@ export function addAutomaticChannelBridges(input,buildings=[]){
     input:normalizeLandscape({...landscape,channelBridges:manualBridges});
   if(manualBridges.length>=LANDSCAPE_LIMITS.channelBridges)return input;
   const pairKeys=new Set(),pairs=[];
+  for(const [first,second] of priorityPairs){
+    const i=buildings.findIndex(building=>building.id===first);
+    const j=buildings.findIndex(building=>building.id===second);
+    if(i<0||j<0)continue;
+    pairKeys.add(`${Math.min(i,j)}-${Math.max(i,j)}`);
+    pairs.push({i,j,distance:0});
+  }
   for(let i=0;i<buildings.length;i++){
+    const {x,z}=buildings[i];
     const near=[];
     for(let j=0;j<buildings.length;j++)if(i!==j){
-      const distance=Math.hypot(buildings[i].x-buildings[j].x,buildings[i].z-buildings[j].z);
-      if(distance<=MAX_PAIR_DISTANCE)near.push({j,distance});
+      const dx=x-buildings[j].x,dz=z-buildings[j].z;
+      const distance=dx*dx+dz*dz;
+      if(distance<=MAX_PAIR_DISTANCE**2)near.push({j,distance});
     }
     near.sort((a,b)=>a.distance-b.distance);
     for(const {j,distance} of near.slice(0,MAX_NEIGHBORS)){

@@ -6,7 +6,7 @@ import {createOilToolInput} from '../ui/oil-tool-input.js';
 
 export function createOilTool({THREE,scene,root,canvas,camera,renderer,document,window,$,
   mat,pointer,raycaster,isVisibleTree,inspectionWindow,plugSurface,plugSideReveal,
-  plugCutStart,plugCutEnd,rand,updateRustMaterial,status,tooltip,cancelPointerClick,dispatch,
+  plugCutStart,plugCutEnd,rand,updateRustMaterial,status,cancelPointerClick,dispatch,
   oilPreviewScene,oilPreviewCamera,oilPreviewCan}) {
   // OILING: each press is anchored to the hit triangle in local coordinates.
   // Liquid and wet films continue to follow parts while the lock is exploded.
@@ -179,7 +179,7 @@ export function createOilTool({THREE,scene,root,canvas,camera,renderer,document,
     }
   }
   const {toggleOilTool,dispose:disposeInput}=createOilToolInput({canvas,document,window,
-    button:$('oilToolButton'),tooltip,status,dispatch,cancelPointerClick,
+    button:$('oilToolButton'),status,dispatch,cancelPointerClick,
     findOilSurface,beginContact:hit=>{followOilPointer(hit);oilDripTimer=.10;},
     moveContact:followOilPointer,loseContact:()=>{oilContact=null;},
     endContact:()=>{oilContact=null;oilDripTimer=0;},

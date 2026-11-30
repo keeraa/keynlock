@@ -112,9 +112,9 @@ function paintedTexture(THREE, kind) {
   return tex;
 }
 
-export function createHouseModel(THREE, initialConfig, {detail='high',glass}={}) {
-  if(!['high','medium','low'].includes(detail))throw new Error(`Неизвестный уровень детализации дома: ${detail}`);
-  const simplified=detail!=='high', minimal=detail==='low';
+export function createHouseModel(THREE, initialConfig, {detail='high',glass,partyWalls=false}={}) {
+  if(!['high','medium','low','shell'].includes(detail))throw new Error(`Неизвестный уровень детализации дома: ${detail}`);
+  const simplified=detail!=='high', minimal=detail==='low',shellOnly=detail==='shell';
   const group = new THREE.Group();
   group.name = 'KEYNLOCK — параметрический дом';
   const resources = createHouseResourceManager(THREE,paintedTexture,glass);
@@ -128,6 +128,12 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass}={})
 
   function update(rawConfig) {
     const c=normalizeHouseConfig(rawConfig);
+    if(partyWalls){
+      c.sideWindows=0;
+      c.balcony=false;
+      c.roofType='gable';
+      c.timberFrame=false;
+    }
     const previous=group.userData.config;
     // Palette changes only affect shared materials. Recreating hundreds of
     // window meshes on a colour-slider drag causes unnecessary frame stalls,
@@ -138,7 +144,7 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass}={})
       return group.userData.metrics;
     }
     const dims=getHouseDimensions(c);
-    const layout=windowLayout(c);
+    const layout=shellOnly?null:windowLayout(c);
     // Geometries belong to each generated house. Paint maps/materials are shared
     // across rebuilds so color and window adjustments avoid texture churn.
     disposeHouseGeometry(group);
@@ -146,42 +152,43 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass}={})
 
     const top=BASE+dims.walls;
     const permanent=mesh=>{mesh.userData.houseInvariant=true;return mesh;};
-    permanent(box(group,[c.width+.32,.4,c.depth+.32],[0,.2,0],mats.stone));
-    permanent(box(group,[c.width+.15,.12,c.depth+.15],[0,.46,0],mats.stoneBand));
+    permanent(box(group,[c.width+(partyWalls?0:.32),.4,c.depth+.32],[0,.2,0],mats.stone));
+    permanent(box(group,[c.width+(partyWalls?0:.15),.12,c.depth+.15],[0,.46,0],mats.stoneBand));
     box(group,[c.width,dims.walls,c.depth],[0,BASE+dims.walls/2,0],mats.plaster);
-    // Corner stones, foundation courses and restrained window cornices.
-    if(!minimal)for(const x of [-1,1])for(const z of [-1,1]) {
-      for(let i=0;i<Math.ceil(dims.walls/.54);i+=simplified?3:1) {
-        const y=BASE+.23+i*.53;
-        if(y>top-.1)continue;
-        box(group,[.25,.23,.31],[x*(c.width/2-.03),y,z*(c.depth/2-.03)],i%2?mats.stoneLight:mats.highlight);
+    if(layout){
+      // Corner stones, foundation courses and restrained window cornices.
+      if(!minimal&&!partyWalls)for(const x of [-1,1])for(const z of [-1,1]) {
+        for(let i=0;i<Math.ceil(dims.walls/.54);i+=simplified?3:1) {
+          const y=BASE+.23+i*.53;
+          if(y>top-.1)continue;
+          box(group,[.25,.23,.31],[x*(c.width/2-.03),y,z*(c.depth/2-.03)],i%2?mats.stoneLight:mats.highlight);
+        }
       }
+      for(let floor=1;floor<c.floors;floor++)addCornice(group,c,BASE+floor*c.floorHeight,partyWalls);
+      for(const win of layout.front) {
+        const windowGroup=new THREE.Group();
+        windowGroup.position.set(win.x,win.y,c.depth/2-.065);
+        group.add(windowGroup);
+        addWindow(windowGroup,win.width,c.windowStyle,c.shutters);
+      }
+      for(const win of layout.sides)for(const side of [-1,1]) {
+        const windowGroup=new THREE.Group();
+        windowGroup.position.set(side*(c.width/2-.065),win.y,win.z);
+        windowGroup.rotation.y=side*Math.PI/2;
+        group.add(windowGroup);
+        addWindow(windowGroup,win.width,c.windowStyle,c.shutters);
+      }
+      addDoor(group,c,BASE+.02,c.depth/2-.135);
+      addEntranceSteps(group,c);
+      addBalcony(group,c,layout);
     }
-    for(let floor=1;floor<c.floors;floor++) {
-      const y=BASE+floor*c.floorHeight;
-      addCornice(group,c,y);
-    }
-    for(const win of layout.front) {
-      const windowGroup=new THREE.Group();
-      windowGroup.position.set(win.x,win.y,c.depth/2-.065);
-      group.add(windowGroup);
-      addWindow(windowGroup,win.width,c.windowStyle,c.shutters);
-    }
-    for(const win of layout.sides)for(const side of [-1,1]) {
-      const windowGroup=new THREE.Group();
-      windowGroup.position.set(side*(c.width/2-.065),win.y,win.z);
-      windowGroup.rotation.y=side*Math.PI/2;
-      group.add(windowGroup);
-      addWindow(windowGroup,win.width,c.windowStyle,c.shutters);
-    }
-    addDoor(group,c,BASE+.02,c.depth/2-.135);
-    addEntranceSteps(group,c);
-    addBalcony(group,c,layout);
     const permanentStart=group.children.length;
-    addTimberFrame(group,c,top);
-    if(!minimal)addPlasterDamage(group,c,top,layout);
-    createRoof(group,c,top);
-    addChimney(group,c,top);
+    if(layout){
+      addTimberFrame(group,c,top);
+      if(!minimal)addPlasterDamage(group,c,top,layout);
+    }
+    createRoof(group,c,top,partyWalls);
+    if(layout)addChimney(group,c,top);
     for(const child of group.children.slice(permanentStart)){
       // Damage decals change with LOD. The roof, timber and chimney do not.
       if(child.userData.plasterDamage)continue;
@@ -191,7 +198,8 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass}={})
     // During a detail transition they must never be drawn twice as transparent
     // meshes: overlapping plaster/roof faces caused conspicuous zoom flicker.
     group.userData={config:c,detail,shellMaterials:[mats.plaster,mats.roof,mats.roofEdge,mats.roofTop],
-      metrics:{...dims,windows:layout.totalWindows,frontWindows:layout.front.length,sideWindows:layout.sides.length*2,polygons:housePolygonCount(group)}};
+      metrics:{...dims,windows:layout?.totalWindows??0,frontWindows:layout?.front.length??0,
+        sideWindows:(layout?.sides.length??0)*2,polygons:housePolygonCount(group)}};
     return group.userData.metrics;
   }
 
@@ -203,5 +211,5 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass}={})
   }
 
   update(initialConfig);
-  return {group,update,dispose};
+  return {group,update,dispose,ready:resources.ready};
 }

@@ -1,5 +1,5 @@
 export function createRoofParts({mats,box,beam,triangle,roofSurface,gableRoofProfile}) {
-  function createRoof(root, c, top) {
+  function createRoof(root, c, top, partyWalls=false) {
     const eave = .42;
     const halfW = c.width/2, halfD=c.depth/2;
     if(c.roofType==='flat') {
@@ -11,14 +11,14 @@ export function createRoofParts({mats,box,beam,triangle,roofSurface,gableRoofPro
       return;
     }
     if (c.roofType==='gable') {
-      const {span,ridgeY,edgeY} = gableRoofProfile(c,top,eave);
+      const {span,ridgeY,edgeY} = gableRoofProfile(c,top,partyWalls?0:eave);
       const outerD=halfD+eave;
       for(const side of [-1,1]) {
         const corners=side===1?
           [[span,edgeY,outerD],[span,edgeY,-outerD],[0,ridgeY,-outerD],[0,ridgeY,outerD]]:
           [[-span,edgeY,-outerD],[-span,edgeY,outerD],[0,ridgeY,outerD],[0,ridgeY,-outerD]];
         roofSurface(root,corners,'side');
-        const eaveBeam=box(root,[.18,.22,c.depth+eave*2],[side*span,edgeY-.03,0],mats.roofEdge);
+        const eaveBeam=box(root,[.18,.22,c.depth+eave*2],[side*(span-(partyWalls?.09:0)),edgeY-.03,0],mats.roofEdge);
         eaveBeam.userData.gableEaveBeam=side;
         // Sink the diagonal tip into the end-grain of the long eave beam.
         // The former 22 cm inset stopped visibly before the lower corner.

@@ -15,6 +15,8 @@ export type GameCommand =
   | { type: 'mode'; mode: LockMode }
   | { type: 'pin-count'; count: number }
   | { type: 'plate-select'; index: number }
+  | { type: 'rotary-select'; index: number }
+  | { type: 'rotary-adjust'; delta: -1 | 1 }
   | { type: 'plate-count'; count: number }
   | { type: 'plate-tool'; index: number }
   | { type: 'plate-shift'; delta: -1 | 1 }

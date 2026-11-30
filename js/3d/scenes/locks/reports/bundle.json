@@ -2,8 +2,8 @@
   "bundler": "esbuild",
   "treeShaking": true,
   "minified": true,
-  "sourceBytes": 2535636,
-  "outputBundleBytes": 1020045,
+  "sourceBytes": 2578004,
+  "outputBundleBytes": 1043179,
   "reductionPercent": 60,
-  "inputs": 79
+  "inputs": 96
 }

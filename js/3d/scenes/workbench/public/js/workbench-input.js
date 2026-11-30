@@ -12,6 +12,20 @@ let pendingDetach=null;
 let shacklePointer=null,shackleLastX=0,shackleLastY=0;
 let ragPointer=null,ragContactStarted=false;
 let gearPointer=null,gearLastX=0,gearLastY=0;
+let damageReportedThisGesture=false;
+function reportKeyDamage(){
+  const result=inspectCurrentKey();
+  const overcut=measuredCuts().findIndex((cut,i)=>
+    cut>state.targets[i]+cutTolerance(state.targets[i]));
+  let message='';
+  if(result.brokenAt>=0)message='Ключ сломан. Нужна новая заготовка.';
+  else if(overcut>=0)message=`Паз ${overcut+1} перепилен. Ключ испорчен — нужна новая заготовка.`;
+  else if(result.extraOvercut||result.overshot)
+    message='Профиль ключа испорчен. Нужна новая заготовка.';
+  if(message&&!damageReportedThisGesture){
+    toast(message,{damage:true});damageReportedThisGesture=true;
+  }
+}
 const cameraGestures=createWorkbenchCameraGestures({canvas,state,scene,
   releaseCapture,onCameraUnlocked});
 const toolPointer=(event)=>scene.pointerToolPoint?.(
@@ -19,6 +33,15 @@ const toolPointer=(event)=>scene.pointerToolPoint?.(
 function listen(target,type,handler){
   target.addEventListener(type,handler);
   subscriptions.push([target,type,handler]);
+}
+function cancelFiling(){
+  const wasFiling=state.filing||state.spaceFiling;
+  const pointerId=state.filingPointer;
+  state.filing=false;state.spaceFiling=false;state.filingPointer=undefined;
+  scene.setFiling(false);
+  if(pointerId!==undefined)releaseCapture(pointerId);
+  // Cuts are applied during the gesture; persist them even without pointerup/keyup.
+  if(wasFiling)save();
 }
 function armDetachment(event,kind,id,point){
   pendingDetach={pointerId:event.pointerId,kind,id,point,
@@ -41,8 +64,9 @@ function strokeAt(index,pixels,pulse){
   if(index<0||inspectCurrentKey().brokenAt>=0)return false;
   if(index!==state.activeCut)selectCut(index);
   const before=state.cuts[index];
-  const stroke=state.keyMethod!=='guided'?applyFilingStroke(state.cuts[index],pixels):
-    assistedFilingStroke(state.cuts[index],pixels,state.targets[index]);
+  const cuttingPixels=pixels*(scene.getFileCuttingStrength?.()??1);
+  const stroke=state.keyMethod!=='guided'?applyFilingStroke(state.cuts[index],cuttingPixels):
+    assistedFilingStroke(state.cuts[index],cuttingPixels,state.targets[index]);
   const next=Math.max(state.cuts[index],Math.min(BREAK_CUT,stroke));
   if(next!==state.cuts[index]){
     state.keyInspection=null;
@@ -50,13 +74,10 @@ function strokeAt(index,pixels,pulse){
     if(next>=BREAK_CUT){
       state.filing=false;state.spaceFiling=false;scene.setFiling(false);
       releaseCapture(state.filingPointer);
-      save();toast('Пропил насквозь! Часть ключа отломилась и упала.');
+      save();toast('Ключ сломан: пропил насквозь. Нужна новая заготовка.',{damage:true});
       return false;
     }
-    if(state.keyMethod==='guided'&&measuredCuts()[index]>state.targets[index]+cutTolerance(state.targets[index])&&
-      !state.warnedOvercut[index]){
-      state.warnedOvercut[index]=true;toast(`Зубец ${index+1} выпилен слишком глубоко.`);
-    }
+    reportKeyDamage();
   }
   scene.filingPulse(pulse);
   if(next>before)scene.filingChips(Math.abs(pulse));
@@ -79,10 +100,13 @@ listen(canvas,'pointerdown',event=>{
   const hit=scene.hitTest(event.clientX,event.clientY,Boolean(state.wiping),true);
   if(state.mode==='assembly')onAssemblySelect?.(hit);
   if(state.mode==='key'){
+    damageReportedThisGesture=false;
+    if(inspectCurrentKey().brokenAt>=0){reportKeyDamage();return;}
     if(hit?.kind!=='cut'){state.cameraDragging=true;canvas.style.cursor='grabbing';return;}
     if(state.cuts.some(value=>value>=BREAK_CUT)){
-      toast('Ключ переломлен. Установите новую заготовку.');return;
+      toast('Ключ сломан. Нужна новая заготовка.',{damage:true});return;
     }
+    reportKeyDamage();
     selectCut(hit.index);
     canvas.style.cursor='crosshair';
     scene.setFilePointer(event.clientX,event.clientY);
@@ -364,7 +388,7 @@ listen(canvas,'pointercancel',event=>{
   if(shacklePointer===event.pointerId){shacklePointer=null;scene.setShacklePull?.(false);}
   scene.setRagContact?.(false);
   scene.setHoveredDetachable?.(null);
-  state.filing=false;state.spaceFiling=false;scene.setFiling(false);
+  cancelFiling();
   state.cameraDragging=false;
   canvas.style.cursor='grab';
   releaseCapture(event.pointerId);
@@ -394,8 +418,9 @@ listen(window,'keydown',event=>{
   if(state.mode==='key'){
     if(event.code==='Space'){
       event.preventDefault();
-      if(!event.repeat&&!state.testing&&inspectCurrentKey().brokenAt<0){
-        state.spaceFiling=true;scene.setFiling(true);
+      if(!event.repeat&&!state.testing){
+        damageReportedThisGesture=false;reportKeyDamage();
+        if(inspectCurrentKey().brokenAt<0){state.spaceFiling=true;scene.setFiling(true);}
       }
     }else if(event.code==='KeyQ'||event.code==='KeyE'){
       event.preventDefault();scene.rotateFile(event.code==='KeyQ'?-.09:.09);
@@ -406,8 +431,7 @@ listen(window,'keydown',event=>{
     else if(event.code==='Enter'){event.preventDefault();inspectKeyButton.click();}
   }
   if(event.code==='Escape'){
-    state.filing=false;state.spaceFiling=false;scene.setFiling(false);
-    releaseCapture(state.filingPointer);
+    cancelFiling();
     state.cameraDragging=false;
   }
 });
@@ -421,8 +445,10 @@ listen(window,'keyup',event=>{
 listen(window,'blur',()=>{
   if(!isActive())return;
   cameraGestures.cancel();
-  state.spaceFiling=false;scene.setFiling(state.filing);
-  if(!state.filing)scene.setFilePointerActive(false);
+  cancelFiling();
+  scene.setFilePointerActive(false);
+  state.cameraDragging=false;
+  canvas.style.cursor='grab';
 });
 
 // Holding Space produces continuous filing strokes even without mouse travel.

@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "paperNormalFieldsUnchanged": true,
+  "baseline": "v2.11-impact-check.json",
+  "seed": 123456,
+  "viewport": [
+    1100,
+    719
+  ]
+}

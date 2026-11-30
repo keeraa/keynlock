@@ -1,6 +1,7 @@
 import { createRoundedPanelGeometry } from '../geometry/rounded-panel.js';
 import { renderScissorPreview } from './preview-utils.js';
 import { createEventScope } from './event-scope.js';
+import { combineFrameStats } from '../performance/metrics.js';
 
 /** Five *real* tension-wrench meshes, cloned from the live lock into one shared-renderer preview. */
 export function createWrenchPickerPreview({THREE,canvas,renderer,window,picker,tensionModels,tensionSpecs=[]}) {
@@ -65,6 +66,29 @@ export function createWrenchPickerPreview({THREE,canvas,renderer,window,picker,t
   }
   const viewport={x:0,y:0,width:0,height:0,visible:false};
   let renderWidth=1,renderHeight=1;
+  // Float color preserves tool highlights until the screen's ACES pass.
+  const target=renderer.extensions?.has('EXT_color_buffer_float')?
+    new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4}):null;
+  const overlay=target?new THREE.Scene():null;
+  const quad=target?new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+    uniforms:{toolColor:{value:target.texture}},
+    vertexShader:`varying vec2 vUv;
+      void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`uniform sampler2D toolColor;
+      varying vec2 vUv;
+      void main(){
+        vec4 tool=texture2D(toolColor,vUv);
+        gl_FragColor=vec4(tool.rgb/max(tool.a,.001),tool.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent:true,depthTest:false,depthWrite:false,
+  })):null;
+  if(overlay){
+    quad.frustumCulled=false;
+    overlay.add(panel,quad);
+  }
+  let dirty=true;
   function updatePanel(width,height,radius){
     const geometry=createRoundedPanelGeometry(THREE,{left:-width/2,bottom:-1.55,width,height,radius});
     panel.geometry.dispose();
@@ -72,6 +96,7 @@ export function createWrenchPickerPreview({THREE,canvas,renderer,window,picker,t
   }
   function updateWrenchPickerViewport(){
     if(disposed)return;
+    dirty=true;
     const rect=picker.getBoundingClientRect(),bounds=canvas.getBoundingClientRect();
     viewport.visible=rect.width>0&&rect.height>0&&rect.left<bounds.right&&rect.top<bounds.bottom;
     if(!viewport.visible)return;
@@ -101,18 +126,48 @@ export function createWrenchPickerPreview({THREE,canvas,renderer,window,picker,t
     }
   }
   events.listen(window,'resize',updateWrenchPickerViewport,{passive:true});
+  function refreshTools(){
+    const previous=renderer.getRenderTarget(),autoClear=renderer.autoClear;
+    try{
+      renderer.autoClear=true;
+      renderer.setRenderTarget(target);
+      renderer.render(scene,camera);
+      dirty=false;
+      return {...renderer.info.render};
+    }finally{
+      renderer.setRenderTarget(previous);
+      renderer.autoClear=autoClear;
+    }
+  }
   function renderWrenchPickerPreview(){
     if(disposed)return null;
     if(!viewport.visible)return null;
+    const ratio=target?renderer.getPixelRatio():1;
+    const width=Math.max(1,Math.round(viewport.width*ratio)),height=Math.max(1,Math.round(viewport.height*ratio));
+    if(target&&(target.width!==width||target.height!==height)){
+      target.setSize(width,height);
+      dirty=true;
+    }
     for(const {button,tilt,materials,baseY} of entries){
       const selected=button.classList.contains('active');
       const hover=hovered===button;
       // A chosen wrench clearly protrudes above its unselected neighbours.
-      const target=baseY+(hover ? (selected ? .72 : .60) : selected ? .37 : 0);
-      tilt.position.y+=(target-tilt.position.y)*.18;
-      for(const metal of materials)metal.emissiveIntensity=hover ? .7 : selected ? .4 : .10;
+      const height=baseY+(hover ? (selected ? .72 : .60) : selected ? .37 : 0);
+      const delta=height-tilt.position.y;
+      if(delta){
+        tilt.position.y=Math.abs(delta)<.002?height:tilt.position.y+delta*.18;
+        dirty=true;
+      }
+      const light=hover ? .7 : selected ? .4 : .10;
+      for(const metal of materials){
+        if(metal.emissiveIntensity===light)continue;
+        metal.emissiveIntensity=light;
+        dirty=true;
+      }
     }
-    return renderScissorPreview({renderer,scene,camera,viewport,renderWidth,renderHeight});
+    const refreshed=target&&dirty?refreshTools():null;
+    const composited=renderScissorPreview({renderer,scene:overlay??scene,camera,viewport,renderWidth,renderHeight});
+    return refreshed?combineFrameStats(composited,refreshed):composited;
   }
   function setRenderSize(width,height){renderWidth=width;renderHeight=height;}
   let disposed=false;
@@ -122,6 +177,12 @@ export function createWrenchPickerPreview({THREE,canvas,renderer,window,picker,t
     events.dispose();
     for(const {materials} of entries)for(const metal of materials)metal.dispose();
     panel.geometry.dispose();panelMaterial.dispose();
+    if(overlay){
+      quad.geometry.dispose();
+      quad.material.dispose();
+      target.dispose();
+      overlay.clear();
+    }
     for(const {tilt} of entries)scene.remove(tilt);
     scene.remove(panel);
     scene.clear();
@@ -129,5 +190,5 @@ export function createWrenchPickerPreview({THREE,canvas,renderer,window,picker,t
     hovered=null;
   }
   return {updateWrenchPickerViewport,renderWrenchPickerPreview,setRenderSize,dispose,
-    previewScene:scene,previewEntries:entries};
+    previewScene:scene,previewPanel:panel,previewEntries:entries};
 }

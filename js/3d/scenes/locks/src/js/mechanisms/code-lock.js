@@ -8,9 +8,10 @@ export function buildCodeMechanism({ THREE, root, modeGroups, raisedMechanism, d
   const codeDiscs=[];
   for(let i=0;i<3;i++){
     const g=new THREE.Group();g.position.set(-.94+i*.57,coreCenterY,coreCenterZ);codeGroup.add(g);
-    addMesh(g,createNotchedDisc(.33,.12,.31,.16),i===1?mat.copper:mat.brass);
+    const wheel=addMesh(g,createNotchedDisc(.33,.12,.31,.16),i===1?mat.copper:mat.brass, [0,0,0],`Кодовое колесо ${i+1}`,'Паз на колесе должен совпасть с положением запирающей гребёнки.');
+    wheel.userData.rotaryIndex=i;
     ring(g,.245,.022,.085,0,0,mat.steel,'x');
-    part(g,[(i-1)*.7,-.4,.42],1.05,`Кодовое колесо ${i+1}`,'Паз на колесе должен совпасть с положением запирающей гребёнки.');
+    part(g,[(i-1)*.7,-.4,.42],1.05);
     codeDiscs.push(g);
   }
   const drive = new THREE.Group();drive.position.set(.91,coreCenterY,coreCenterZ);codeGroup.add(drive);

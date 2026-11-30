@@ -4,23 +4,9 @@ import * as THREE from '../src/vendor/three-core.js';
 import { createLockState } from '../src/js/state/lock-state.js';
 import { createPinPuzzleRules } from '../src/js/gameplay/pin-rules.js';
 import { createPinPuzzleController } from '../src/js/gameplay/pin-controller.js';
-import { pinPuzzleModes, modeDetails } from '../src/js/gameplay/modes.js';
+import { pinPuzzleModes } from '../src/js/gameplay/modes.js';
 
 function fixture({unlimitedTools}={}) {
-  const elements = new Map();
-  const element = (id) => {
-    if (!elements.has(id)) elements.set(id, {
-      value: '', disabled: false, textContent: '',
-      classList: { toggle() {} },
-    });
-    return elements.get(id);
-  };
-  const levels = [1, 2, 3].map(level => ({
-    dataset: { level: String(level) },
-    classList: { toggle() {} },
-    setAttribute() {},
-  }));
-  const document = { querySelectorAll: () => levels };
   const state = createLockState([-.9, -.5, -.1, .3]);
   let pinXs = [-.9, -.5, -.1, .3];
   let puzzle = null;
@@ -29,7 +15,8 @@ function fixture({unlimitedTools}={}) {
   let renderCount = 0;
   let controlsCount = 0;
   let message = '';
-  let time = 0;
+  let time = 1000;
+  const cues=[];
   let seed = 81671;
   const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const rules = createPinPuzzleRules({ THREE, rand, getPuzzle: () => puzzle });
@@ -37,8 +24,8 @@ function fixture({unlimitedTools}={}) {
   const pickRig = { visible: false };
   const tensionRig = { visible: false };
   const controller = createPinPuzzleController({
-    THREE, $: element, document, performance: { now: () => (time += 140) },
-    state, modeDetails, pinPuzzleModes,
+    THREE, performance: { now: () => time }, onPinCue: cue=>cues.push(cue),
+    state, pinPuzzleModes,
     getPuzzle: () => puzzle, setPuzzle: value => { puzzle = value; },
     getPinXs: () => pinXs,
     setPinCount: count => { pinXs = Array.from({ length: count }, (_, i) => -.9 + .4 * i); },
@@ -54,13 +41,31 @@ function fixture({unlimitedTools}={}) {
     ...rules,
     renderPuzzle: () => { renderCount++; },
     updateControls: () => { controlsCount++; },
-    setMode: mode => { state.mode = mode; },unlimitedTools,
+    setMode: mode => {
+      state.mode=mode;
+      if(mode==='pin')controller.startPinPuzzle(state.pinSetup.type,state.pinSetup.level);
+    },unlimitedTools,
     attemptShackleOpen: () => { openedCount++; },
   });
-  return { controller, state, element, pinKey, pickRig, tensionRig,
+  return { controller, state, pinKey, pickRig, tensionRig,cues,
+    advance(seconds,frameStep=seconds){
+      time+=seconds*1000;
+      controller.tickPinPuzzle(frameStep,time);
+    },
+    elapse(seconds){time+=seconds*1000;},
     getPuzzle: () => puzzle, getXs: () => pinXs,
     get counters() { return { resetCount, openedCount, renderCount, controlsCount, message }; } };
 }
+
+test('a pin challenge command from another mechanism preserves the requested puzzle and level',()=>{
+  const f=fixture();
+  f.state.mode='disc';
+  f.controller.startPinPuzzle('pinflight',3);
+  assert.equal(f.state.mode,'pin');
+  assert.deepEqual(f.state.pinSetup,{type:'pinflight',level:3});
+  assert.equal(f.getPuzzle().type,'pinflight');
+  assert.equal(f.getPuzzle().count,6);
+});
 
 test('controller starts each of the 24 pin puzzle variations with synchronized controls', () => {
   const f = fixture();
@@ -93,8 +98,8 @@ test('free inspection derives four to six real pin chambers from difficulty',()=
     f.controller.startPinPuzzle('free',level);
     assert.equal(f.getPuzzle(),null);
     assert.equal(f.getXs().length,level+3);
-    assert.equal(f.state.picking,false);
-    assert.equal(f.element('pinPuzzleSelect').value,'free');
+    assert.equal(f.state.picking,true);
+    assert.deepEqual(f.state.pinSetup,{type:'free',level});
   }
 });
 
@@ -116,9 +121,9 @@ test('controller applies penalties, completion and resets cleanly to free inspec
   assert.equal(f.controller.puzzleComplete(), false);
   f.controller.startPinPuzzle('free');
   assert.equal(f.getPuzzle(), null);
-  assert.equal(f.state.picking, false);
-  assert.equal(f.pickRig.visible, false);
-  assert.equal(f.pinKey.rig.visible, true);
+  assert.equal(f.state.picking, true);
+  assert.equal(f.pickRig.visible, true);
+  assert.equal(f.pinKey.rig.visible, false);
 });
 
 test('pinflight controller advances each physical pin from launch to timed catch', () => {
@@ -129,15 +134,58 @@ test('pinflight controller advances each physical pin from launch to timed catch
   assert.equal(game.count, 6);
   assert.equal(f.controller.pinPuzzleAction(), true);
   assert.equal(game.phases[0].phase, 'up');
-  f.controller.tickPinPuzzle(game.phases[0].up + .005);
+  f.advance(game.phases[0].up + .005,.04);
   assert.equal(game.phases[0].phase, 'apex');
+  assert.deepEqual(f.cues,['window']);
+  f.advance(.02);
+  assert.deepEqual(f.cues,['window'],'an open catch window only sounds once');
   assert.equal(f.controller.pinPuzzleAction(), true);
   assert.equal(game.phases[0].phase, 'fixed');
   assert.equal(game.fixed[0], true);
   assert.equal(game.motion[0], 1);
-  f.controller.puzzleSelectPin(1);
   assert.equal(game.selected, 1);
   assert.equal(f.state.pickTargetX, f.getXs()[1]);
+  assert.deepEqual(f.cues,['window','fixed']);
+});
+
+test('a miss leaves previous catches in place, even when input arrives between frames',()=>{
+  const f=fixture();
+  f.controller.startPinPuzzle('pinflight',2);
+  f.state.insertP=1;
+  const game=f.getPuzzle(),[first,second]=game.phases;
+  f.controller.pinPuzzleAction();
+  f.elapse(first.up+.035);
+  assert.equal(f.controller.pinPuzzleAction(),true,'catch uses real time before the next render');
+  f.controller.pinPuzzleAction();
+  f.elapse(second.up*.5);
+  assert.equal(f.controller.pinPuzzleAction(),false);
+  assert.match(game.feedback,/Рано/);
+  assert.equal(game.fixed[0],true);
+  assert.equal(game.motion[0],1);
+  f.controller.pinPuzzleAction();
+  f.advance(second.up+.01);
+  f.elapse(second.window);
+  assert.equal(f.controller.pinPuzzleAction(),false);
+  assert.match(game.feedback,/Поздно/);
+  assert.equal(game.fixed[0],true);
+  assert.equal(game.failures,2);
+});
+
+test('catch windows get shorter across three difficulties and expire after a delayed frame',()=>{
+  const f=fixture();
+  f.state.insertP=1;
+  const windows=[];
+  for(const level of [1,2,3]){
+    f.controller.startPinPuzzle('pinflight',level);
+    f.state.insertP=1;
+    const phase=f.getPuzzle().phases[0];
+    windows.push(phase.window);
+    f.controller.pinPuzzleAction();
+    f.advance(phase.up+phase.window+.01,.04);
+    assert.equal(phase.phase,'down','the real-time window expires in spite of a capped physics step');
+  }
+  assert.ok(windows[0]>windows[1]&&windows[1]>windows[2]);
+  assert.deepEqual(f.cues,[],'a skipped window never plays a stale cue');
 });
 
 test('timing puzzles navigate horizontally and advance after fixing a pin', () => {

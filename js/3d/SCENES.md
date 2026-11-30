@@ -7,6 +7,7 @@
 
 | Сцена | Опубликованный прототип | Исходники в `main` | Состояние |
 | --- | --- | --- | --- |
+| Верфь | Локальная сцена `/shipyard/` в сборке города | [`scenes/city/shipyard/`](scenes/city/shipyard/) | Пять процедурных моделей на Three.js r187: рыбацкая лодка, крытый паром, торговая шхуна, колёсный буксир и таможенный катер; единый масштаб, три автоматических LOD, анимация, ракурсы, PNG |
 | Замки | [Лаборатория замков](https://keynlock-pin-lab-1114.k1r11111.chatgpt.site/) | [`scenes/locks/`](scenes/locks/) | Модульная сцена и сохранённая версия лаборатории |
 | Алхимия | [Алхимический стол](https://keynlock-alchemy-lab-1115.k1r11111.chatgpt.site/) | [`workshops/alchemy/`](workshops/alchemy/) | Единый пакет `@keynlock/alchemy`: отдельный сайт (`npm run build`) и встраивание в Логово |
 | Реставрация | [Мастерская реставрации](https://atelier-restoration-1115.k1r11111.chatgpt.site/) | [`workshops/atelier/`](workshops/atelier/) | Единый пакет `@keynlock/atelier`: отдельный сайт (`npm run build`) и встраивание в Логово |

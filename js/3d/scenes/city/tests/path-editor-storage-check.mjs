@@ -23,7 +23,12 @@ saveBuildings(migrated,storage);
 const saved=JSON.parse(values.get('keynlock.path-builder.v1'));
 assert.deepEqual(saved.mapBounds,LANDSCAPE_BOUNDS,'Saves record new world dimensions');
 assert.deepEqual(loadBuildings(initial,storage),migrated,'A migrated building is never scaled twice');
-assert.equal(MAX_BUILDINGS,300);
+const denseMap=Array.from({length:755},(_,index)=>({
+  id:`building-${index}`,type:'house',x:index-377,z:12,rotation:0,
+}));
+saveBuildings(denseMap,storage);
+assert.deepEqual(loadBuildings(initial,storage),denseMap,'The expanded map survives a save and reload');
+assert.ok(MAX_BUILDINGS>denseMap.length,'The editor still has room for additional buildings');
 
 values.set('keynlock.path-builder.landscape.v1',JSON.stringify({version:1,
   trees:[],rivers:[{id:'stream',width:7,points:[[0,0],[20,0]]}],hills:[],bridges:[]}));

@@ -1,8 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {installWorkbenchInput} from '../public/js/workbench-input.js';
+import {loadWorkbenchState,saveWorkbenchState} from '../public/js/workbench-state.js';
 
 const eventWith=(name,properties={})=>Object.assign(new Event(name,{cancelable:true}),properties);
+
+for(const interruption of ['blur','Escape','pointercancel']){
+  for(const input of ['mouse','space','mouse + space']){
+    test(`${interruption} stops ${input} filing and preserves cuts after reload`,()=>{
+      const previousWindow=globalThis.window;
+      const fakeWindow=new EventTarget();globalThis.window=fakeWindow;
+      const canvas=new EventTarget();canvas.style={};
+      const captures=new Set();
+      canvas.setPointerCapture=id=>captures.add(id);
+      canvas.getBoundingClientRect=()=>({left:0,top:0,right:600,bottom:400});
+      const values=new Map();
+      const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+      const state=loadWorkbenchState(storage);state.mode='key';
+      let saves=0,filing=false,pointerActive=true;
+      const scene={hitTest:()=>({kind:'cut',index:0}),setFilePointer:()=>{},
+        setFilePointerActive:value=>{pointerActive=value;},
+        setFiling:value=>{filing=value;},setCuts:()=>{},
+        fileStrokePixels:()=>20,filingContact:()=>0,filingPulse:()=>{},filingChips:()=>{}};
+      const dispose=installWorkbenchInput({canvas,state,scene,
+        save:()=>{saves++;saveWorkbenchState(state,storage);},toast:()=>{},
+        measuredCuts:()=>state.cuts,inspectCurrentKey:()=>({brokenAt:-1}),
+        selectCut:index=>{state.activeCut=index;},renderCuts:()=>{},
+        releaseCapture:id=>captures.delete(id)});
+      try{
+        canvas.dispatchEvent(eventWith('pointerdown',{
+          button:0,pointerId:3,clientX:100,clientY:100}));
+        canvas.dispatchEvent(eventWith('pointermove',{
+          pointerId:3,buttons:1,clientX:120,clientY:100}));
+        assert.ok(state.cuts[0]>0,'a real filing stroke changes the key');
+        const cuts=[...state.cuts];
+        if(input==='space')canvas.dispatchEvent(eventWith('pointerup',{
+          pointerId:3,clientX:120,clientY:100}));
+        if(input!=='mouse'){
+          fakeWindow.dispatchEvent(eventWith('keydown',{code:'Space',repeat:false}));
+          assert.equal(state.spaceFiling,true);
+        }
+        const savesBefore=saves;
+        const interrupt=()=>{
+          if(interruption==='pointercancel')
+            canvas.dispatchEvent(eventWith('pointercancel',{pointerId:3}));
+          else fakeWindow.dispatchEvent(eventWith(
+            interruption==='Escape'?'keydown':'blur',{code:'Escape'}));
+        };
+        interrupt();
+        assert.equal(state.filing,false);
+        assert.equal(state.spaceFiling,false);
+        assert.equal(filing,false,'the scene stops showing an active file');
+        assert.equal(captures.size,0,'pointer capture is released');
+        if(interruption==='blur')assert.equal(pointerActive,false);
+        assert.equal(saves,savesBefore+1);
+        assert.deepEqual(loadWorkbenchState(storage).cuts,cuts,'reload restores the latest cut');
+        canvas.dispatchEvent(eventWith('pointermove',{
+          pointerId:3,buttons:0,clientX:150,clientY:100}));
+        assert.deepEqual(state.cuts,cuts,'hovering after returning cannot remove metal');
+        canvas.dispatchEvent(eventWith('pointerup',{
+          pointerId:3,clientX:150,clientY:100}));
+        fakeWindow.dispatchEvent(eventWith('keyup',{code:'Space'}));
+        interrupt();
+        assert.equal(saves,savesBefore+1,'late release and repeated cancellation do not save again');
+      }finally{
+        dispose();
+        if(previousWindow===undefined)delete globalThis.window;
+        else globalThis.window=previousWindow;
+      }
+    });
+  }
+}
 
 test('mouse chooses the filing zone; Space holds the file; teardown removes listeners',()=>{
   const previousWindow=globalThis.window;

@@ -1,17 +1,21 @@
 import {createPathBuilderScene} from './scene.js';
-import {populateLandmarkPreviews} from './landmark-previews.js';
 import {createMapEditor} from './editor-controller.js';
 import {createEditorView} from './editor-view.js';
 
-const view=createEditorView();
+const readOnly=new URLSearchParams(location.search).get('view')==='map';
+document.body.classList.toggle('map-preview',readOnly);
+const view=createEditorView(document,{readOnly});
 async function bootstrap(){
-  const editor=createMapEditor({view});
+  // The reference map can be previewed without changing the working copy.
+  const storage=readOnly?{getItem:()=>null,setItem(){}}:undefined;
+  const editor=createMapEditor({view,storage});
   const callbacks={
+    readOnly,
     isPlacementValid:editor.isValid,onPlace:editor.place,onMove:editor.move,
     onMoveEnd:editor.endMove,onMoveCancel:editor.cancelMove,onSelect:editor.setSelected,
     onLandscapeStroke:points=>editor.landscapeStroke(points,view.brushSettings()),
     onLandscapeAction:(mode,at)=>editor.landscapeAction(mode,at,view.brushSettings()),
-    onEraseBridge:editor.eraseBridge,onMetrics:view.metrics,
+    onEraseBridge:editor.eraseBridge,onMetrics:view.metrics,onDistricts:view.districts,
   };
   let scene;
   try{scene=createPathBuilderScene(view.canvas,callbacks);}
@@ -22,17 +26,11 @@ async function bootstrap(){
     view.setModeText('План участка · 2D-режим (WebGL недоступен)');
   }
   view.bind(editor);
-  editor.start(scene,{pathsVisible:view.pathsVisible});
+  editor.start(scene,{pathsVisible:view.pathsVisible,initialView:readOnly?'bridge':'overview'});
   const stop=new AbortController();
-  const startPreview=()=>populateLandmarkPreviews().catch(error=>
-    console.warn('Special building previews not available:',error));
-  const supportsIdle='requestIdleCallback' in window;
-  const previewTask=supportsIdle?window.requestIdleCallback(startPreview,{timeout:1600}):
-    window.setTimeout(startPreview,500);
   window.addEventListener('pagehide',event=>{
     if(event.persisted)return;
     stop.abort();
-    if(supportsIdle)window.cancelIdleCallback(previewTask);else window.clearTimeout(previewTask);
     view.dispose();
     editor.dispose();
   },{signal:stop.signal});

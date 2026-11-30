@@ -44,7 +44,7 @@
   const DISTRICT_IDS=Object.freeze(Object.keys(DISTRICTS));
   let mapOpen=false, mapMoving=false;
   const MAP_LOCATIONS={
-    lair:{name:'Логово',x:33,y:60,text:'Точка старта. Здесь находится база команды.',action:'lair'}
+    lair:window.KeynlockContent.world.lair
   };
   const MAP_CONNECTIONS={lair:[]};
   let mapLocation=MAP_LOCATIONS[STORE.getItem('lockpickMapLocation')]?STORE.getItem('lockpickMapLocation'):'lair';

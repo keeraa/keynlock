@@ -364,6 +364,22 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
   }
 
   function addDoor(parent, c, bottomY, z, asBalcony=false) {
+    if(!asBalcony&&c.doorStyle==='cargo'){
+      const gate=new THREE.Group();
+      gate.position.set(0,bottomY,z);
+      parent.add(gate);
+      box(gate,[3.34,2.58,.12],[0,1.25,.17],mats.stoneBand);
+      box(gate,[3.06,2.39,.14],[0,1.19,.24],mats.wood);
+      for(const side of [-1,1]){
+        const x=side*.77;
+        const brace=box(gate,[.13,2.25,.075],[x,1.18,.34],mats.highlight);
+        brace.rotation.z=side*.47;
+        box(gate,[1.45,.13,.075],[x,.30,.34],mats.highlight);
+        box(gate,[1.45,.13,.075],[x,2.11,.34],mats.highlight);
+      }
+      box(gate,[.085,2.4,.10],[0,1.20,.34],mats.stoneBand);
+      return;
+    }
     if(!asBalcony)return addPaintedEntrance(parent,c,bottomY,z);
     const door=new THREE.Group();door.position.set(0,bottomY,z);parent.add(door);
     const w=asBalcony?1.10:1.35;

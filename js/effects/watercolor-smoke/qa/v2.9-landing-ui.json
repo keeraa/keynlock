@@ -1,0 +1,13 @@
+{
+  "version": "2.9.0",
+  "paper": {
+    "fallingObserved": true,
+    "settledObserved": true,
+    "impacts": 1
+  },
+  "smoke": {
+    "settledObserved": true,
+    "totalImpactsAfterSecondDrop": 2
+  },
+  "consoleErrors": []
+}

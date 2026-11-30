@@ -41,8 +41,27 @@ export function paintRiverUnion({rivers,water,shore,mask,output,width,height,ppm
   // depend on the camera angle or the order in which rivers were drawn.
   water.drawImage(mask.canvas,0,0);
   water.save();water.globalCompositeOperation='source-in';
-  water.fillStyle='#578283';water.fillRect(0,0,width,height);water.restore();
+  const pigment=water.createLinearGradient(width*.14,height*.08,width*.84,height*.98);
+  pigment.addColorStop(0,'#426e70');
+  pigment.addColorStop(.56,'#527c76');
+  pigment.addColorStop(1,'#477681');
+  water.fillStyle=pigment;water.fillRect(0,0,width,height);water.restore();
   water.save();water.globalCompositeOperation='source-atop';
+  const grain=seeded(8573);
+  for(let i=0;i<190;i++){
+    const px=grain()*width,py=grain()*height;
+    water.save();
+    water.translate(px,py);
+    water.rotate(-.26+grain()*.46);
+    water.scale((18+grain()*57)*ppm,(2+grain()*12)*ppm);
+    const wash=water.createRadialGradient(0,0,.03,0,0,1);
+    const tint=i%3===0?'24,58,67':'216,220,177';
+    wash.addColorStop(0,`rgba(${tint},.11)`);
+    wash.addColorStop(1,`rgba(${tint},0)`);
+    water.fillStyle=wash;
+    water.fillRect(-1,-1,2,2);
+    water.restore();
+  }
   for(const river of rivers){
     // Sparse, feather-light glints follow the current and remain inside the
     // union mask. No per-stroke centre bands can double over a confluence.

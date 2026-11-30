@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {createServer}=require('node:http');
 const {existsSync}=require('node:fs');
-const {readFile,mkdir}=require('node:fs/promises');
+const {readFile,mkdir,writeFile}=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
 
@@ -37,7 +37,35 @@ const server=createServer(async(req,res)=>{
     const mode=await page.evaluate(()=>window.__keynlockPathBuilder.getMode());
     if(process.env.KEYNLOCK_REQUIRE_WEBGL==='1')assert.equal(mode,'webgl','GPU regression requires Three.js');
     assert.ok(['canvas','webgl'].includes(mode));
-    assert.ok(await page.locator('canvas#pathCanvas').isVisible());
+    const canvas=page.locator('canvas#pathCanvas');
+    assert.ok(await canvas.isVisible());
+    const position=()=>page.locator('[data-district-id="old"]').evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      return {x:rect.x,y:rect.y};
+    });
+    const oldDistrict=page.locator('[data-district-id="old"] span');
+    await oldDistrict.waitFor({state:'visible'});
+    await page.waitForTimeout(850); // Allow the initial camera move to finish.
+    const box=await canvas.boundingBox();
+    const initial=await position();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.wheel(0,-240);
+    await page.waitForFunction(before=>{
+      const label=document.querySelector('[data-district-id="old"]');
+      if(!label||label.hidden)return false;
+      const rect=label.getBoundingClientRect();
+      return Math.hypot(rect.x-before.x,rect.y-before.y)>8;
+    },initial);
+    const zoomed=await position();
+    await page.mouse.down({button:'right'});
+    await page.mouse.move(box.x+box.width/2+34,box.y+box.height/2+28,{steps:4});
+    await page.mouse.up({button:'right'});
+    await page.waitForFunction(before=>{
+      const label=document.querySelector('[data-district-id="old"]');
+      if(!label||label.hidden)return false;
+      const rect=label.getBoundingClientRect();
+      return Math.hypot(rect.x-before.x,rect.y-before.y)>12;
+    },zoomed);
     const result=await page.evaluate(async()=>{
       const {createGroundSurface,GROUND_MAP}=await import('/js/path-builder/ground-art.js');
       const painted=createGroundSurface();
@@ -100,6 +128,20 @@ const server=createServer(async(req,res)=>{
     await page.waitForTimeout(700);
     await page.locator('canvas#pathCanvas').screenshot({path:path.join(base,`qa/path-builder-${mode}-top.png`)});
     assert.equal(errors.length,0,`Page errors: ${errors.join('; ')}`);
+    if(process.env.KEYNLOCK_CAPTURE_LANDMARK_PREVIEWS==='1'){
+      const previews=await page.evaluate(async()=>{
+        const {populateLandmarkPreviews}=await import('/js/path-builder/landmark-previews.js');
+        await populateLandmarkPreviews();
+        return [...document.querySelectorAll('[data-landmark-preview]')].map(holder=>
+          [holder.dataset.landmarkPreview,holder.querySelector('img')?.src]);
+      });
+      const directory=path.resolve(__dirname,'../assets/map/landmark-previews');
+      await mkdir(directory,{recursive:true});
+      for(const [id,source] of previews){
+        assert.ok(source?.startsWith('data:image/png;base64,'),`Missing render for ${id}`);
+        await writeFile(path.join(directory,`${id}.png`),Buffer.from(source.split(',')[1],'base64'));
+      }
+    }
     console.log(`Path-builder ${mode}: soft foundation fade ${result.gradient.join(' → ')}, ground contrast OK`);
     await page.close();
   }finally{await browser.close();}

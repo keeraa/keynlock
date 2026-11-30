@@ -1,12 +1,14 @@
-/** One controller state for all three locks; geometry remains in its own modules. */
-export function createLockState(pinPositions) {
+/** One controller state for all lock modes; geometry remains in its own modules. */
+export function createLockState(pinPositions, selectedTension = 2) {
   return {
     mode: 'pin',
+    pinSetup: {type:'free',level:1},
+    selectedTension,
     insertTarget: 0, turnTarget: 0, unlockTarget: 0,
-    wrong: false, picking: false, pinSetCount: 0,
+    wrong: false, picking: true, pinSetCount: 0, queuedPinLift: null, pinLiftAttempt: null,
     pinSet: pinPositions.map(() => false),
     pinLifts: pinPositions.map(() => 0),
-    pinSequence: pinPositions.map((_, index) => index),
+    pinSequence: [],
     pinWobble: 0, pinWobbleIndex: -1, pickPulse: 0,
     pickX: pinPositions[0], pickTargetX: pinPositions[0],
     insertP: 0, turnP: 0, unlockP: 0,

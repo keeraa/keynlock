@@ -8,6 +8,7 @@ import {
 	HalfFloatType,
 	Matrix4,
 	Mesh,
+	OrthographicCamera,
 	PerspectiveCamera,
 	Plane,
 	ShaderMaterial,
@@ -86,8 +87,10 @@ class Water extends Mesh {
 		const q = new Vector4();
 
 		const textureMatrix = new Matrix4();
+		const cropMatrix = options.reflectionCapture ? new Matrix4() : null;
 
-		const mirrorCamera = new PerspectiveCamera();
+		const perspectiveMirror = new PerspectiveCamera();
+		const orthographicMirror = new OrthographicCamera();
 
 		const renderTarget = new WebGLRenderTarget( textureWidth, textureHeight, { type: HalfFloatType } );
 		this.userData.reflectionTarget = renderTarget;
@@ -242,6 +245,7 @@ class Water extends Mesh {
 
 		scope.onBeforeRender = function ( renderer, scene, camera ) {
 
+			const mirrorCamera = camera.isOrthographicCamera ? orthographicMirror : perspectiveMirror;
 			mirrorWorldPosition.setFromMatrixPosition( scope.matrixWorld );
 			cameraWorldPosition.setFromMatrixPosition( camera.matrixWorld );
 
@@ -279,6 +283,9 @@ class Water extends Mesh {
 
 			mirrorCamera.updateMatrixWorld();
 			mirrorCamera.projectionMatrix.copy( camera.projectionMatrix );
+			// The mirrored view reverses camera X. Reflect the off-axis
+			// translation too, or panning can send visible water outside the texture.
+			if ( camera.isOrthographicCamera ) mirrorCamera.projectionMatrix.elements[ 12 ] *= -1;
 
 			// Update the texture matrix
 			textureMatrix.set(
@@ -298,20 +305,38 @@ class Water extends Mesh {
 			clipPlane.set( mirrorPlane.normal.x, mirrorPlane.normal.y, mirrorPlane.normal.z, mirrorPlane.constant );
 
 			const projectionMatrix = mirrorCamera.projectionMatrix;
+			const projection = projectionMatrix.elements;
 
-			q.x = ( Math.sign( clipPlane.x ) + projectionMatrix.elements[ 8 ] ) / projectionMatrix.elements[ 0 ];
-			q.y = ( Math.sign( clipPlane.y ) + projectionMatrix.elements[ 9 ] ) / projectionMatrix.elements[ 5 ];
-			q.z = - 1.0;
-			q.w = ( 1.0 + projectionMatrix.elements[ 10 ] ) / projectionMatrix.elements[ 14 ];
+			// Transform the far clip-space corner into view space for either projection.
+			q.set( Math.sign( clipPlane.x ), Math.sign( clipPlane.y ), 1, 1 );
+			q.applyMatrix4( mirrorCamera.projectionMatrixInverse.copy( projectionMatrix ).invert() );
 
 			// Calculate the scaled plane vector
 			clipPlane.multiplyScalar( 2.0 / clipPlane.dot( q ) );
 
 			// Replacing the third row of the projection matrix
-			projectionMatrix.elements[ 2 ] = clipPlane.x;
-			projectionMatrix.elements[ 6 ] = clipPlane.y;
-			projectionMatrix.elements[ 10 ] = clipPlane.z + 1.0 - clipBias;
-			projectionMatrix.elements[ 14 ] = clipPlane.w;
+			projection[ 2 ] = clipPlane.x - projection[ 3 ];
+			projection[ 6 ] = clipPlane.y - projection[ 7 ];
+			projection[ 10 ] = clipPlane.z - projection[ 11 ] - clipBias;
+			projection[ 14 ] = clipPlane.w - projection[ 15 ];
+			const capture = options.reflectionCapture?.( camera, textureMatrix, renderTarget, distortionScale );
+			const crop = capture?.viewport;
+			if ( crop ) {
+
+				const { x, y, width, height } = crop;
+				cropMatrix.set(
+					textureWidth / width, 0, 0, ( textureWidth - 2 * x - width ) / width,
+					0, textureHeight / height, 0, ( textureHeight - 2 * y - height ) / height,
+					0, 0, 1, 0,
+					0, 0, 0, 1
+				);
+				projectionMatrix.premultiply( cropMatrix );
+				renderTarget.viewport.set( x, y, width, height );
+				renderTarget.scissor.copy( renderTarget.viewport );
+				renderTarget.scissorTest = true;
+
+			}
+			mirrorCamera.projectionMatrixInverse.copy( projectionMatrix ).invert();
 
 			eye.setFromMatrixPosition( camera.matrixWorld );
 
@@ -331,15 +356,27 @@ class Water extends Mesh {
 
 			renderer.state.buffers.depth.setMask( true ); // make sure the depth buffer is writable so it can be properly cleared, see #18897
 
-			if ( renderer.autoClear === false ) renderer.clear();
-			renderer.render( scene, mirrorCamera );
+			try {
 
-			scope.visible = true;
+				if ( renderer.autoClear === false ) renderer.clear();
+				if ( capture?.draw ) capture.draw( scene, () => renderer.render( scene, mirrorCamera ) );
+				else renderer.render( scene, mirrorCamera );
 
-			renderer.xr.enabled = currentXrEnabled;
-			renderer.shadowMap.autoUpdate = currentShadowAutoUpdate;
+			} finally {
 
-			renderer.setRenderTarget( currentRenderTarget );
+				if ( crop ) {
+
+					renderTarget.viewport.set( 0, 0, textureWidth, textureHeight );
+					renderTarget.scissor.copy( renderTarget.viewport );
+					renderTarget.scissorTest = false;
+
+				}
+				scope.visible = true;
+				renderer.xr.enabled = currentXrEnabled;
+				renderer.shadowMap.autoUpdate = currentShadowAutoUpdate;
+				renderer.setRenderTarget( currentRenderTarget );
+
+			}
 
 			// Restore viewport
 
@@ -350,6 +387,8 @@ class Water extends Mesh {
 				renderer.state.viewport( viewport );
 
 			}
+
+			return true;
 
 		};
 
@@ -364,6 +403,7 @@ class Water extends Mesh {
  * @property {number} [textureWidth=512] - The texture width. A higher value results in more clear reflections but is also more expensive.
  * @property {number} [textureHeight=512] - The texture height. A higher value results in more clear reflections but is also more expensive.
  * @property {number} [clipBias=0] - The clip bias.
+ * @property {Function} [reflectionCapture] - Optional reflection viewport and draw wrapper.
  * @property {number} [alpha=1] - The alpha value.
  * @property {number} [time=0] - The time value.
  * @property {?Texture} [waterNormals=null] - The water's normal map.

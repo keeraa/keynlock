@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.js';
 import {LANDSCAPE_BOUNDS,createLandscapeSampler,exampleLandscape,normalizeLandscape} from '../js/path-builder/landscape-model.js';
-import {terrainSubdivisionStats,createTerrainMeshGeometry,updateTerrainMeshGeometry,
+import {terrainSubdivisionStats,createTerrainMeshGeometry,updateTerrainMeshGeometry,createTerrainMeshSamplers,
   createTerrainMeshUpdater} from '../js/path-builder/terrain-mesh.js';
 
 const empty=terrainSubdivisionStats();
@@ -67,6 +67,25 @@ assert.equal(reused.getAttribute('position').getZ(0),1.25,
 const redrawn=updater.update(normalizeLandscape({...landscape,hills:[]}),()=>0);
 assert.notEqual(redrawn,first,'Changing the landscape rebuilds adaptive terrain topology');
 updater.dispose();
+
+let sampled=0;
+const samplers=createTerrainMeshSamplers({
+  heightAt(x,z){sampled++;return x+z;},
+  roadHeightFromGround(x,z,ground){return ground+1;},
+});
+assert.equal(samplers.ground(3,6),9);
+assert.equal(samplers.road(3,6),10);
+assert.equal(sampled,1,'Ground and road share one underlying height lookup');
+samplers.clear();samplers.road(3,6);assert.equal(sampled,2);
+
+const chunks=createTerrainMeshUpdater(THREE,{chunkCells:12});
+chunks.update(landscape,sampler.heightAt,[]);
+assert.ok(chunks.chunks.length>1,'The camera can cull terrain chunks independently');
+assert.equal(chunks.chunks.reduce((sum,chunk)=>sum+chunk.geometry.index.count/3,0),dense.triangles,
+  'Chunking keeps every terrain triangle and the same shoreline subdivisions');
+chunks.update(landscape,sampler.roadHeightAt,[],{coverage:[{minX:-3,maxX:3,minZ:-3,maxZ:3}]});
+assert.ok(chunks.chunks.filter(chunk=>chunk.geometry).length<=4,'Paving allocates only the covered chunks');
+chunks.dispose();
 
 // A house drop updates only the few shoreline/hill vertices under its old
 // and new foundations. The rest of the two-kilometre map is untouched.

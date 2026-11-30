@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Живые картины · KEYNLOCK</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "../menu-lab/compare/vendor/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="index.html">Мастерская цвета</a>
+      <nav aria-label="Демо">
+        <a href="index.html">Акварель</a><a href="living.html" aria-current="page">Живые картины</a
+        ><a href="effects.html">Эффекты</a>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <span class="eyebrow">02 / Картина в движении</span>
+          <h1>Каждый мазок живёт.</h1>
+        </div>
+        <p>
+          Загрузите картину, задайте характер движения<br />и посмотрите, как она собирается из
+          цвета.
+        </p>
+      </section>
+      <div class="workspace">
+        <aside class="controls" aria-label="Настройки картины">
+          <div class="group">
+            <span class="label">Картина</span
+            ><label for="image" class="upload">Загрузить свою картину</label
+            ><input id="image" type="file" accept="image/png,image/jpeg,image/webp" />
+            <p class="hint" style="margin: 10px 0">
+              Изображение обрабатывается на вашем устройстве.
+            </p>
+            <select id="preset" aria-label="Картина из коллекции">
+              <option value="keynlock">Заставка KEYNLOCK</option>
+              <option value="ART-0004">Ван Гог · Большие платаны</option>
+              <option value="ART-0005">Моне · Кувшинки</option>
+              <option value="ART-0050">Ван Гог · Аделина Раву</option>
+            </select>
+          </div>
+          <div class="group">
+            <span class="label">Характер мазков</span
+            ><label class="range"
+              >Размер <output id="size-out">7</output
+              ><input
+                id="size"
+                aria-label="Размер мазков"
+                type="range"
+                min="3"
+                max="25"
+                value="7" /></label
+            ><label class="range"
+              >Движение <output id="motion-out">6</output
+              ><input
+                id="motion"
+                aria-label="Сила движения"
+                type="range"
+                min="0"
+                max="55"
+                value="6" /></label
+            ><label class="range"
+              >Скорость <output id="speed-out">0.5</output
+              ><input
+                id="speed"
+                aria-label="Скорость движения"
+                type="range"
+                min="0"
+                max="150"
+                value="50" /></label
+            ><label class="range"
+              >Количество <output id="count-out">22000</output
+              ><input
+                id="count"
+                aria-label="Количество мазков"
+                type="range"
+                min="4000"
+                max="40000"
+                step="2000"
+                value="22000"
+            /></label>
+            <label class="range"
+              >Прозрачность мазков <output id="opacity-out">0%</output
+              ><input
+                id="opacity"
+                aria-label="Прозрачность мазков"
+                type="range"
+                min="0"
+                max="100"
+                value="0"
+            /></label>
+          </div>
+          <div class="group">
+            <span class="label">Появление</span
+            ><label class="range"
+              >Картина <output id="progress-out">100%</output
+              ><input
+                id="progress"
+                aria-label="Проявление картины"
+                type="range"
+                min="0"
+                max="100"
+                value="100"
+            /></label>
+            <div class="actions">
+              <button id="reveal">Нарисовать</button
+              ><button id="pause" aria-pressed="false">Пауза</button>
+            </div>
+            <label class="check"><input id="original" type="checkbox" />Показать исходник</label>
+          </div>
+          <p class="hint">Проведите по картине с зажатой мышью — мазки откликнутся на движение.</p>
+        </aside>
+        <section class="sheet-wrap" aria-label="Живая картина">
+          <div class="sheet" id="sheet">
+            <canvas aria-label="Картина из движущихся мазков"></canvas>
+          </div>
+          <div class="sheet-footer">
+            <span id="status" role="status">Загружаем картину…</span
+            ><span id="image-name">Коллекция KEYNLOCK</span>
+          </div>
+          <p id="error" class="notice" role="alert"></p>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <span>KEYNLOCK · самостоятельный движок живых картин</span
+      ><span>Изображение / мазки / движение</span>
+    </footer>
+    <script type="module" src="living.js"></script>
+  </body>
+</html>

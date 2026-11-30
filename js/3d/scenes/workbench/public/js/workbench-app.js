@@ -6,6 +6,7 @@ import {createAssemblyMode} from './modes/assembly-mode.js';
 import {createGearsMode} from './modes/gears-mode.js';
 import {createMechanismMode} from './modes/mechanism-mode.js';
 import {createCodeMode} from './modes/code-mode.js';
+import {fileCuttingStrength} from './filing-effects.js';
 
 let keyboardOwner=null;
 
@@ -33,7 +34,15 @@ const state=loadWorkbenchState();
 state.assemblyVariant='extended';
 let scene;
 let hasWebGL=true;
-try{scene=createWorkshopScene(canvas);}catch(error){
+function updateFileRoll(roll){
+  $('fileRollSquare').style.transform=`rotate(${-roll}rad)`;
+  const strength=fileCuttingStrength(roll).toFixed(1);
+  $('fileRollStrength').textContent=`×${strength}`;
+  $('fileRollIndicator').setAttribute('aria-label',
+    `Поворот напильника ${Math.round(roll*180/Math.PI)}°, сила распила ${strength}`);
+}
+updateFileRoll(0);
+try{scene=createWorkshopScene(canvas,{onFileRollChange:updateFileRoll});}catch(error){
   console.error(error);
   hasWebGL=false;
   // A construction error is different from missing WebGL support.
@@ -48,6 +57,9 @@ try{scene=createWorkshopScene(canvas);}catch(error){
   query('[data-mode="key"],[data-mode="assembly"]').forEach(button=>{
     button.disabled=true;button.title=diagnostic;});
 }
+query('[data-file-turn]').forEach(button=>listen(button,'click',()=>{
+  scene.rotateFile(Number(button.dataset.fileTurn));
+}));
 function updateVisualOptions(){
   scene.setVisualOptions?.({outline:$('visualOutline').checked,
     outlineStrength:Number($('visualOutlineStrength').value),
@@ -76,8 +88,10 @@ const codeBox=createCodeMode({canvas:$('codeCanvas'),$,toast,
   isKeyboardActive:()=>isKeyboardActive()&&state.mode==='code'});
 
 let toastTimer;
-function toast(message){
+function toast(message,{damage=false}={}){
   const node=$('toast');node.textContent=message;node.classList.add('show');
+  node.classList.toggle('damage',damage);
+  node.setAttribute('role',damage?'alert':'status');
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),3100);
 }
 function save(){
@@ -143,6 +157,7 @@ function setMode(mode){
   $('assemblyGuide').hidden=mode!=='assembly';
   $('codePanel').hidden=mode!=='code';
   $('workbenchHint').hidden=mode!=='key';
+  $('fileRollIndicator').hidden=mode!=='key';
   $('sceneIndex').textContent=next.index;
   $('sceneTitle').textContent=next.title;
   $('sceneDescription').textContent=next.description();

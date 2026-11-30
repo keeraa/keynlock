@@ -173,9 +173,12 @@ test('wrench picker reuses five original 3D geometries through one renderer view
   const canvas={getBoundingClientRect:()=>({left:0,top:0,right:1440,bottom:900})};
   let renderCount=0,scissorCount=0,depthClearCount=0,colorClearCount=0,lastScissor;
   const renderer={autoClear:true,info:{render:{calls:5,triangles:321}},
+    extensions:{has:()=>true},getPixelRatio:()=>1,
+    getRenderTarget(){return this.target??null;},setRenderTarget(target){this.target=target;},
     setClearColor(){colorClearCount++;},setScissor(...rect){scissorCount++;lastScissor=rect;},setViewport(){},
     setScissorTest(){},clear(){colorClearCount++;},clearDepth(){depthClearCount++;},
-    render(){renderCount++;}};
+    render(scene){renderCount++;this.info.render=this.target?{calls:5,triangles:321}:
+      {calls:scene.children.length,triangles:42};}};
   const tensionSpecs=Array.from({length:5},()=>({path:[[-3,-.7],[.1,0]]}));
   const previewWindow=fakeEventTarget();
   const liveGeometry=models[0].children[0].geometry;
@@ -195,7 +198,7 @@ test('wrench picker reuses five original 3D geometries through one renderer view
   }
   preview.setRenderSize(1440,900);
   preview.updateWrenchPickerViewport();
-  const panel=preview.previewScene.getObjectByName('wrench-picker-panel');
+  const panel=preview.previewPanel;
   assert.ok(panel?.isMesh,'one common rounded backdrop sits in the same WebGL preview');
   assert.equal(panel.geometry.type,'ShapeGeometry');
   assert.ok(panel.renderOrder<0,'the backdrop draws behind all five tools');
@@ -213,9 +216,10 @@ test('wrench picker reuses five original 3D geometries through one renderer view
     assert.ok(Math.abs((box.min.y+box.max.y)*.5+1.55-.38)<1e-5,
       'each resting wrench is raised within its button while its shaft stays mostly below the edge');
   }
-  assert.deepEqual(preview.renderWrenchPickerPreview(),{calls:5,triangles:321},
-    'one preview render reports all five tool draw calls');
-  assert.equal(renderCount,1,'five tools use one shared WebGL preview render');
+  assert.deepEqual(preview.renderWrenchPickerPreview(),{calls:7,triangles:363,points:0,lines:0},
+    'a refreshed preview counts the tools and the composite');
+  assert.equal(renderCount,2,'five tools use one shared offscreen render and one composite');
+  assert.equal(renderer.getRenderTarget(),null);
   assert.equal(depthClearCount,1,'the tool overlay clears only depth');
   assert.equal(colorClearCount,0,'the tool overlay preserves the background game scene');
   assert.ok(scissorCount>0);
@@ -223,10 +227,16 @@ test('wrench picker reuses five original 3D geometries through one renderer view
   assert.ok(preview.previewEntries[1].tilt.position.y-preview.previewEntries[1].baseY>
     preview.previewEntries[0].tilt.position.y-preview.previewEntries[0].baseY,
     'the selected wrench protrudes above an unselected one');
+  for(let i=0;i<40;i++)preview.renderWrenchPickerPreview();
+  assert.deepEqual(preview.renderWrenchPickerPreview(),{calls:2,triangles:42},
+    'a settled preview only composites the cached texture and panel');
   buttons[0].emit('pointerenter');
-  preview.renderWrenchPickerPreview();
+  assert.equal(preview.renderWrenchPickerPreview().calls,7,'hover invalidates the cached tools');
   assert.ok(preview.previewEntries[0].tilt.position.y>preview.previewEntries[0].baseY,
     'hovering raises its 3D wrench independently of selection');
+  for(let i=0;i<40;i++)preview.renderWrenchPickerPreview();
+  preview.updateWrenchPickerViewport();
+  assert.equal(preview.renderWrenchPickerPreview().calls,7,'viewport changes invalidate the cached tools');
   preview.dispose();
   preview.dispose();
   assert.equal(liveGeometryDisposals,0,'removing thumbnails must not dispose live wrench geometry');
@@ -235,7 +245,7 @@ test('wrench picker reuses five original 3D geometries through one renderer view
     .every(type=>button.listeners.get(type)?.length===0)));
 });
 
-test('right panel switches Lock, Visual and Story settings without losing tab focus',()=>{
+test('top menu switches Lock, Visual and Story settings without losing tab focus',()=>{
   const labels=['lock','visual','story'];
   const tabs=labels.map(name=>{
     const tab=fakeEventTarget();
@@ -280,16 +290,14 @@ test('scene pointer controller preserves pick clicks and drag cancellation', () 
   const shackle = mesh(pivot, new THREE.BoxGeometry(1, 1, 1), material());
   shackle.userData.partName = 'Дужка';
   const actions = [];
-  const tooltip = { style: {}, textContent: '' };
   const controller = createScenePointerInteractions({
-    THREE, $: () => tooltip, canvas, camera, raycastables: [shackle],
+    THREE, canvas, camera, raycastables: [shackle],
     inspectionWindow: null, mat: { glass: { opacity: 1 } },
     plugSurface: null, plugSideReveal: { value: 0 },
     plugCutStart: { value: 0 }, plugCutEnd: { value: 0 },
     getPinPuzzle: () => null, getPinXs: () => [], pinStacks: [],
     state: { mode: 'pin' }, shacklePivot: pivot,
     dispatch: (command, meta) => actions.push({ command, meta }), status() {},
-    window: { innerWidth: 1440, innerHeight: 900 },
   });
   const down = { clientX: 400, clientY: 400 };
   canvas.emit('pointerdown', down);
@@ -319,7 +327,6 @@ test('oil controller creates drops through one instanced GPU mesh and renders pr
     setScissor() {}, setViewport() {}, setScissorTest() {}, clearDepth() {},
     render() { previewRenderCount++; },
   };
-  const tooltip = { style: {} };
   const tool = createOilTool({
     THREE, scene, root, canvas, camera, renderer, document: fakeDocument,
     window: { addEventListener() {} },
@@ -328,7 +335,7 @@ test('oil controller creates drops through one instanced GPU mesh and renders pr
     isVisibleTree: () => true, inspectionWindow: null, plugSurface: null,
     plugSideReveal: { value: 0 }, plugCutStart: { value: 0 }, plugCutEnd: { value: 0 },
     rand: seededRandom(), updateRustMaterial() {}, status() {},
-    tooltip, cancelPointerClick() {},
+    cancelPointerClick() {},
     oilPreviewScene: preview.oilPreviewScene,
     oilPreviewCamera: preview.oilPreviewCamera,
     oilPreviewCan: preview.oilPreviewCan,

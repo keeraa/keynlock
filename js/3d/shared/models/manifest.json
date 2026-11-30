@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "hooded-crow",
+      "title": "Серая ворона · tevy",
+      "category": "birds",
+      "path": "birds/hooded-crow.glb",
+      "license": "CC0-1.0",
+      "source": "https://tevy.dev/models/hooded-crow",
+      "bytes": 226344,
+      "triangles": 3200,
+      "animations": [
+        "idle",
+        "fly",
+        "peck"
+      ],
+      "extensionsRequired": [
+        "EXT_meshopt_compression",
+        "KHR_mesh_quantization",
+        "KHR_texture_basisu"
+      ]
+    },
+    {
+      "id": "afk-bird",
+      "title": "Птица · afk.ai",
+      "category": "birds",
+      "path": "birds/afk-bird.glb",
+      "license": "CC0-1.0",
+      "source": "https://afk.ai/auto-rig/bird",
+      "bytes": 1100532,
+      "triangles": 2166,
+      "animations": [
+        "Flap",
+        "Glide",
+        "Idle",
+        "Rest Pose",
+        "Walk",
+        "Hop",
+        "Look Around",
+        "Peck",
+        "Preen",
+        "Take Off",
+        "Bathe",
+        "Death",
+        "Dive Bomb",
+        "Fluff Shake",
+        "Hit",
+        "Hover",
+        "Land",
+        "Sing",
+        "Sleep"
+      ],
+      "extensionsRequired": []
+    }
+  ]
+}

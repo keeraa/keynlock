@@ -1,32 +1,34 @@
-import {createPinPuzzleTicker} from './pin-ticker.js';
+import {createPinPuzzleTicker,updatePinFlight} from './pin-ticker.js';
 import {resetLockMotion} from './lock-state-transitions.js';
 import {replaceKeyProfile} from '../geometry/key-profile.js';
 import {UNLIMITED_TOOLS_FOR_TESTING,startingToolCount,spendTool} from './tool-supply.js';
 
 // Game-state transitions for all eight pin puzzles; no scene geometry is created here.
 export function createPinPuzzleController({
-  THREE, $, document, performance, state, modeDetails, pinPuzzleModes,
+  THREE, performance, state, pinPuzzleModes, showPinSetup = () => {},
   getPuzzle, setPuzzle, getPinXs, setPinCount, pinKey, pickRig, tensionRig,
-  makeKeyProfile, restoreShackle, resetPicking, status, rand,
+  makeKeyProfile, restoreShackle, resetPicking, status,
   pinPuzzleSymbols, puzzleRandom, puzzleLinkedStep, puzzleGenerate,
   puzzleReady, puzzleActiveIndex, renderPuzzle, updateControls,
-  setMode, attemptShackleOpen, unlimitedTools=UNLIMITED_TOOLS_FOR_TESTING,
+  setMode, attemptShackleOpen, onPinCue, rerollBinding=()=>{}, unlimitedTools=UNLIMITED_TOOLS_FOR_TESTING,
 }) {
   const puzzleState = {
     get current() { return getPuzzle(); },
     set current(value) { setPuzzle(value); },
   };
   function startPinPuzzle(type='free',level=1){
-    if(state.mode!=='pin'){setMode('pin');return;}
     if(type!=='free'&&!pinPuzzleModes[type])type='free';
     level=THREE.MathUtils.clamp(Math.round(Number(level)||1),1,3);
+    state.pinSetup={type,level};
+    if(state.mode!=='pin'){setMode('pin');return;}
     puzzleState.current=null;
     // Difficulty owns the chamber count, including the free-study setup.
     setPinCount(type==='free'?[4,5,6][level-1]:pinPuzzleModes[type].counts[level-1]);
     resetLockMotion(state);
     state.insertTarget=type==='free'?0:1;
-    state.picking=type!=='free';
+    state.picking=true;
     restoreShackle();resetPicking();
+    if(type==='free')rerollBinding();
     pinKey.rig.visible=!state.picking;pickRig.visible=state.picking;
     tensionRig.visible=state.picking;
     replaceKeyProfile(pinKey,makeKeyProfile);
@@ -36,17 +38,7 @@ export function createPinPuzzleController({
       puzzleGenerate(g);puzzleState.current=g;
       state.pickTargetX=getPinXs()[puzzleActiveIndex(g)];
     }
-    document.querySelectorAll('#pinPuzzleLevels button').forEach(button=>{
-      const active=Number(button.dataset.level)===level;
-      button.classList.toggle('active',active);
-      button.setAttribute('aria-pressed',String(active));
-    });
-    $('pinPuzzleSelect').value=type;
-    $('pinGamesSection').classList.toggle('playing',Boolean(puzzleState.current));
-    $('modeDescription').textContent=puzzleState.current?pinPuzzleModes[type].rule:modeDetails.pin.description;
-    $('lockFootnote').textContent=puzzleState.current?
-      'A/D или ←/→ — соседний штифт · W/S или ↑/↓ — по механике · Пробел — действие · Enter — открыть · R/N — заново.':
-      'Клик по дужке или пробел — попытка открыть замок. ЛКМ — вращение · ПКМ — сдвиг · Колесо — масштаб.';
+    showPinSetup(state.pinSetup);
     status(puzzleState.current?`Начато: ${pinPuzzleModes[type].name}. Уровень ${level}.`:'Свободное изучение штифтового цилиндра.');
     renderPuzzle(true);updateControls();
   }
@@ -76,13 +68,7 @@ export function createPinPuzzleController({
       g.fixed.fill(false);g.score=Math.max(0,g.score-20);
     }else if(g.type==='pinflight'){
       const i=g.selected;
-      g.phases[i].phase='idle';g.phases[i].time=0;g.motion[i]=0;
-      const alreadySet=g.fixed.map((set,j)=>set?j:-1).filter(j=>j>=0);
-      if(alreadySet.length){
-        const lost=alreadySet[Math.floor(rand()*alreadySet.length)];
-        g.fixed[lost]=false;g.motion[lost]=0;
-        g.phases[lost].phase='idle';g.phases[lost].time=0;
-      }
+      if(!g.fixed[i]){g.phases[i].phase='idle';g.motion[i]=0;}
     }else if(g.type==='springtumblers'){
       if(reason==='timeout'&&g.picks>0)puzzleGenerate(g);
       else g.values=g.values.map((value,i)=>g.fixed[i]?value:
@@ -210,18 +196,26 @@ export function createPinPuzzleController({
     if(g.type==='pinflight'){
       if(g.fixed[index]){puzzleNotice(`Штифт ${index+1} уже пойман.`);return false;}
       const flight=g.phases[index];
+      const now=performance.now();
+      const wasInFlight=flight.phase!=='idle';
+      updatePinFlight(g,index,now);
       if(flight.phase==='idle'){
-        flight.phase='up';flight.time=0;
+        if(wasInFlight){puzzleDamage('Поздно: штифт уже опустился');return false;}
+        flight.phase='up';flight.startedAt=now;
         puzzleMovePenalty(g);puzzleNotice(`Штифт ${index+1} подброшен. Лови в верхней точке!`);
         return true;
       }
       if(flight.phase!=='apex'){
-        puzzleDamage('Рано или поздно: штифт ещё движется');return false;
+        puzzleDamage(flight.phase==='up'?'Рано: штифт ещё поднимается':'Поздно: штифт уже опускается');return false;
       }
       g.fixed[index]=true;g.motion[index]=1;
-      flight.phase='fixed';flight.time=0;
+      flight.phase='fixed';
+      onPinCue?.('fixed');
       if(puzzleReady(g))puzzleComplete();
-      else puzzleNotice(`Штифт ${index+1} пойман! Готово ${g.fixed.filter(Boolean).length}/${g.count}.`);
+      else{
+        selectNextUnfixed(g,index);
+        puzzleNotice(`Штифт ${index+1} пойман! Готово ${g.fixed.filter(Boolean).length}/${g.count}.`);
+      }
       return true;
     }
     if(g.type==='springtumblers'){
@@ -250,7 +244,10 @@ export function createPinPuzzleController({
     return false;
   }
   const tickPinPuzzle=createPinPuzzleTicker({THREE,state,getPuzzle:()=>puzzleState.current,
-    puzzleReady,puzzleDamage,puzzleNotice});
+    puzzleReady,puzzleDamage,puzzleNotice,onPinPhase(phase){
+      if(phase==='apex')onPinCue?.('window');
+      renderPuzzle();
+    }});
   return { startPinPuzzle, puzzleSelectPin, puzzleAdjust,
     puzzleSetSlider, puzzleComplete, pinPuzzleAction, tickPinPuzzle,
     puzzleNotice, puzzleDamage };

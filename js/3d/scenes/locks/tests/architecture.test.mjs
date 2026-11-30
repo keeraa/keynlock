@@ -50,9 +50,9 @@ test('all application modules import existing local files or pinned Three.js mod
   }
 });
 
-test('fifteen base WebP textures and the separately catalogued Japanese handle stay external', () => {
+test('the ten base WebP textures and the separately catalogued Japanese handle stay external', () => {
   const assets = readdirSync(join(dist, 'assets')).filter(name => name.endsWith('.webp'));
-  assert.equal(assets.length, 15);
+  assert.equal(assets.length, 10);
   assert.ok(assets.includes('geisha-handle.webp'));
   assert.ok(assets.includes('geisha-handle-v2.webp'));
   const handleSource = readFileSync(join(src, 'js/mechanisms/pin-tools.js'), 'utf8');
@@ -127,19 +127,20 @@ test('main module only wires subsystems and stays below 380 lines', () => {
   assert.ok(scenarioFacade.split(/\r?\n/).length < 20,
     'scenario link handling and action tapes remain independent modules');
   assert.ok(existsSync(join(src, 'js/gameplay/pin-ticker.js')));
-  const filter = readFileSync(join(src, 'js/effects/cartoon-filter.js'), 'utf8');
-  assert.ok(filter.includes('if (!enabled())'), 'optional filter needs a cheap default render path');
+  const ink=join(src,'vendor/sikisi/ink-outline');
+  const filter=readFileSync(join(ink,'ink-outline.js'),'utf8');
+  assert.ok(filter.includes('if (!enabled)'), 'optional filter needs a cheap default render path');
   assert.ok(filter.includes('DepthTexture'), 'outline must follow 3D depth, not just colors');
   assert.ok(filter.includes('MeshNormalMaterial'), 'outlines should also detect normal changes');
-  const shader = readFileSync(join(src, 'js/effects/drawing-shader.js'), 'utf8');
-  assert.ok(!shader.includes('paperNoise') && shader.includes('uBands'),
+  const shader=readFileSync(join(ink,'shaders.js'),'utf8');
+  assert.ok(!shader.includes('paperNoise') && shader.includes('uNormalThreshold'),
     'removed paper noise must no longer be sampled by the ink shader');
 });
 
-test('right-side settings panel captures scrolling above the WebGL canvas', () => {
+test('top settings panel captures scrolling above the WebGL canvas', () => {
   const css = readFileSync(join(src, 'styles/app.css'), 'utf8');
   assert.match(css, /\.ui\s*\{[^}]*pointer-events:\s*none/);
-  assert.match(css, /\.right-rail\s*\{[^}]*overflow-y:\s*auto/);
-  assert.match(css, /\.right-rail\s*\{[^}]*pointer-events:\s*auto/);
-  assert.match(css, /\.right-rail\s*\{[^}]*touch-action:\s*pan-y/);
+  assert.match(css, /\.settings-content\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(css, /\.top-menu\s*\{[^}]*pointer-events:\s*auto/);
+  assert.match(css, /\.settings-content\s*\{[^}]*touch-action:\s*pan-y/);
 });

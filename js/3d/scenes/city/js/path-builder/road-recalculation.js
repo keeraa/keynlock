@@ -13,11 +13,11 @@ export function createRoadRecalculation({
     onStatusChange({status,error});
   }
 
-  async function recalculate(buildings,{landscape,animate,save}){
+  async function recalculate(buildings,{landscape,streets,animate,save}){
     const request=++revision;
     setStatus('pending');
     try{
-      const layout=await planner.plan(buildings,{landscape});
+      const layout=await planner.plan(buildings,{landscape,streets});
       if(request!==revision)return;
       if(layout===null){
         setStatus('idle');

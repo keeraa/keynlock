@@ -56,11 +56,14 @@
 <link rel="stylesheet" href="css/story-dialogs.css">
 <link rel="stylesheet" href="css/onboarding.css">
 <link rel="stylesheet" href="css/restoration-guide.css">
+<link rel="stylesheet" href="css/main-menu-marbling.css">
 
 </head>
 <body class="assets-loading">
 <div class="bootLoader" id="bootLoader" aria-label="Загрузка KEYNLOCK">
 <div class="bootLoaderStage">
+  <div class="mainMenuBackdrop" aria-hidden="true"><canvas id="mainMenuMarbling"></canvas></div>
+  <h1 class="mainMenuWordmark">KEYNLOCK</h1>
   <img class="bootLoaderHero" fetchpriority="high" src="assets/branding/main-say.png" alt="">
   <img class="bootLoaderLogo" fetchpriority="high" src="assets/branding/logo-01.png" alt="KEYNLOCK">
   <div class="bootLoaderControls">
@@ -73,14 +76,15 @@
       <button class="mainMenuButton uiButton" id="mainMenuSave" type="button">Сохранить игру</button>
       <button class="mainMenuButton uiButton" id="mainMenuLoad" type="button">Загрузить игру</button>
       <button class="mainMenuButton uiButton" id="mainMenuSettings" type="button">Настройки</button>
+      <button class="mainMenuButton mainMenuBack uiButton" id="mainMenuBack" type="button" hidden><span aria-hidden="true">←</span> Назад</button>
     </nav>
     <section class="mainMenuPanel" id="mainMenuSlots" hidden aria-label="Слоты сохранений">
-      <div class="mainMenuPanelHeader"><strong id="mainMenuSlotsTitle">Сохранить игру</strong><button type="button" data-main-menu-back aria-label="Назад">×</button></div>
+      <div class="mainMenuPanelHeader"><strong id="mainMenuSlotsTitle">Сохранить игру</strong></div>
       <p data-save-slot-status role="status" hidden></p>
       <div class="mainMenuSlotList" id="mainMenuSlotList"></div>
     </section>
     <section class="mainMenuPanel mainMenuSettings" id="mainMenuSettingsPanel" hidden aria-label="Настройки">
-      <div class="mainMenuPanelHeader"><strong>Настройки</strong><button type="button" data-main-menu-back aria-label="Назад">×</button></div>
+      <div class="mainMenuPanelHeader"><strong>Настройки</strong></div>
       <label><span>Громкость музыки</span><input id="mainMenuMusicVolume" type="range" min="0" max="100" step="1" value="28"><output id="mainMenuMusicVolumeValue">28%</output></label>
       <label><span>Громкость звуков</span><input id="mainMenuSoundVolume" type="range" min="0" max="100" step="1" value="100"><output id="mainMenuSoundVolumeValue">100%</output></label>
       <label class="mainMenuCheck"><input id="mainMenuTraining" type="checkbox"><span>Режим обучения</span></label>
@@ -205,16 +209,31 @@
   </div>
 </section>
 
-<section class="worldMapScreen" id="worldMapScreen" hidden aria-label="Карта города">
-  <div class="screenTopHud mapTopHud"><button class="screenTopHudClose" id="worldMapClose" type="button" aria-label="Закрыть карту">×</button></div>
-  <div class="worldMapDialog" role="dialog" aria-modal="true" aria-label="Карта города">
+<section class="worldMapScreen" id="worldMapScreen" role="dialog" aria-modal="true" hidden aria-label="Карта города">
+  <div class="mapTopHud">
+    <button class="screenTopHudClose" id="worldMapClose" type="button" aria-label="Закрыть карту">×</button>
+    <div class="mapRenderStats" id="worldMapRenderStats" hidden>
+      <span><strong id="worldMapFps">—</strong> FPS</span>
+      <span title="Среднее число треугольников за кадр с учётом отражений и теней"><strong id="worldMapTriangles">—</strong> треуг.</span>
+    </div>
+    <div class="mapZoomControls" role="group" aria-label="Настройки вида карты">
+      <button class="uiButton" id="worldMapNight" type="button" aria-pressed="false" aria-label="Ночной режим" title="Ночной режим" hidden><span class="mapNightMoon" aria-hidden="true">☾</span><span class="mapNightSun" aria-hidden="true">☀</span></button>
+      <button class="uiButton" id="worldMapRotate" type="button" aria-pressed="false" aria-describedby="worldMapRotateHelp" title="Вращение карты · можно также тянуть правой кнопкой" hidden>Вращение</button>
+      <button class="uiButton" id="worldMapTopDown" type="button" aria-pressed="false" hidden>Вид сверху</button>
+      <button class="uiButton" id="worldMapZoomOut" type="button" aria-label="Отдалить карту">−</button>
+      <button class="uiButton" id="worldMapReset" type="button">Весь город</button>
+      <button class="uiButton" id="worldMapZoomIn" type="button" aria-label="Приблизить карту">+</button>
+    </div>
+  </div>
+  <div class="worldMapDialog" tabindex="0" aria-label="Карта Кийенлока" aria-keyshortcuts="W A S D">
+  <canvas class="worldMapScene" id="worldMapScene" aria-hidden="true" hidden></canvas>
+  <p class="mapRotateHelp" id="worldMapRotateHelp" hidden>Потяните для вращения. Shift + перетаскивание сдвигает карту.</p>
+  <p class="mapSceneStatus" id="mapSceneStatus" role="status" hidden>Загрузка 3D-карты…</p>
   <div class="worldMapCanvas" id="worldMapCanvas">
-    <img class="worldMapArtwork" src="assets/map/city-map.jpg" alt="Карта Кийенлока">
-    <button class="mapNode mapIconNode accessible current" type="button" data-location="lair" style="--mx:33%;--my:60%;" aria-label="Логово">
-      <img class="mapMissionIcon" src="assets/map/mission-icons/mission_ico_logovo_01.png" alt="" draggable="false"><span class="mapNodeLabel">Логово</span>
-    </button>
+    <img class="worldMapArtwork" src="assets/map/keynlock-city-overview.webp" width="1672" height="941" alt="Семь районов Кийенлока" draggable="false">
+    <button class="mapNode mapLairNode" type="button" data-location="lair" aria-label="Открыть Логово в Верхнем городе"><span>Логово</span></button>
 
-    <div class="mapPlayer" id="mapPlayer" style="--mx:33%;--my:60%;" aria-hidden="true">
+    <div class="mapPlayer" id="mapPlayer" aria-hidden="true">
       <span class="mapPlayerCore"></span>
     </div>
 
@@ -907,6 +926,7 @@
 <script src="js/core/ui.js"></script>
 <script src="js/world/inventory.js"></script>
 <script src="js/world/lair.js"></script>
+<script src="js/world/map-viewport.js"></script>
 <script src="js/world/navigation.js"></script>
 <script src="js/core/digital-helpers.js"></script>
 <script src="js/modes/drum.js"></script>

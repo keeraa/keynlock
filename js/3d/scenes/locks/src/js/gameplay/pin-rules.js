@@ -69,8 +69,9 @@ export function createPinPuzzleRules({ THREE, rand, getPuzzle }) {
       g.resonancePhase=puzzleRandom(0,Math.PI*2);
       g.resonanceSpeed=[2.15,3.1,4.0][l-1];
     }else if(g.type==='pinflight'){
-      g.phases=Array.from({length:n},()=>({phase:'idle',time:0,
-        up:puzzleRandom(.27,.39),window:puzzleRandom(.076,.112),down:puzzleRandom(.25,.40)}));
+      const [minWindow,maxWindow]=[[.24,.29],[.17,.21],[.115,.145]][l-1];
+      g.phases=Array.from({length:n},()=>({phase:'idle',startedAt:0,
+        up:puzzleRandom(.29,.40),window:puzzleRandom(minWindow,maxWindow),down:puzzleRandom(.25,.40)}));
     }else if(g.type==='springtumblers'){
       g.timeLeft=[20,16,12][l-1];
       g.targets=Array.from({length:n},()=>puzzleRandom(25,75));

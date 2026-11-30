@@ -9,7 +9,7 @@ import {bridgeLocal,bridgeWaterOpening} from './bridge-frame.js';
 const CROSSINGS=[
   {id:'keynlock-west-bridge',from:[548,423],to:[544,521],deckWidth:17,cutWidth:27},
   {id:'keynlock-southwest-bridge',from:[244,895],to:[296,1012],deckWidth:18,cutWidth:29},
-  {id:'keynlock-middle-bridge',from:[617,632],to:[679,721],deckWidth:17,cutWidth:27},
+  {id:'keynlock-middle-bridge',from:[617,632],to:[679,721],deckWidth:17,cutWidth:27,rise:5.8},
   {id:'keynlock-grand-bridge',from:[990,270],to:[1082,458],deckWidth:19,cutWidth:30},
   {id:'keynlock-east-bridge',from:[1481,157],to:[1469,294],deckWidth:18,cutWidth:28},
 ];
@@ -27,7 +27,7 @@ export const KEYNLOCK_FIXED_BRIDGES=Object.freeze(CROSSINGS.map(crossing=>{
     // Leave real grassy ground under both bridgeheads. The original paper
     // cutouts were dry approach roads, not water to be excavated end-to-end.
     landApproachLength:Math.min(13,span*.095),
-    bankA:.22,bankB:.22,rise:span>220?3.25:2.55,
+    bankA:.22,bankB:.22,rise:crossing.rise??(span>220?3.25:2.55),
     depth:3.1,width:crossing.cutWidth,
   });
 }));

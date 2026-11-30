@@ -48,8 +48,7 @@ function actionFixture(worldPuzzles) {
     setBaseCaseRoughness() {},
   };
   const deps = {
-    THREE, $, state,
-    document: { querySelectorAll: () => [], querySelector: () => null },
+    THREE, state,
     setMode: mode => { state.mode = mode; events.push(['mode', mode]); },
     setPinCount: count => events.push(['pins', count]),
     startPinPuzzle: (puzzle, level) => events.push(['puzzle', puzzle, level]),
@@ -66,7 +65,10 @@ function actionFixture(worldPuzzles) {
     tensionModels: Array.from({ length: 5 }, () => ({ visible: false })),
     tensionSpecs: Array.from({ length: 5 }, (_, i) => ({ name: `W${i}` })),
     getPinPuzzle: () => null, getPinXs: () => [-.5, 0, .5, .9],
-    setSelectedTension: index => events.push(['tension', index]),
+    showWrench: index => {
+      assert.equal(state.selectedTension,index);
+      events.push(['tension', index]);
+    },
     attemptPick: () => events.push(['pick']),
     puzzleSelectPin: (index, press) => events.push(['select', index, press]),
     nearestPin: () => ({ index: 0 }),

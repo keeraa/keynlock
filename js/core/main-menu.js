@@ -42,6 +42,8 @@
   const continueButton=document.querySelector('#mainMenuContinue');
   const newButton=document.querySelector('#mainMenuNew');
   const saveButton=document.querySelector('#mainMenuSave');
+  const backButton=document.querySelector('#mainMenuBack');
+  const settingsButton=document.querySelector('#mainMenuSettings');
   const music=document.querySelector('#mainMenuMusicVolume');
   const musicValue=document.querySelector('#mainMenuMusicVolumeValue');
   const sound=document.querySelector('#mainMenuSoundVolume');
@@ -50,6 +52,37 @@
   let ready=false;
   let slotMode='load';
   let openedAt=0;
+  let menuMotion, motionLoading, changingMenu=false, selectedButton;
+
+  function activateBackdrop(){
+    loader?.classList.add('marblingMenu');
+    loader?.setAttribute('aria-label','Главное меню KEYNLOCK');
+    if(menuMotion){
+      menuMotion.activate();
+    }else if(!motionLoading){
+      motionLoading=import('../modules/main-menu-marbling.mjs')
+        .then(({createMenuMotion})=>{
+          menuMotion=createMenuMotion(loader);
+          if(document.body.classList.contains('main-menu-open'))menuMotion.activate();
+        })
+        .catch(()=>{});
+    }
+  }
+
+  async function moveThroughMenu(trigger,forward,action){
+    if(changingMenu)return;
+    changingMenu=true;
+    try{
+      if(menuMotion)await menuMotion.move(trigger,forward,action);
+      else await action();
+    }finally{
+      changingMenu=false;
+    }
+  }
+
+  function backToMenu(trigger){
+    return moveThroughMenu(trigger,false,()=>showRoot(selectedButton));
+  }
 
   function readSlots(){
     try{
@@ -93,12 +126,15 @@
     if(saveButton)saveButton.disabled=!active;
   }
 
-  function showRoot(){
+  function showRoot(focusTarget){
+    loader?.classList.remove('mainMenuCloseup','mainMenuSettingsCloseup');
     if(menu)menu.hidden=false;
+    if(backButton)backButton.hidden=true;
     if(slotPanel)slotPanel.hidden=true;
     if(settingsPanel)settingsPanel.hidden=true;
     syncButtons();
-    (continueButton?.disabled?newButton:continueButton)?.focus({preventScroll:true});
+    const focus=focusTarget&&!focusTarget.disabled?focusTarget:continueButton?.disabled?newButton:continueButton;
+    focus?.focus({preventScroll:true});
   }
 
   function hideMenu(){
@@ -109,7 +145,11 @@
     loader?.classList.add('bootLoaderHidden');
     window.dispatchEvent(new CustomEvent('keynlock:play'));
     const finish=()=>{
-      if(loader?.classList.contains('bootLoaderHidden'))loader.hidden=true;
+      if(loader?.classList.contains('bootLoaderHidden')){
+        loader.hidden=true;
+        loader.classList.remove('marblingMenu','mainMenuCloseup','mainMenuSettingsCloseup');
+        menuMotion?.deactivate();
+      }
     };
     loader?.addEventListener('transitionend',finish,{once:true});
     setTimeout(finish,550);
@@ -121,24 +161,32 @@
     loader.classList.remove('bootLoaderHidden');
     document.body.classList.add('assets-loading','main-menu-open');
     openedAt=performance.now();
+    selectedButton=undefined;
     showRoot();
+    activateBackdrop();
   }
 
   function resetGameState(){
     STORE.keys().filter(isGameKey).forEach(key=>STORE.removeItem(key));
   }
 
-  async function startNewGame(){
+  async function startNewGame(event){
+    if(changingMenu)return;
+    const trigger=event.currentTarget;
     if(hasProgress()&&!await window.KeynlockDialogs.confirm('Начать новую игру?','Текущий прогресс будет сброшен. Сохранения в слотах останутся доступны.'))return;
-    resetGameState();
-    sessionStorage.setItem(PENDING_KEY,'new');
-    sessionStorage.setItem(SESSION_KEY,'1');
-    location.reload();
+    await moveThroughMenu(trigger,true,()=>{
+      resetGameState();
+      sessionStorage.setItem(PENDING_KEY,'new');
+      sessionStorage.setItem(SESSION_KEY,'1');
+      location.reload();
+    });
   }
 
   function renderSlots(mode){
+    loader?.classList.add('mainMenuCloseup');
+    loader?.classList.remove('mainMenuSettingsCloseup');
     slotMode=mode;
-    if(menu)menu.hidden=true;
+    if(backButton)backButton.hidden=false;
     if(settingsPanel)settingsPanel.hidden=true;
     if(slotPanel)slotPanel.hidden=false;
     if(slotTitle)slotTitle.textContent=mode==='save'?'Сохранить игру':'Загрузить игру';
@@ -160,6 +208,7 @@
       button.append(title,time,summary);
       slotList.appendChild(button);
     });
+    backButton?.focus({preventScroll:true});
   }
 
   async function saveToSlot(index){
@@ -194,7 +243,8 @@
   }
 
   function openSettings(){
-    if(menu)menu.hidden=true;
+    loader?.classList.add('mainMenuCloseup','mainMenuSettingsCloseup');
+    if(backButton)backButton.hidden=false;
     if(slotPanel)slotPanel.hidden=true;
     if(settingsPanel)settingsPanel.hidden=false;
     const value=window.KeynlockAudio?.getMusicVolume?.() ?? Number(STORE.getItem('keynlockMusicVolume')||28);
@@ -208,12 +258,17 @@
   }
 
   document.querySelector('#mainMenuNew')?.addEventListener('click',startNewGame);
-  continueButton?.addEventListener('click',hideMenu);
-  saveButton?.addEventListener('click',()=>renderSlots('save'));
-  document.querySelector('#mainMenuLoad')?.addEventListener('click',()=>renderSlots('load'));
-  document.querySelector('#mainMenuSettings')?.addEventListener('click',openSettings);
+  const selectMenu=(event,action)=>{
+    if(changingMenu)return;
+    selectedButton=event.currentTarget;
+    return moveThroughMenu(selectedButton,true,action);
+  };
+  continueButton?.addEventListener('click',event=>selectMenu(event,hideMenu));
+  saveButton?.addEventListener('click',event=>selectMenu(event,()=>renderSlots('save')));
+  document.querySelector('#mainMenuLoad')?.addEventListener('click',event=>selectMenu(event,()=>renderSlots('load')));
+  settingsButton?.addEventListener('click',event=>selectMenu(event,openSettings));
   document.querySelector('#gameSettingsButton')?.addEventListener('click',()=>{openMenu();openSettings();});
-  document.querySelectorAll('[data-main-menu-back]').forEach(button=>button.addEventListener('click',showRoot));
+  backButton?.addEventListener('click',()=>backToMenu(backButton));
   slotList?.addEventListener('click',event=>{
     const button=event.target.closest?.('[data-slot]');
     if(!button)return;
@@ -241,14 +296,18 @@
   reduceMotion?.addEventListener('change',()=>{
     STORE.setItem(REDUCE_MOTION_KEY,reduceMotion.checked?'1':'0');
     applyMotionSetting();
+    menuMotion?.syncMotion();
   });
   addEventListener('keydown',event=>{
     if(event.code!=='Escape'||document.body.classList.contains('campaign-open'))return;
     if(document.body.classList.contains('main-menu-open')){
       event.preventDefault();
       event.stopImmediatePropagation();
-      if(performance.now()-openedAt<300)return;
-      if(!menu?.hidden&&sessionStorage.getItem(SESSION_KEY)==='1')hideMenu();else showRoot();
+      if(changingMenu||performance.now()-openedAt<300)return;
+      if(backButton&&!backButton.hidden){
+        backToMenu(backButton);
+      }else if(sessionStorage.getItem(SESSION_KEY)==='1')hideMenu();
+      else showRoot();
       return;
     }
     const blocked=['lair-open','map-open','prototype-mechanic-open','game-settings-open','game-defeat'];
@@ -269,6 +328,7 @@
         hideMenu();
       }else{
         document.body.classList.add('main-menu-open');
+        activateBackdrop();
       }
     },
     open:openMenu

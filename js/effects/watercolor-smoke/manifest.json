@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "@sikisi/watercolor-smoke",
+  "version": "2.13.0",
+  "capabilities": [
+    "watercolor-paper",
+    "watercolor-smoke",
+    "color-wash",
+    "mesh-obstacles",
+    "source-impact"
+  ],
+  "dependencies": {},
+  "entry": "index.js",
+  "files": [
+    "CHANGELOG.md",
+    "NOTICE.md",
+    "README.md",
+    "docs/SIKISI.md",
+    "examples/integration.js",
+    "fluid-shaders.js",
+    "fluid.js",
+    "index.d.ts",
+    "index.js",
+    "package.json",
+    "paper.js",
+    "pour-random.js",
+    "preset.js",
+    "render-utils.js",
+    "runtime.js",
+    "scripts/check.mjs",
+    "shaders.js",
+    "source-drop.js",
+    "tests/pour-random.test.mjs",
+    "tests/render-utils.test.mjs",
+    "tests/runtime.test.mjs",
+    "tests/source-drop.test.mjs",
+    "watercolor-appearance.js"
+  ],
+  "moduleEntries": {
+    "watercolor": "index.js"
+  },
+  "requirements": {
+    "injected": [
+      "THREE",
+      "WebGLRenderer"
+    ],
+    "webgl": 2,
+    "extensions": [
+      "EXT_color_buffer_float"
+    ],
+    "paperColorAttachments": 2,
+    "testedThree": "0.186.1"
+  },
+  "integrity": {
+    "CHANGELOG.md": "f969a655178be317302047ebccec8ee7e3002bb4f318cc087d091c73ce3840de",
+    "NOTICE.md": "825e1414fa65cbec49822aa3376badf29b6fbf1bc68ff50da1321cef3adae3ff",
+    "README.md": "4179db3995116b8a11b6ba13e04d1371f6385ebd4f2053ebc9b8aba035a90f24",
+    "docs/SIKISI.md": "d52817d0f31c3cae5272af3c31f3b60696f00e3bc72a28eb3650a0c6b0e1dbe5",
+    "examples/integration.js": "542dd5c8941074fc9a950cbb36629fb74724de37b415300631a14e9cc02cec85",
+    "fluid-shaders.js": "cd702339900c63bd8907813728494eb4dd73c5cd8b09e517c267fd48160b76b6",
+    "fluid.js": "6def1bf9899c8c93e647e3b1cc764fa47678f6c3be22c82a923224fb8f4eed83",
+    "index.d.ts": "7cc4c6ebc4bcef968ba34891ebde4ad30255be3fe7a968ad25c57f0460b5c28f",
+    "index.js": "44495369588b1d6c71a41ba4ef65aa422d0e517fea2766e678b0c458a63bfc8c",
+    "package.json": "eb2c0761d7964addebf9a88b8f9da82e26bec289df90fdb68ba00724c67f5025",
+    "paper.js": "2669e2c46dd44553f8187534c988e0afe8984ce26dc6bc8a4b1c1141ca6c704f",
+    "pour-random.js": "eb0ddeb90f8408db6a1539b14cbf8287f50b45c240f6be7cae3b94fe9d65988f",
+    "preset.js": "f5779325d9e48304e19b95da0b9e56a4fd4d58da23e01e7e5ef385690ef2cffc",
+    "render-utils.js": "62b37dc666e6b159d7055ba60f6f493ed450676105d78008666aa0643e207ee6",
+    "runtime.js": "45d3727c3d147d8e5c275787f6a89a2d2eeafd68f6d0a98811baf095bffc9c33",
+    "scripts/check.mjs": "e8666930fc7311cfe0c5aef7f4d56283b9755a636eca6842dc68d7549cbad41a",
+    "shaders.js": "cff830b986e0d81ff88be3a035f7ad1424f2ba9c27c62d18456ec5d48396b42c",
+    "source-drop.js": "37594802a1df1852816f2ae503f9ad2667c7127c581acf3b0f1f898f93e657c6",
+    "tests/pour-random.test.mjs": "a57040e479f9f9c4023859b138a3b8e871115b9e5ecbde62595c8b1806f9d6f9",
+    "tests/render-utils.test.mjs": "c56fa57daffca2b7c63483583f8a283d4496ae690d4bab6aa9c5dde89b87a945",
+    "tests/runtime.test.mjs": "c9c4cc7bd8a07a260cb7f352cae067f54ce2ae0abb3331f842765197a43de9a3",
+    "tests/source-drop.test.mjs": "9013bfaf14769c2a59b60c3c956653a1c89e130c85029a31843eb3451a4cbc04",
+    "watercolor-appearance.js": "dc682414a833c4aef3a2b271add0e966c073670629e03174f18d6a0a62132f7b"
+  }
+}

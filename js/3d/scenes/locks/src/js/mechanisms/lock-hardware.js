@@ -37,7 +37,18 @@ export function createLockHardware({THREE,document,root,depthRatio,coreCenterY,c
   }
 
   // One rounded rear, side and front shell; separate fasteners and inspection.
-  part(addMesh(root,createRearCover(),mat.case,[0,0,-.75]),[0,0,-1.6],1.2,
+  const rearInterior=mat.case.clone();
+  rearInterior.color.setHex(0x435653);
+  rearInterior.roughness=.86;
+  rearInterior.metalness=.25;
+  rearInterior.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      vec4 calmBase = diffuseColor;
+      #include <map_fragment>
+      diffuseColor = mix(calmBase, diffuseColor, 0.23);
+    `);
+  };
+  part(addMesh(root,createRearCover(),[mat.case,rearInterior],[0,0,-.75]),[0,0,-1.6],1.2,
     'Задняя крышка','Литая задняя стенка со скруглёнными углами, утопленными в контур обечайки.');
   part(addMesh(root,createSideShell(),[mat.case,mat.edge],[0,0,-.685]),
     [0,-.45,-1.1],.95,'Цельная боковая обечайка',
@@ -139,7 +150,7 @@ export function createLockHardware({THREE,document,root,depthRatio,coreCenterY,c
     return part(outer,[-1.4,-.7,-.25],.52,name,
       'Неподвижный цилиндрический корпус с втулками и опорами.');
   }
-  return {inspectionWindow,shacklePivot,applyRigidShackleTransform,
+  return {rearInterior,inspectionWindow,shacklePivot,applyRigidShackleTransform,
     updateLockingBalls,shackleBody,restoreShackle,
     releaseShackle,stepShacklePhysics,lockCam,camEccentric,driveShaft,makeHousing};
 }

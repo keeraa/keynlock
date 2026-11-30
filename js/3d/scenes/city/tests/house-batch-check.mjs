@@ -4,6 +4,7 @@ import { createHouseModel, housePolygonCount } from '../js/buildings/house-model
 import { batchHouseGeometry } from '../js/buildings/house-batch.js';
 import { houseTextureCacheStats } from '../js/buildings/house-textures.js';
 import { houseMaterialCacheStats } from '../js/buildings/house-materials.js';
+import { createOverviewHouses } from '../js/path-builder/overview-houses.js';
 
 const configs=[
   {floors:1,roofType:'gable',plasterDamage:true},
@@ -70,4 +71,53 @@ assert.equal(houseMaterialCacheStats(THREE).houses,2);
 models.slice(1).forEach(model=>model.dispose());
 assert.equal(houseTextureCacheStats(THREE).houses,0);
 assert.equal(houseMaterialCacheStats(THREE).houses,0);
+
+function shellSurfaces(group){
+  const result=[];
+  const materials=new Set(group.userData.shellMaterials);
+  group.traverse(mesh=>{
+    if(mesh.isMesh&&materials.has(mesh.material))result.push({mesh,material:mesh.material});
+  });
+  return result;
+}
+const overview=createOverviewHouses(THREE);
+for(const config of configs){
+  const shell=createHouseModel(THREE,config,{detail:'shell'});
+  const full=createHouseModel(THREE,config,{detail:'low'});
+  for(const group of [shell.group,full.group]){
+    group.position.set(37,2,-15);
+    group.rotation.y=.42;
+    group.updateMatrixWorld(true);
+  }
+  const surfaces=shellSurfaces(shell.group),reference=shellSurfaces(full.group);
+  assert(shell.group.userData.metrics.polygons<full.group.userData.metrics.polygons*.5);
+  assert.equal(surfaces.length,reference.length);
+  const placedBounds=new THREE.Box3();
+  for(const {mesh} of reference)placedBounds.expandByObject(mesh,true);
+  overview.rebuild(new Map([['house',{overviewSurfaces:surfaces}]]),null);
+  const overviewBounds=new THREE.Box3().setFromObject(overview.group,true);
+  assert(placedBounds.min.distanceTo(overviewBounds.min)<.01);
+  assert(placedBounds.max.distanceTo(overviewBounds.max)<.01);
+  overview.rebuild(new Map([['house',{overviewSurfaces:surfaces}]]),'house');
+  assert.equal(overview.group.children.length,0,'The selected house renders as its own model');
+  shell.dispose();
+  full.dispose();
+}
+overview.dispose();
+
+const paint=new THREE.Texture();
+const paintedMesh=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({map:paint}));
+const paintedRecords=new Map([['landmark',{overviewSurfaces:[{mesh:paintedMesh,material:paintedMesh.material}]}]]);
+const cityOverview=createOverviewHouses(THREE,{requireLoadedTextures:true});
+cityOverview.rebuild(paintedRecords,null);
+assert.equal(cityOverview.group.children[0].material.map,null,'Pending paint must not black out the base color');
+paint.image={width:16,height:16};
+cityOverview.rebuild(paintedRecords,null);
+assert.equal(cityOverview.group.children[0].material.map,paint,'Decoded paint must appear after the rebuild');
+cityOverview.dispose();
+paintedMesh.geometry.dispose();
+paintedMesh.material.dispose();
+paint.dispose();
+
+assert.equal(houseTextureCacheStats(THREE).houses,0);
 console.log(`House batching: ${originals} → ${optimized} mesh draws; polygons, bounds and shared caches OK`);

@@ -1,0 +1,55 @@
+{
+  "passed": true,
+  "baseline": "v2.5-performance.json",
+  "viewport": [
+    1100,
+    719
+  ],
+  "resolution": 384,
+  "seed": 123456,
+  "age": 3,
+  "results": [
+    {
+      "mode": "paper",
+      "outlined": false,
+      "fieldMatches": true,
+      "drawCallsMatch": true,
+      "texturesMatch": true
+    },
+    {
+      "mode": "paper",
+      "outlined": true,
+      "fieldMatches": true,
+      "drawCallsMatch": true,
+      "texturesMatch": true
+    },
+    {
+      "mode": "smoke",
+      "outlined": false,
+      "fieldMatches": true,
+      "drawCallsMatch": true,
+      "texturesMatch": true
+    },
+    {
+      "mode": "smoke",
+      "outlined": true,
+      "fieldMatches": true,
+      "drawCallsMatch": true,
+      "texturesMatch": true
+    },
+    {
+      "mode": "wash",
+      "outlined": false,
+      "fieldMatches": true,
+      "drawCallsMatch": true,
+      "texturesMatch": true
+    },
+    {
+      "mode": "wash",
+      "outlined": true,
+      "fieldMatches": true,
+      "drawCallsMatch": true,
+      "texturesMatch": true
+    }
+  ]
+}

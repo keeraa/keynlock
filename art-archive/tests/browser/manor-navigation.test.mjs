@@ -41,8 +41,20 @@ test('Lair → archive → Lair → archive retains paintings, modes and both ca
  async function room(){await page.locator('#app > #loading').waitFor({state:'hidden',timeout:180000});}
  async function archive(){await page.locator('#load-screen').waitFor({state:'hidden',timeout:180000});await page.waitForFunction(()=>window.archiveInspect?.().mode==='play');}
  await page.goto(base+'/lair/?playtest=qa',{waitUntil:'domcontentloaded'});await room();
- await page.locator('#room-walk-toggle').click();await page.keyboard.down('KeyW');await page.waitForTimeout(350);await page.keyboard.up('KeyW');
- const lairPosition=await page.evaluate(()=>window.__keynlockDebug.host.camera.position.toArray());
+ const walkButton=page.locator('#room-walk-toggle');
+ assert.equal(await walkButton.getAttribute('aria-pressed'),'true');
+ const readLairPosition=()=>window.__keynlockDebug.host.camera.position.toArray();
+ const spawn=await page.evaluate(readLairPosition);
+ await page.keyboard.down('KeyW');
+ try {
+  await page.waitForFunction(([x,,z])=>{
+   const position=window.__keynlockDebug.host.camera.position;
+   return Math.hypot(position.x-x,position.z-z)>.15;
+  },spawn);
+ } finally {
+  await page.keyboard.up('KeyW');
+ }
+ const lairPosition=await page.evaluate(readLairPosition);
  await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/'&&url.searchParams.get('entry')==='lair',{waitUntil:'commit'});await archive();
  assert.equal(await page.locator('#intro').isVisible(),false);
  await page.keyboard.down('KeyW');await page.waitForTimeout(250);await page.keyboard.up('KeyW');
@@ -52,8 +64,8 @@ test('Lair → archive → Lair → archive retains paintings, modes and both ca
  const progress=await page.evaluate(()=>({hanging:localStorage.getItem('keynlock-art-hanging-v1'),selection:localStorage.getItem('keynlock-painting-archive-1500-v1')}));
  assert(progress.hanging.includes('ART-1164'));
  await page.locator('#return-to-lair').click();await page.waitForURL(url=>url.pathname==='/lair/',{waitUntil:'commit'});await room();
- assert.equal(await page.locator('#room-walk-toggle').getAttribute('aria-pressed'),'true');
- const restored=await page.evaluate(()=>window.__keynlockDebug.host.camera.position.toArray());
+ assert.equal(await walkButton.getAttribute('aria-pressed'),'true');
+ const restored=await page.evaluate(readLairPosition);
  assert(restored.every((value,index)=>Math.abs(value-lairPosition[index])<.02),'walking position restored');
  await page.keyboard.press('Digit6');await page.waitForURL(url=>url.pathname==='/',{waitUntil:'commit'});await archive();
  assert.deepEqual(await page.evaluate(()=>({hanging:localStorage.getItem('keynlock-art-hanging-v1'),selection:localStorage.getItem('keynlock-painting-archive-1500-v1')})),progress);

@@ -6,7 +6,7 @@ import { ROOM_CENTER_Z } from '../room-layout.js';
 
 export function createAtelierView({
   camera, controls, canvas, interaction, rendererHost, host, easelPose, roomMinDistance,
-  navigation, setFlightInputBlocked,
+  navigation, setFlightInputBlocked, panelHeight = () => 0,
 }) {
   // The Atelier publishes its gallery and restoration controls once it has loaded.
   const atelierGallery = () => getWorkshopApi('atelier')?.gallery;
@@ -17,6 +17,11 @@ export function createAtelierView({
   const easelLabels = document.querySelector('#lair-easel-labels');
   const easelCameraControls = document.querySelector('#lair-easel-camera-controls');
   const galleryHover = document.querySelector('#lair-wall-art-hover');
+  const corner = document.querySelector('#lair-atelier-corner');
+  const headerSlot = document.querySelector('#lair-atelier-header');
+  // The camera's view is lifted by half the open panel's height: the easels
+  // and the painting in focus sit in the middle of the space above the panel.
+  let viewLift = 0;
   // Below the entrance half of the exhibition on the left wall.
   const galleryWallAnchor = new THREE.Vector3(-8.10, 3.35, ROOM_CENTER_Z + 5.55);
   const atelierFlight = createCameraTransition({ camera, controls, setInputBlocked: setFlightInputBlocked });
@@ -198,10 +203,29 @@ export function createAtelierView({
     document.querySelector('#atelier-info-policy').textContent = info.policy;
   }
 
+  function updateViewLift(currentZone) {
+    const goal = currentZone === 'atelier' && !galleryActive ? panelHeight() / 2 : 0;
+    if (Math.abs(goal - viewLift) < .5) viewLift = goal;
+    else viewLift += (goal - viewLift) * .16;
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (viewLift < .5) {
+      if (camera.view?.enabled) camera.clearViewOffset();
+      return;
+    }
+    // The bottom of a taller picture whose centre is `viewLift` px higher.
+    const view = camera.view;
+    if (view?.enabled && view.fullWidth === width && Math.abs(view.offsetY - viewLift * 2) < .01 && view.height === height) return;
+    camera.setViewOffset(width, height + viewLift * 2, 0, viewLift * 2, width, height);
+  }
+
   function updateAtelierEaselHUD(currentZone, blocked) {
     const bridge = atelierBridge();
     const showing = currentZone === 'atelier' && !galleryActive && Boolean(bridge) && !blocked;
-    easelCameraControls.hidden = !showing;
+    // The Atelier fills these places itself (its embedded-layout.js).
+    corner.hidden = !showing;
+    headerSlot.hidden = !showing;
+    // The original/copy stepper only while the Atelier's panel is hidden.
+    easelCameraControls.hidden = !showing || bridge.isPanelOpen?.() !== false;
     const focusedSide = showing ? bridge.focusedSide?.() : null;
     easelLabels.hidden = !showing || Boolean(focusedSide);
     if (!showing) return;
@@ -238,8 +262,9 @@ export function createAtelierView({
       galleryEntry.style.left = `${(point.x * .5 + .5) * width}px`;
       galleryEntry.style.top = `${(-point.y * .5 + .5) * height}px`;
     } else if (pinned) {
-      galleryEntry.style.left = '16px';
-      galleryEntry.style.top = width < 730 ? '78px' : '106px';
+      // Below «← В ЛОГОВО», which holds the top left corner.
+      galleryEntry.style.left = width < 730 ? '14px' : '38px';
+      galleryEntry.style.top = width < 730 ? '104px' : '140px';
     }
   }
 
@@ -257,6 +282,7 @@ export function createAtelierView({
   function updateInterface({ zone, visualOpen, overlayOpen }) {
     const collectionOpen = atelierGallery()?.getState().collectionOpen;
     updateGalleryEntry(zone);
+    updateViewLift(zone);
     updateAtelierArtInfo(zone, visualOpen || overlayOpen || collectionOpen);
     updateAtelierEaselHUD(zone, overlayOpen || collectionOpen);
   }

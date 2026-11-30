@@ -12,14 +12,16 @@ export function mountArchiveLocation({window,document,camera,controls,cameraInpu
  const saved=readLocationView(storage,'lair');
  if(saved&&finiteVector(saved.position)&&finiteVector(saved.target)&&finiteVector(saved.quaternion,4)){
   zoneTransitions.stopApproach();
-  if(saved.walking){cameraInput.setMode('walk',{requestLock:false});roomWalk.restoreView(saved);}
+  if(saved.walking){cameraInput.setMode('walk');roomWalk.restoreView(saved);}
   else{
+   cameraInput.setMode('room');
    camera.position.fromArray(saved.position);controls.target.fromArray(saved.target);
    if(Number.isFinite(saved.fov))camera.fov=Math.max(20,Math.min(80,saved.fov));
    camera.updateProjectionMatrix();controls.update();
   }
  }
  button?.addEventListener('click',()=>{
+  if(!cameraInput.canPickZone())return;
   const url=locationDestination(document,window.location,'art-archive','art-archive/');
   if(!url)return;
   url.searchParams.set('entry','lair');

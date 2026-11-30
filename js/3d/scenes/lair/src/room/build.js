@@ -7,6 +7,7 @@ import { buildWorkbench } from './workbench-furniture.js';
 import { buildGramophone, buildDetails } from './details.js';
 import { createWindowLight } from './window-light.js';
 import { buildLamps } from './lamps.js';
+import { buildEntranceWall } from './entrance-wall.js';
 import { mergeStaticMeshes } from '../../../../core/rendering/merge-static.js';
 import { ALCHEMY_Z, ATELIER_Z } from '../room-layout.js';
 
@@ -23,10 +24,10 @@ export function buildLair(scene, m) {
   buildWorkbench(kit, rightWallFinish.position.x);
   const gramophoneTable = buildGramophone(kit);
   const windowLight = createWindowLight(kit.staticGroup, [...planningFurniture, gramophoneTable]);
-  animated.push(windowLight.update);
   const ambientParticles = buildDetails(kit, { windowLight });
   const lamps = buildLamps(kit);
   zoneTarget('alchemy', [6.86, 1.15, ALCHEMY_Z], [3.05, 2.3, 5.22]);
+  buildEntranceWall(kit);
   // Hundreds of small static parts become a few meshes (draw calls).
   mergeStaticMeshes(kit.staticGroup);
   const wallpapers = {

@@ -34,7 +34,7 @@ export function blendPaintTileSeams(pixels, width, height) {
   return pixels;
 }
 
-export function createPaintedVisualSystem({THREE,scene,renderer,metals,documentRef,textureLoader=new THREE.TextureLoader(),extraContours=[],finishUrls,finishPalettes,defaults}) {
+export function createPaintedVisualSystem({THREE,scene,renderer,metals,documentRef,textureLoader=new THREE.TextureLoader(),extraContours=[],meshOutlines=true,finishUrls,finishPalettes,defaults}) {
  const FINISH_URLS=finishUrls, FINISH_PALETTES=finishPalettes, VISUAL_DEFAULTS=defaults;
 // Pixel-space brush expressiveness and mirrored repeats are matched to the lock prototype.
 function paintPixels(input, intensity, palette, saturation = 1) {
@@ -132,7 +132,7 @@ function outlineGeometry(geometry) {
   scene.traverse(object => {
     if (!object.isMesh || !object.material?.isMeshStandardMaterial || object.material.transparent) return;
     solids.push({ mesh: object, base: object.material });
-    if (outlinedMaterials.has(object.material)) outlineTargets.push(object);
+    if (meshOutlines && outlinedMaterials.has(object.material)) outlineTargets.push(object);
   });
 
   const ink = new THREE.ShaderMaterial({

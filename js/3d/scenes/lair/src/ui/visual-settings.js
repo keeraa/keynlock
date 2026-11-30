@@ -1,66 +1,17 @@
 import * as THREE from 'three';
-import { createInkOutlines } from '../rendering/ink-outlines.js';
+import { t } from '../i18n.js';
 
 const STORAGE_KEY = 'keynlock-lair-visual-v1';
 const DEFAULTS = Object.freeze({
   'paint-saturation': 100, 'paint-contrast': 100, 'paint-scale': 100, 'paint-grain': 13,
   'metal-finish': 'original', 'metal-roughness': 50, 'metal-metalness': 65,
-  wallpaper: 'tile', 'outline-enabled': true, 'outline-width': 65,
+  wallpaper: 'tile', 'wall-tile': 'sage', 'outline-enabled': true, 'outline-width': 65,
   'dust-enabled': true, 'dust-density': 65, 'window-light': 100, 'night-lighting': false,
+  'quality-mode': 'auto', 'fps-cap': false,
 });
 
-/** Reuse Village Engine's ink silhouette shader on room objects of manageable size. */
-export function createRoomOutlines(scene) {
-  // The floor planks' top is at 3.85 cm; nothing is inked below it (see minWorldY).
-  const ink = createInkOutlines(THREE, { enabled: true, color: 0x2b241d, screenWidth: .0031, minWorldY: .03 });
-  const shells = [];
-  let enabled = true, width = .65;
-  const applyShell = shell => {
-    shell.visible = enabled;
-    if (shell.material?.uniforms?.strokeScale) shell.material.uniforms.strokeScale.value = width;
-  };
-  const adopt = object => object.traverse(child => {
-    if (child.userData?.inkOutlineShell && child.isMesh && !shells.includes(child)) {
-      shells.push(child);
-      applyShell(child);
-    }
-  });
-  const style = { registrationOffset: [.00008, -.00011], strokeScale: .65 };
-  /**
-   * Outline these named objects too, with the current settings (the Atelier's
-   * furniture loads later). skip(mesh) leaves out parts that change later.
-   */
-  function attach(names, { skip = null } = {}) {
-    for (const name of names) {
-      const object = scene.getObjectByName(name);
-      if (object && ink.attach(object, { ...style, skip })) adopt(object);
-    }
-  }
-  /** Outline every mesh under root that passes test and has no outline yet (frames come and go). */
-  function attachEach(root, test) {
-    const found = [];
-    root?.traverse(child => { if (child.isMesh && !child.userData.inkOutlineShell && test(child)) found.push(child); });
-    for (const mesh of found) if (ink.attach(mesh, style)) adopt(mesh);
-    for (let i = shells.length - 1; i >= 0; i--) {
-      if (!shells[i].parent) shells.splice(i, 1);           // its frame was taken down
-    }
-  }
-  attach(['main-arched-window', 'planning-main-table', 'workbench-right-of-alchemy', 'gramophone-table']);
-  return {
-    shells,
-    attach,
-    attachEach,
-    setEnabled(value) { enabled = Boolean(value); shells.forEach(applyShell); },
-    setWidth(percent) {
-      width = THREE.MathUtils.clamp(Number(percent) || 0, 20, 140) / 100;
-      shells.forEach(applyShell);
-    },
-    dispose() { ink.dispose(); },
-  };
-}
-
 /** Compact live materials lab. All controls affect materials, geometry or Three.js particles. */
-export function mountVisualSettings({ visual, room, setNight = null, outlines, grain, onOpen = () => {} }) {
+export function mountVisualSettings({ visual, room, quality = null, setNight = null, outlines, grain, onOpenChange = () => {} }) {
   const panel = document.querySelector('#lair-visual-panel');
   const toggle = document.querySelector('#lair-visual-toggle');
   const inputs = [...document.querySelectorAll('[data-visual-setting]')];
@@ -79,6 +30,7 @@ export function mountVisualSettings({ visual, room, setNight = null, outlines, g
         }
       }
       if (allowedPapers.has(saved.wallpaper)) state.wallpaper = saved.wallpaper;
+      if (['sage', 'ochre', 'slate'].includes(saved['wall-tile'])) state['wall-tile'] = saved['wall-tile'];
     }
   } catch { /* Private mode can prohibit storage; live controls still work. */ }
 
@@ -101,11 +53,14 @@ export function mountVisualSettings({ visual, room, setNight = null, outlines, g
     visual.setMetalSettings({
       roughness: state['metal-roughness'], metalness: state['metal-metalness'], palette: state['metal-finish'],
     });
+    visual.setTileColour?.(state['wall-tile']);
     room.setRightWallpaper(state.wallpaper);
     room.ambientParticles.setEnabled(state['dust-enabled']);
     room.ambientParticles.setDensity(state['dust-density'] / 100);
     room.windowLight?.setStrength(state['window-light'] / 100);
     setNight?.(state['night-lighting']);
+    quality?.setMode(state['quality-mode']);
+    quality?.setFpsCap(state['fps-cap']);
     outlines.setEnabled(state['outline-enabled']);
     outlines.setWidth(state['outline-width']);
     grain.style.opacity = `${state['paint-grain'] / 100}`;
@@ -121,18 +76,40 @@ export function mountVisualSettings({ visual, room, setNight = null, outlines, g
     state.wallpaper = paper.dataset.wallpaper;
     apply(); persist();
   });
-  const close = () => { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); };
-  const open = () => {
-    onOpen(); panel.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+  const closeButton = document.querySelector('#lair-visual-close');
+  const setOpen = open => {
+    if (open === !panel.hidden) return;
+    const restoreFocus = !open && panel.contains(document.activeElement);
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    onOpenChange(open);
+    if (open) closeButton.focus({ preventScroll: true });
+    else if (restoreFocus) toggle.focus({ preventScroll: true });
   };
-  toggle.addEventListener('click', () => panel.hidden ? open() : close());
-  document.querySelector('#lair-visual-close').addEventListener('click', close);
+  const close = () => setOpen(false);
+  toggle.addEventListener('click', () => setOpen(panel.hidden));
+  closeButton.addEventListener('click', close);
   document.querySelector('#visual-reset').addEventListener('click', () => {
     state = { ...DEFAULTS }; apply(); persist();
   });
   document.addEventListener('pointerdown', event => {
     if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) close();
   });
+  // What auto (or the chosen level) is drawing right now.
+  const levelNames = { high: t('Высокое'), medium: t('Среднее'), low: t('Низкое'), minimal: t('Минимальное') };
+  const qualityNow = document.querySelector('#quality-now');
+  quality?.subscribe(current => {
+    if (!qualityNow) return;
+    const ratio = Math.round(current.pixelRatio * 100) / 100;
+    qualityNow.textContent = `${levelNames[current.level]} · ${ratio}×`;
+  });
   apply();
-  return { close, isOpen: () => !panel.hidden, state: () => ({ ...state }) };
+  /** The lab's «Фон мастерской»: the right wall in that tile colour (saved). */
+  function setWallTile(colour) {
+    if (!['sage', 'ochre', 'slate'].includes(colour)) return;
+    state['wall-tile'] = colour;
+    state.wallpaper = 'tile';
+    apply(); refreshControls(); persist();
+  }
+  return { setOpen, close, isOpen: () => !panel.hidden, state: () => ({ ...state }), setWallTile };
 }

@@ -66,6 +66,8 @@
   min-height: 0;
   border: 0;
   background: transparent;
+  /* Match the embedded document's scheme so Chromium keeps its canvas transparent. */
+  color-scheme: dark;
   visibility: hidden;
   pointer-events: none;
 }
@@ -74,10 +76,12 @@
   pointer-events: auto;
 }
 
+#app:has(.workshop-overlay.workshop-open[data-workshop="workbench"]) > :is(.topbar, .scene-hotspots, .bottom-ui) {
+  visibility: hidden;
+}
+
 .atelier-mode .scene-hotspots,
-.atelier-mode .bottom-ui .interaction-hint,
-.atelier-mode .bottom-ui .zone-nav {display:none}
-.atelier-mode .bottom-ui {background:none;pointer-events:none}
+.atelier-mode .bottom-ui .interaction-hint {pointer-events:none}
 /* The collection entrance remains pinned to the painted left wall as the
    unified Lair camera orbits around it. */
 .wall-collection-entry {
@@ -88,11 +92,11 @@
   gap: 10px;
   transform: translate(-50%, -50%);
   padding: 10px 15px 10px 10px;
-  border: 1px solid #cfac72;
+  border: 0;
   border-radius: 3px;
-  box-shadow: inset 0 0 0 3px #2d271f,0 7px 23px #1a120ccc;
   color: #f6dcae;
-  background: #2b261eea;
+  background: transparent;
+  text-shadow: 0 1px 3px #160e0bf0, 0 2px 12px #160e0b;
   font: 700 10px/1.3 Manrope, Arial, sans-serif;
   letter-spacing: .10em;
   white-space: nowrap;
@@ -100,7 +104,7 @@
 }
 .wall-collection-entry[hidden], .lair-gallery-controls[hidden],
 .lair-gallery-panner[hidden], #gallery-art-back[hidden] {display:none!important}
-.wall-collection-entry:hover {background:#51402d;border-color:#f8d298}
+.wall-collection-entry:hover {color:#fff0cf}
 .wall-collection-entry.pinned {transform:none}
 .wall-collection-entry small {
   display:block;
@@ -118,6 +122,7 @@
   border:1px solid #9f865a;
   color:#e7c58c;
   font:20px Georgia,serif;
+  box-shadow:0 1px 6px #160e0b99;
 }
 /* The Atelier's original reference/copy markers and easel stepper, projected
    onto its preserved meshes by the common Lair camera. */
@@ -139,17 +144,22 @@
   bottom:min(calc(var(--atelier-panel-height,0px) + 12px),calc(100vh - 164px));
   transform:none;
   display:flex;align-items:center;justify-content:center;gap:7px;
-  padding:5px 7px;border:1px solid #a38a65;
-  background:#29231ed9;box-shadow:0 7px 24px #160e0b88;
-  backdrop-filter:blur(7px);white-space:nowrap;
+  padding:0;border:0;background:transparent;white-space:nowrap;
+  text-shadow:0 1px 3px #160e0bf0,0 2px 10px #160e0b;
 }
 .lair-easel-camera-controls > button {
-  border:1px solid #92734e;background:#4c3b2b;color:#f0dab7;
+  border:1px solid #c9a97a99;background:transparent;color:#f0dab7;text-shadow:inherit;
   cursor:pointer;font:700 11px Manrope,Arial,sans-serif;
   padding:9px 12px;letter-spacing:.04em;
 }
 .lair-easel-camera-controls > button:not(#lair-focus-exit){min-width:35px;font:24px/1 Georgia,serif;padding:2px 10px 6px}
-.lair-easel-camera-controls > button:hover{background:#70573b}
+.lair-easel-camera-controls > button:hover{background:#70573b55}
+/* Places the Atelier fills with its own controls (its embedded-layout.js and
+   styles/embedding.css): the top right corner and the header beside «В ЛОГОВО». */
+.lair-atelier-header{display:flex;min-width:0}
+.lair-atelier-header #collection-footer{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lair-atelier-corner{position:absolute;z-index:24;top:84px;right:36px;display:flex;align-items:flex-start;gap:16px}
+.lair-atelier-header[hidden],.lair-atelier-corner[hidden]{display:none!important}
 .lair-easel-camera-controls > button:disabled{opacity:.35;cursor:default}
 #lair-easel-camera-state{min-width:131px;text-align:center;color:#f2dfc0;font:700 10px Manrope,Arial,sans-serif;letter-spacing:.11em}
 #lair-focus-exit small{display:block;margin-top:3px;color:#c4a67f;font-size:8px}
@@ -164,16 +174,17 @@
    The source stage remains hidden because the Lair owns the single 3D canvas. */
 .atelier-art-info {
   position:absolute;
-  top:155px;
-  right:22px;
+  top:192px;
+  left:38px;
   z-index:23;
-  width:min(348px,calc(100vw - 44px));
-  max-height:calc(100vh - 255px);
+  width:min(244px,calc(100vw - 44px));
+  max-height:calc(100vh - var(--atelier-panel-height,0px) - 220px);
   overflow-y:auto;
-  border:1px solid #9f8053;
-  box-shadow:0 12px 32px #130d07a8,inset 0 0 0 3px #30281f;
-  background:#28251eea;
+  border:0;
+  background:transparent;
   color:#f2e4c8;
+  text-shadow:0 1px 3px #160e0bf0,0 2px 12px #160e0b;
+  scrollbar-width:none;
   pointer-events:auto;
 }
 .atelier-art-info[hidden],.atelier-art-info #atelier-info-body[hidden] {display:none!important}
@@ -181,8 +192,8 @@
   display:flex;
   justify-content:space-between;
   align-items:flex-start;
-  gap:13px;
-  padding:15px 16px 14px;
+  gap:10px;
+  padding:0 0 10px;
 }
 .atelier-art-heading > div {min-width:0}
 #atelier-info-index {
@@ -207,14 +218,15 @@
   flex:none;
   width:28px;
   height:28px;
-  border:1px solid #957850;
-  background:#4b3a2b;
+  border:1px solid #c9a97a99;
+  background:transparent;
   color:#efd8b0;
   font:19px/1 Georgia,serif;
+  text-shadow:inherit;
   cursor:pointer;
 }
-#atelier-info-toggle:hover {background:#71553a}
-#atelier-info-body {padding:0 16px 15px}
+#atelier-info-toggle:hover {background:#71553a55}
+#atelier-info-body {padding:0}
 #atelier-info-description {
   margin:0 0 13px;
   font:12px/1.58 Manrope,Arial,sans-serif;
@@ -345,10 +357,9 @@
 @media (max-width: 660px) {
   .wall-collection-entry {font-size:8px;padding:7px 9px;gap:6px}
   .wall-collection-mark {width:25px;height:25px;font-size:16px}
-  .atelier-art-info {top:118px;right:10px;width:min(318px,calc(100vw - 20px));max-height:34vh}
-  .atelier-art-heading {padding:10px 12px}
+  .atelier-art-info {top:150px;left:14px;width:min(222px,calc(100vw - 28px));max-height:30vh}
   #atelier-info-title {font-size:18px}
-  #atelier-info-body {padding:0 12px 11px}
+  .lair-atelier-corner {top:62px;right:12px;gap:8px}
   .lair-gallery-controls {bottom:52px;flex-wrap:wrap;width:calc(100% - 16px);gap:4px;padding:5px}
   .lair-gallery-controls button {font-size:9px;padding:8px 9px}
   .lair-gallery-panner {order:-1;width:100%;justify-content:center;gap:6px}

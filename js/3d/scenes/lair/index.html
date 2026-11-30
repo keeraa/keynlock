@@ -6,7 +6,10 @@
     <meta name="theme-color" content="#141715" />
     <title>KEYNLOCK · Логово команды</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-  </head>
+    <!-- Until the stylesheets arrive (in development Vite adds them from JS),
+       show only the dark background, not the raw markup. style.css reveals #app. -->
+  <style>html,body{margin:0;background:#151d1a}#app{opacity:0}</style>
+</head>
   <body>
     <div id="app">
       <canvas id="scene" aria-label="Интерактивное трёхмерное логово команды Keynlock"></canvas>
@@ -18,6 +21,11 @@
         <div class="brand" aria-label="KEYNLOCK — Логово">
           <div class="brand-mark">K<span>·</span></div>
           <div class="brand-text"><strong>KEYNLOCK</strong><small>ЛОГОВО КОМАНДЫ</small></div>
+        </div>
+        <div class="header-navigation">
+          <button id="open-art-archive" class="reset-camera" type="button"><span>АРХИВ КАРТИН</span></button>
+          <button id="reset-camera" class="reset-camera" type="button" hidden>↺ <span>ОБЩИЙ ВИД</span></button>
+          <div id="lair-atelier-header" class="lair-atelier-header" hidden></div>
         </div>
         <div class="location"><span class="gold-line"></span> СТАРЫЙ КВАРТАЛ <span class="gold-line"></span></div>
         <div class="top-actions">
@@ -38,17 +46,37 @@
             </div>
           </div>
           <button id="room-walk-toggle" class="visual-toggle room-walk-toggle" type="button" aria-pressed="false" title="От первого лица">ПРОГУЛКА</button>
-          <button id="lair-visual-toggle" class="visual-toggle" type="button" aria-controls="lair-visual-panel" aria-expanded="false">⚙ <span>ВИЗУАЛ</span></button>
-          <div id="lair-music" class="lair-music"></div>
-          <button id="sound-toggle" class="icon-button" type="button" aria-label="Звуковое окружение" aria-pressed="false" title="Звуковое окружение">♪</button>
+          <button id="lair-visual-toggle" class="icon-button visual-gear" type="button" aria-controls="lair-visual-panel" aria-expanded="false" aria-label="Настройки" title="Настройки">⚙</button>
         </div>
       </header>
 
-      <aside id="lair-visual-panel" class="visual-panel" hidden aria-label="Настройки визуала">
-        <div class="visual-heading"><div><span>МАСТЕРСКАЯ ЦВЕТА</span><h2>Визуал сцены</h2></div><button id="lair-visual-close" type="button" aria-label="Закрыть настройки">×</button></div>
+      <aside id="lair-visual-panel" class="visual-panel" hidden aria-label="Настройки">
+        <div class="visual-heading"><div><span>МАСТЕРСКАЯ ЦВЕТА</span><h2>Настройки</h2></div><button id="lair-visual-close" type="button" aria-label="Закрыть настройки">×</button></div>
+        <div class="visual-section"><h3>Качество и скорость</h3>
+          <label for="quality-mode">Качество графики <output id="quality-now">—</output></label>
+          <select id="quality-mode" data-visual-setting>
+            <option value="auto">Авто — снижается, если FPS падает</option>
+            <option value="high">Высокое</option>
+            <option value="medium">Среднее</option>
+            <option value="low">Низкое</option>
+            <option value="minimal">Минимальное</option>
+          </select>
+          <label class="visual-switch" for="fps-cap"><span>Ограничить 60 FPS <small>Меньше нагрев и шум на экранах 120 Гц</small></span><input id="fps-cap" data-visual-setting type="checkbox" /></label>
+        </div>
         <div class="visual-section"><h3>Язык</h3>
           <label for="lair-language">Язык интерфейса</label>
           <select id="lair-language"></select>
+        </div>
+        <div class="visual-section"><h3>Рисовка и воздух</h3>
+          <label class="visual-switch" for="outline-enabled"><span>Контурная обводка <small>Как в Архиве ключей</small></span><input id="outline-enabled" data-visual-setting type="checkbox" checked /></label>
+          <label for="outline-width">Толщина контура <output id="outline-width-output">65%</output></label>
+          <input id="outline-width" data-visual-setting type="range" min="20" max="140" value="65" step="5" />
+          <label class="visual-switch" for="dust-enabled"><span>Пыль в лучах света <small>Частицы Three.js</small></span><input id="dust-enabled" data-visual-setting type="checkbox" checked /></label>
+          <label for="dust-density">Плотность частиц <output id="dust-density-output">65%</output></label>
+          <input id="dust-density" data-visual-setting type="range" min="0" max="100" value="65" step="5" />
+          <label for="window-light">Свет из окна <output id="window-light-output">100%</output></label>
+          <input id="window-light" data-visual-setting type="range" min="0" max="150" value="100" step="5" />
+          <label class="visual-switch" for="night-lighting"><span>Ночь <small>Лунный свет из окна</small></span><input id="night-lighting" data-visual-setting type="checkbox" /></label>
         </div>
         <div class="visual-section"><h3>Гуашевые текстуры</h3>
           <label for="paint-saturation">Насыщенность пигмента <output id="paint-saturation-output">100%</output></label>
@@ -75,17 +103,6 @@
             <button data-wallpaper="botanical" aria-pressed="false" type="button"><span class="wallpaper-swatch botanical"></span>Ботаника</button>
             <button data-wallpaper="damask" aria-pressed="false" type="button"><span class="wallpaper-swatch damask"></span>Дамаск</button>
           </div>
-        </div>
-        <div class="visual-section"><h3>Рисовка и воздух</h3>
-          <label class="visual-switch" for="outline-enabled"><span>Контурная обводка <small>Из Village Engine</small></span><input id="outline-enabled" data-visual-setting type="checkbox" checked /></label>
-          <label for="outline-width">Толщина контура <output id="outline-width-output">65%</output></label>
-          <input id="outline-width" data-visual-setting type="range" min="20" max="140" value="65" step="5" />
-          <label class="visual-switch" for="dust-enabled"><span>Пыль в лучах света <small>Частицы Three.js</small></span><input id="dust-enabled" data-visual-setting type="checkbox" checked /></label>
-          <label for="dust-density">Плотность частиц <output id="dust-density-output">65%</output></label>
-          <input id="dust-density" data-visual-setting type="range" min="0" max="100" value="65" step="5" />
-          <label for="window-light">Свет из окна <output id="window-light-output">100%</output></label>
-          <input id="window-light" data-visual-setting type="range" min="0" max="150" value="100" step="5" />
-          <label class="visual-switch" for="night-lighting"><span>Ночь <small>Лунный свет из окна</small></span><input id="night-lighting" data-visual-setting type="checkbox" /></label>
         </div>
         <button id="visual-reset" class="visual-reset" type="button">↺ СБРОСИТЬ НАСТРОЙКИ</button>
       </aside>
@@ -114,6 +131,9 @@
         <button id="lair-focus-copy" type="button" aria-label="Приблизить реставрацию" title="Реставрация · → / D">›</button>
         <button id="lair-focus-exit" type="button" hidden>↙ К ДВУМ МОЛЬБЕРТАМ <small>ESC · S / ↓</small></button>
       </nav>
+      <!-- The easel and frame colours and the colour reset, moved here from the
+           Atelier's panel (atelier-view.js): the top right corner. -->
+      <div id="lair-atelier-corner" class="lair-atelier-corner" hidden></div>
       <aside id="atelier-art-info" class="atelier-art-info" aria-label="Описание выбранной картины" hidden>
         <div class="atelier-art-heading">
           <div><span id="atelier-info-index"></span><h2 id="atelier-info-title"></h2>
@@ -176,18 +196,13 @@
       <div class="bottom-ui">
         <div class="interaction-hint"><span class="mouse-icon">◌</span> ПЕРЕТАСКИВАЙ — ОСМОТР <span class="dot">·</span> ⌘ + ПЕРЕТАСКИВАЙ — ПЕРЕМЕЩЕНИЕ <span class="dot">·</span> КОЛЕСО — МАСШТАБ <span class="dot">·</span> КЛИК — ВЗАИМОДЕЙСТВИЕ</div>
         <div id="room-walk-instructions" hidden>
-          <span>WASD / ↑↓←→ — ходьба</span><span>Shift — бег</span><span id="room-walk-look"></span><span>E — взаимодействие</span><span>Esc — общий вид</span><span>6 — Архив картин</span>
+          <span>WASD / ↑↓←→ — ходьба</span><span>Shift — бег</span><span id="room-walk-look"></span><span>E — взаимодействие</span><span>Esc — настройки</span><span>6 — Архив картин</span>
         </div>
-        <nav class="zone-nav" aria-label="Локации логова">
-          <button type="button" data-zone="atelier"><span class="zone-number">01</span><span>Реставрация</span></button>
-          <button type="button" data-zone="planning"><span class="zone-number">02</span><span>Штаб</span></button>
-          <button type="button" data-zone="workbench"><span class="zone-number">03</span><span>Верстак</span></button>
-          <button type="button" data-zone="alchemy"><span class="zone-number">04</span><span>Алхимия</span></button>
-          <button type="button" data-zone="gramophone"><span class="zone-number">05</span><span>Музыка</span></button>
-        <button id="open-art-archive" type="button"><span class="zone-number">06</span><span>Архив картин</span></button>
-        </nav>
       </div>
-      <button id="reset-camera" class="reset-camera" type="button" hidden>↺ <span>ОБЩИЙ ВИД</span></button>
+      <div class="lair-music-dock">
+        <button id="lair-music-toggle" class="lair-music-toggle" type="button" aria-label="Музыка" aria-controls="lair-music" aria-expanded="false">♪</button>
+        <div id="lair-music" class="lair-music" inert></div>
+      </div>
       <div id="loading" class="loading" role="status" aria-busy="true"><div class="loading-symbol">K<span>·</span></div><div class="loading-line"><i></i></div><small>ОТКРЫВАЕМ МАСТЕРСКУЮ</small></div>
       <div id="fallback" class="fallback" hidden>Для Логова необходим WebGL. Открой сцену в браузере с поддержкой 3D.</div>
     </div>

@@ -5,17 +5,22 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createMaterials } from './room/materials.js';
 import { buildLair } from './room/build.js';
+import { loadPlanningFurniture } from './room/planning-furniture.js';
+import { loadPlanningBooks } from './room/planning.js';
 import { ROOM_CENTER_Z, ROOM_END } from './room-layout.js';
-import { createRoomOutlines, mountVisualSettings } from './ui/visual-settings.js';
+import { mountVisualSettings } from './ui/visual-settings.js';
+import { createSceneOutline } from './rendering/scene-outline.js';
+import { createQuality } from './rendering/quality.js';
 import { mountWorkshopOverlay } from './workshops/workshop-overlay.js';
 import { createAtelierEmbedding } from '@keynlock/atelier/embedding';
 import { createAlchemyEmbedding } from '@keynlock/alchemy/embedding';
 import { createSharedRendererHost } from './rendering/shared-renderer-host.js';
 import { addRoomLighting } from './room/lighting.js';
+import { mountWindowBirds } from './room/window-birds.js';
 import { createDayNight } from './room/day-night.js';
 import { mountPerformancePanel } from './ui/performance-panel.js';
-import { mountAmbience } from './ui/ambience.js';
 import { mountLairMusic } from './audio/music.js';
+import { mountMusicDock } from './audio/music-dock.js';
 import { startLairFrames } from './lair-frame-loop.js';
 import './ui/performance.css';
 import { createZoneTransitions } from './navigation/zone-transitions.js';
@@ -37,13 +42,13 @@ import { createReturnButton } from './ui/return-button.js';
 document.documentElement.lang = translator.language;
 translator.translateTree(document);
 bindLanguageSelect(document.querySelector('#lair-language'));
-mountAmbience(document.querySelector('#sound-toggle'));
 let musicStorage = null;
 try { musicStorage = window.localStorage; } catch { /* music then forgets its place */ }
 mountLairMusic({ window, storage: musicStorage, mounts: [
-  { element: document.querySelector('#lair-music') },
-  { element: document.querySelector('#panel-music'), volume: true },     // the gramophone's panel
+  { element: document.querySelector('#lair-music'), playlist: 'menu' },
+  { element: document.querySelector('#panel-music'), volume: true, playlist: 'list' },     // the gramophone's panel
 ] });
+mountMusicDock(document.querySelector('.lair-music-dock'));
 
 function setup() {
   const app = document.querySelector('#app');
@@ -73,9 +78,8 @@ function setup() {
   // frame; lair-frame-loop refreshes it (see refreshShadows there).
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 
-  const homePosition = new THREE.Vector3(.25, 8.35, ROOM_END + 4.78);
+  const homePosition = new THREE.Vector3(.25, 8.35, ROOM_END - .7);
   const homeTarget = new THREE.Vector3(0, 4.70, ROOM_CENTER_Z - .75);
   const roomMinDistance = 3;
   const scene = new THREE.Scene();
@@ -105,8 +109,13 @@ function setup() {
   const roomLights = scene.children.filter(child => child.isLight);
   const { materials, visual } = createMaterials();
   const room = buildLair(scene, materials);
-  const atelier = createAtelierEmbedding({ host: host.atelier, t,
-    onPanelHeight: height => app.style.setProperty('--atelier-panel-height', `${height}px`),
+  room.animated.push(mountWindowBirds(scene, renderer, room.windowLight.birdPositions));
+  let atelierPanelHeight = 0;
+  const atelier = createAtelierEmbedding({ host: host.atelier,
+    excludedGalleryCategories: ['china', 'korea', 'india', 'rococo'],
+    // Places on the Lair's screen the Atelier puts some controls into.
+    slots: { corner: document.querySelector('#lair-atelier-corner'), header: document.querySelector('#lair-atelier-header') },
+    onPanelHeight: height => { atelierPanelHeight = height; app.style.setProperty('--atelier-panel-height', `${height}px`); },
   });
   const alchemy = createAlchemyEmbedding({ host: host.alchemy });
   const inRoomWorkshops = { atelier, alchemy };
@@ -122,19 +131,43 @@ function setup() {
     onExit: () => zoneTransitions.reset(),
     onReady: id => zoneTransitions.onWorkshopReady(id),
   });
-  const outlines = createRoomOutlines(scene);
+  // One full-screen ink pass for everything on screen (the Key Archive's outline).
+  const outlines = createSceneOutline({ renderer, scene, camera });
+  window.__keynlockDebug.outlines = outlines;
+  // Pixel ratio, smoothing, the outline's normal pass and the 60 FPS cap.
+  const quality = createQuality({ renderer, outline: outlines });
+  quality.apply();
   const performancePanel = mountPerformancePanel({ document, renderer, scene, canvas });
   const dayNight = createDayNight(night => { room.setNight(night); lighting.setNight(night); });
-  const visualUI = mountVisualSettings({ visual, room, setNight: night => dayNight.set(night), outlines,
-    grain: document.querySelector('.grain'), onOpen: () => { panel.hidden = true; } });
   const roomWalk = createRoomWalk({
     scene, camera, interaction,
-    onExit: () => zoneTransitions.reset(),
+    onMenu: open => visualUI.setOpen(open),
     onInteract: () => zoneInteraction.openWalkTarget(),
   });
+  const visualUI = mountVisualSettings({ visual, room, quality, setNight: night => dayNight.set(night), outlines,
+    grain: document.querySelector('.grain'), onOpenChange(open) {
+      if (open) panel.hidden = true;
+      roomWalk.setMenuOpen(open);
+    } });
+  // The lab's background choice paints the Lair's right wall (its real background).
+  host.alchemy.setWallFinish = colour => visualUI.setWallTile(colour);
+  host.alchemy.getWallFinish = () => visualUI.state()['wall-tile'];
+  loadPlanningFurniture(scene, renderer).then(props => {
+    room.windowLight.addFurniture(...props);
+    roomWalk.refreshObstacles();
+    renderer.shadowMap.needsUpdate = true;
+  }).catch(error => {
+    console.warn('Lair: could not place the planning furniture', error);
+  });
+  loadPlanningBooks(scene).then(() => {
+    renderer.shadowMap.needsUpdate = true;
+  }).catch(error => {
+    console.warn('Lair: could not load the planning books', error);
+  });
+  window.__keynlockDebug.walk = roomWalk;
   const atelierView = createAtelierView({
     camera, controls, canvas, interaction, rendererHost, host,
-    easelPose: ATELIER_EASELS, roomMinDistance,
+    easelPose: ATELIER_EASELS, roomMinDistance, panelHeight: () => atelierPanelHeight,
     setFlightInputBlocked: blocked => cameraInput.setAtelierInputBlocked('flight', blocked),
     navigation: {
       isInAtelier: () => zoneTransitions.current() === 'atelier',
@@ -158,9 +191,11 @@ function setup() {
   const zoneTransitions = createZoneTransitions({
     scene, camera, controls, canvas, interaction, renderer, rendererHost,
     workshopOverlay, atelierView, visualUI, homePosition, homeTarget, roomMinDistance,
-    roomLights, cameraInput,
+    roomLights, cameraInput, quality, outlines,
   });
+  window.__keynlockDebug.zones = zoneTransitions;
   host.alchemy.manipulate = zoneTransitions.manipulateAlchemy;
+  host.alchemy.setBackgroundBlur = zoneTransitions.setAlchemyBackgroundBlur;
   host.alchemy.resetCamera = zoneTransitions.resetAlchemyCamera;
   // Let the overlay register workshop readiness before the loading screen
   // starts warming up their shaders.
@@ -169,25 +204,11 @@ function setup() {
     atelierStatus: atelier.status,
     alchemyStatus: alchemy.status,
     onAtelierModelsReady() {
-      const worktable = scene.getObjectByName('restoration-worktable');
-      if (worktable) room.windowLight.addFurniture(worktable);
       roomWalk.refreshObstacles();
       // One look for the whole room: the Atelier's furniture takes the room's
-      // outlines and gouache settings (the paintings keep their true colours).
+      // gouache settings (the paintings keep their true colours). The ink
+      // outline is full-screen, so it covers the Atelier with no setup.
       const atelierLook = getWorkshopApi('atelier')?.look;
-      outlines.attach(['restoration-worktable', 'restoration-wall-shelf']);
-      // The easels resize to each painting and the frames come and go with
-      // the paintings: one merged hull would stay behind (black bars on the
-      // floor). Each of their parts gets its own outline that moves with it,
-      // checked once a second for new frames.
-      const atelierRoot = scene.getObjectByName('keynlock-world-atelier');
-      const easels = ['restoration-left-easel', 'restoration-right-easel'].map(name => scene.getObjectByName(name));
-      const outlineMovingParts = () => {
-        for (const easel of easels) outlines.attachEach(easel, mesh => mesh.material?.isMeshStandardMaterial);
-        if (atelierLook?.frameMaterial) outlines.attachEach(atelierRoot, mesh => mesh.material === atelierLook.frameMaterial);
-      };
-      outlineMovingParts();
-      setInterval(outlineMovingParts, 1000);
       visual.adoptPaintedMaterials(atelierLook?.paintedMaterials?.());
     },
     onAlchemyReady() {
@@ -197,6 +218,9 @@ function setup() {
     precompileWorkshopLighting: zoneTransitions.precompileWorkshopLighting,
   });
   atelierView.bind();
+  // The game starts on foot at the entrance; ?start=overview opens the
+  // overview instead (the browser tests start there).
+  if (new URLSearchParams(location.search).get('start') !== 'overview') zoneTransitions.startWalk();
   const zoneInteraction = mountZoneInteraction({
     canvas, camera, interaction, roomWalk, cameraInput, zoneTransitions, workshopOverlay,
     anchors: room.anchors, hitTargets: room.hitTargets,
@@ -216,7 +240,7 @@ function setup() {
   resize();
   mountArchiveLocation({window,document,camera,controls,cameraInput,roomWalk,zoneTransitions});
   const returnButton = createReturnButton({ button: document.querySelector('#reset-camera'), t });
-  const frames=startLairFrames({ scene, camera, controls, renderer, rendererHost, room, dayNight,
+  const frames = startLairFrames({ scene, camera, controls, renderer, rendererHost, room, outlines, quality, dayNight,
     zoneTransitions, zoneInteraction, cameraInput, atelierView, workshopOverlay, visualUI, performancePanel,
     returnButton });
   window.addEventListener('pagehide',()=>{frames.dispose();renderer.dispose();renderer.forceContextLoss();},{once:true});

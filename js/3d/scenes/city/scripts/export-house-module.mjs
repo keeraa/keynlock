@@ -3,9 +3,8 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {HOUSE_TEXTURE_DEFINITIONS,HOUSE_FALLBACK_TEXTURES,HOUSE_MOSS_TEXTURE} from '../modules/house-builder/core/house-texture-assets.js';
-import {mirrorRendering} from '../../../core/rendering/sync.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const exportRoot=resolve(root,'exports');
@@ -33,7 +32,7 @@ await mkdir(resolve(target,'vendor'),{recursive:true});
 for(const file of ['three.js','three-core.js','OrbitControls.js']){
   await cp(resolve(root,'vendor',file),resolve(target,'vendor',file));
 }
-await mirrorRendering(pathToFileURL(resolve(target,'vendor/shared-rendering')+'/'));
+await cp(resolve(root,'vendor/shared-rendering'),resolve(target,'vendor/shared-rendering'),{recursive:true});
 
 // Keep exported links entirely within the isolated package.
 const pagePath=resolve(target,'house-builder/index.html');

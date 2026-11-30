@@ -3,6 +3,7 @@ import * as T from '../vendor/three.js';
 import {mergeGeometries,mergeVertices} from '../vendor/utils/BufferGeometryUtils.js';
 import {retainPaintedMap,releasePaintedMap} from './textures.js';
 import {removeEmptyTriangles,removeCollinearPoints} from './geometry-cleanup.js';
+import {VESSEL_SMOKE_OUTLET} from './vessel-anchors.js';
 
 export const VESSELS = Object.freeze([
   {id:'skiff',name:'Соль и вереск',type:'Рыбацкая лодка',category:'МАЛЫЙ ПРОМЫСЕЛ',length:5.4,beam:1.9,depth:.8,color:'#6f8980',propulsion:'Вёсла',district:'Старый квартал',subtitle:'Сосновые борта · смоляные швы · утренний улов',story:'До рассвета она проходит под низкими мостами. На дне — корзины с рыбой, на банках — следы соли. Самая неприметная лодка города знает все его берега.',details:'Открытый набор шпангоутов, поперечные банки, пара вёсел, бухта каната и плетёные рыбные корзины.'},
@@ -241,6 +242,7 @@ export function createVessel(id,{textures=typeof document!=='undefined',mergeSta
     const axis=tip.clone().sub(handle),length=axis.length();axis.normalize();
     const right=new T.Vector3().crossVectors(axis,new T.Vector3(0,1,0)).normalize(),normal=new T.Vector3().crossVectors(right,axis);
     const group=new T.Group();group.name='oar';group.position.copy(handle);group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right,axis,normal));root.add(group);
+    group.userData.dynamic=true;
     const shaft=mesh(new T.LatheGeometry([[0,0],[.029,0],[.029,length-.85],[.022,length-.62],[.010,length-.52],[0,length-.52]].map(p=>new T.Vector2(...p)),8),m.timber,group);shaft.name='oar-shaft';
     const start=length-.72,shape=new T.Shape();
     shape.moveTo(-.028,start);shape.quadraticCurveTo(-.055,start+.12,-.13,start+.25);shape.lineTo(-.145,length-.12);
@@ -249,6 +251,7 @@ export function createVessel(id,{textures=typeof document!=='undefined',mergeSta
     const g=new T.ExtrudeGeometry(shape,{depth:.024,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.006,bevelThickness:.006,curveSegments:3});g.translate(0,0,-.012);
     const blade=mesh(g,m.timber,group);blade.name='oar-blade';
     const f=(.95-.28)/(1.82-.28),lockPosition=handle.clone().lerp(tip,f);
+    group.userData.rowlock=lockPosition.toArray();
     cyl(lockPosition.x,.515,lockPosition.z,.017,.07,m.brass);
     const lock=mesh(new T.TorusGeometry(.05,.009,4,12),m.brass);lock.position.copy(lockPosition);lock.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),axis);
   }
@@ -392,7 +395,14 @@ export function createVessel(id,{textures=typeof document!=='undefined',mergeSta
       const tugHouse=cabin(-2.1,deckY,0,2.6,1.7,2.7);flag(tugHouse.x,tugHouse.y,0,1.0);
       const boiler=cyl(.75,deckY+.6,0,.66,3,m.black);boiler.rotation.z=Math.PI/2;
       for(const x of [-.4,.8,1.9]){const o=cyl(x,deckY+.6,0,.68,.08,m.brass);o.rotation.z=Math.PI/2;}
-      cyl(.6,deckY+2.4,0,.34,3.2,m.dark);cyl(.6,deckY+3.8,0,.37,.22,m.brass);cyl(.6,deckY+4.06,0,.43,.2,m.black);
+      cyl(.6,deckY+2.4,0,.34,3.2,m.dark);cyl(.6,deckY+3.8,0,.37,.22,m.brass);
+      const funnelRim=cyl(.6,deckY+4.06,0,.43,.2,m.black);
+      funnelRim.name='funnel-rim';
+      const outlet=new T.Object3D();
+      outlet.name=VESSEL_SMOKE_OUTLET;
+      outlet.position.copy(funnelRim.position);
+      outlet.position.y+=funnelRim.geometry.parameters.height/2;
+      root.add(outlet);
       for(const z of [-2.15,2.15]){wheel(-.2,deckY-.1,z);box(-.2,deckY+1.18,z,2.6,.16,.87,m.red);
         for(const x of [-1.3,.9])spar([x,deckY,Math.sign(z)*1.65],[x,deckY+1.1,z],.035,m.dark);}
       for(const side of [-1,1])railing(-4.1,-3.3,deckY,side*1.2);
@@ -401,7 +411,7 @@ export function createVessel(id,{textures=typeof document!=='undefined',mergeSta
       spar([2,deckY+.3,-.4],[2.8,deckY+.3,-.4],.06,m.brass);
     }
   }
-  // Merge static fittings by material; animated paddle wheels stay independent.
+  // Merge static fittings by material; paddle wheels and oars stay independent.
   root.updateMatrixWorld(true);
   function batch(parent){
   const batches=new Map(),remove=[],inverse=new T.Matrix4().copy(parent.matrixWorld).invert();
@@ -415,7 +425,7 @@ export function createVessel(id,{textures=typeof document!=='undefined',mergeSta
   for(const o of remove){o.removeFromParent();o.geometry.dispose();resources.delete(o.geometry);}
   for(const [mat,list] of batches){const g=mergeGeometries(list);if(g){const indexed=mergeVertices(g,1e-5);g.dispose();mesh(removeEmptyTriangles(indexed,detail==='high'?0:1e-18),mat,parent);}for(const item of list)item.dispose();}
   }
-  if(mergeStatic){for(const wheel of wheels)batch(wheel);batch(root);}
+  if(mergeStatic){for(const moving of root.children.filter(o=>o.userData.dynamic))batch(moving);batch(root);}
   hullMeshes.length=0;hullLining.length=0;hullSlices.clear();
   root.userData.vesselId=id;root.userData.detail=detail;
   return {group:root,data,

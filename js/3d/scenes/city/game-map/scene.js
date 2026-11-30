@@ -2,12 +2,17 @@ import * as T from '../vendor/three.js';
 import {WIDTH,DEPTH,toWorld} from './plan.js';
 import {createMapTerrain,groundHeight,mapTerrainLayer} from './terrain.js';
 import {createCityBuildings} from './architecture.js';
-import {mapBackground,nightMapBackground,setMapHorizon} from './horizon.js';
+import {mapBackground,mapCoverageShader,nightMapBackground,setMapHorizon} from './horizon.js';
 import {createRiverTraffic} from './river-traffic.js';
 import {createCrossings} from './bridges.js';
 import {atmosphereLayer,createCityAtmosphere} from './atmosphere.js';
 import {createMapVegetation} from './vegetation.js';
 import {createStreetLife} from './street-life.js';
+import {createStreetCrowds,crowdLayer} from './street-crowds.js';
+import {createCityMapDrawing} from '../js/effects/cartoon-filter.js';
+import {createMountainMonument} from './mountain-monument.js';
+import {createChimneySmoke} from './chimney-smoke.js';
+import {createMapClouds} from './map-clouds.js';
 
 export function createCityMapScene(canvas,onStats){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
@@ -39,6 +44,10 @@ export function createCityMapScene(canvas,onStats){
   const camera=new T.OrthographicCamera(-1,1,1,-1,1,2600);
   camera.layers.enable(atmosphereLayer);
   camera.layers.enable(mapTerrainLayer);
+  camera.layers.enable(crowdLayer);
+  const drawing=createCityMapDrawing({THREE:T,renderer,scene,camera,cacheNormals:true,outlineMask:mapCoverageShader});
+  drawing.setOptions({toon:true,toonStrength:.19,bands:7,
+    outline:true,outlineStrength:.72,outlineWidth:1.18,outlineDepthScale:.0014});
   const probe=new T.Vector3();
   const focus=new T.Vector3(0,16,0);
   const initialYaw=T.MathUtils.degToRad(-33);
@@ -58,10 +67,14 @@ export function createCityMapScene(canvas,onStats){
   const crossings=createCrossings(T,scene);
   const buildings=createCityBuildings(T,scene,invalidateScene,crossings.lamps);
   const terrain=createMapTerrain(T,scene,buildings,crossings.deckMaterial);
+  const monument=createMountainMonument(T,scene,terrain.surfaceHeight);
   const vegetation=createMapVegetation(T,scene,buildings,terrain.surfaceHeight,invalidateScene);
   const traffic=createRiverTraffic(T,scene,terrain.invalidateReflection);
   const streetLife=createStreetLife(T,scene,terrain.surfaceHeight);
+  const streetCrowds=createStreetCrowds(T,scene,terrain.surfaceHeight,buildings.streets);
   const atmosphere=createCityAtmosphere(T,scene);
+  const smoke=createChimneySmoke(T,scene,[...buildings.smokeSources,...traffic.smokeSources]);
+  const clouds=createMapClouds(T,scene,sun);
   function orient(){
     const pitch=topDown?Math.PI/2-.00001:elevation;
     const radius=1250,distance=radius*Math.cos(pitch);
@@ -86,6 +99,7 @@ export function createCityMapScene(canvas,onStats){
       if(sizeX!==viewWidth||sizeY!==viewHeight){
         sizeX=viewWidth;sizeY=viewHeight;
         renderer.setSize(sizeX,sizeY,false);
+        drawing.resize(sizeX,sizeY);
       }
       camera.left=framingWidth*(-.5-left/width);
       camera.right=framingWidth*(-.5+(viewWidth-left)/width);
@@ -94,6 +108,7 @@ export function createCityMapScene(canvas,onStats){
       camera.updateProjectionMatrix();
       const openingWidth=Math.min(viewWidth,viewHeight*framingWidth/framingHeight);
       const zoom=width/openingWidth;
+      streetCrowds.setView(width/framingWidth);
       // Keep the near shore clear while the far skyline falls into cooler air.
       const slope=topDown?0:Math.min(1,Math.cos(elevation)/Math.cos(initialElevation));
       air.near=(night?995:920)+720*(1-slope);
@@ -114,9 +129,14 @@ export function createCityMapScene(canvas,onStats){
     traffic.update(animationTime,dt);
     terrain.update(animationTime*1000,traffic.hasReflection(frustum));
     atmosphere.update(animationTime,dt,frustum);
+    smoke.update(animationTime);
+    clouds.update(dt);
     streetLife.update(animationTime,frustum);
+    streetCrowds.update(animationTime,frustum);
     renderer.info.reset();
-    renderer.render(scene,camera);
+    // Depth contours share the color pass. Water and the moving crowd do not
+    // need a separate normal pass or duplicated geometry.
+    drawing.render({normalEdges:0});
     if(!renderedFrames)sampleStart=time;
     renderedFrames++;
     triangleSum+=renderer.info.render.triangles;
@@ -159,6 +179,7 @@ export function createCityMapScene(canvas,onStats){
       state=next;schedule();
     },
     get aspect(){return framingWidth/framingHeight;},
+    setVisual(settings){smoke.configure(settings);clouds.configure(settings);schedule();},
     setTopDown(value){topDown=value;orient();schedule();},
     setNight(value){
       night=value;
@@ -175,6 +196,7 @@ export function createCityMapScene(canvas,onStats){
       buildings.setNight(value);
       terrain.setNight(value,background);
       atmosphere.setNight(value);
+      clouds.setNight(value);
       schedule();
     },
     resetView(){yaw=initialYaw;elevation=initialElevation;topDown=false;orient();schedule();},
@@ -218,7 +240,8 @@ export function createCityMapScene(canvas,onStats){
       document.removeEventListener('visibilitychange',visibilityChanged);
       canvas.removeEventListener('webglcontextrestored',contextRestored);
       atmosphere.dispose();vegetation.dispose();buildings.dispose();crossings.dispose();
-      terrain.dispose();traffic.dispose();streetLife.dispose();renderer.dispose();
+      smoke.dispose();clouds.dispose();
+      terrain.dispose();monument.dispose();traffic.dispose();streetLife.dispose();streetCrowds.dispose();drawing.dispose();renderer.dispose();
     },
   };
 }

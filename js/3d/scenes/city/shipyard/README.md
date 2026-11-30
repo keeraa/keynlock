@@ -30,6 +30,8 @@ vessel.dispose();       // геометрии, материалы, тексту�
 
 Проверка геометрии и освобождения ресурсов: `node js/3d/scenes/city/shipyard/model-check.mjs` из корня. Визуальная проверка описана в `qa.md`.
 
+Дым буксира привязан к узлу `SmokeOutlet` в GLB. При изменении трубы обновите игровой GLB командой `python3 js/3d/scenes/city/shipyard/export-map-vessels.py /absolute/path/to/vendor/sikisi/model --only tug`. Для старой версии буксира экспортёр берёт положение точки из процедурной верфи. Проверка модели сверяет точку с верхом трубы и с игровым GLB.
+
 
 ## Текстуры и посадка деталей
 

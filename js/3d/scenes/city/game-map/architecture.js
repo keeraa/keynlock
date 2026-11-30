@@ -9,9 +9,10 @@ import {planHouseFronts} from './house-fronts.js';
 import {planOldQuarter} from './old-quarter.js';
 import {planStreetLamps,createStreetLamps} from './street-lamps.js';
 import {outskirtsRoadReserves,planOutskirts} from './outskirts.js';
-import {freightYard,lairNeighbors,landmarks,mainStreets,placeStreets,squares,streetReserves,warehouseApron} from './places.js';
+import {freightYard,harborWarehouses,lairNeighbors,landmarks,mainStreets,mountainMonument,palaceGardens,placeStreets,squares,streetReserves,warehouseApron} from './places.js';
 import {fadeMapSurface} from './horizon.js';
 import {gouacheAssetUrl} from '../modules/keynlock-materials/index.js';
+import {placeMapManor} from './map-manor.js';
 
 function roofGeometry(T){
   const a=[-.5,0,-.5],b=[.5,0,-.5],c=[.5,0,.5],d=[-.5,0,.5];
@@ -31,16 +32,46 @@ function roofGeometry(T){
   return geometry;
 }
 
-function vaultGeometry(T){
+function vaultGeometry(T,cap=false){
   const positions=[];
   for(let i=0;i<14;i++){
     const a=Math.PI*i/14,b=Math.PI*(i+1)/14;
     const x=-Math.cos(a)*.5,z=-Math.cos(b)*.5,y=Math.sin(a),h=Math.sin(b);
     positions.push(x,y,-.5,x,y,.5,z,h,.5,x,y,-.5,z,h,.5,z,h,-.5);
+    if(cap)positions.push(0,0,-.5,x,y,-.5,z,h,-.5,0,0,.5,z,h,.5,x,y,.5);
   }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.computeVertexNormals();
+  return geometry;
+}
+
+function domeRibsGeometry(T){
+  const positions=[];
+  const point=(theta,phi)=>[Math.sin(theta)*Math.sin(phi)*.5,Math.cos(theta),Math.sin(theta)*Math.cos(phi)*.5];
+  for(let rib=0;rib<12;rib++)for(let i=0;i<10;i++){
+    const phi=rib*Math.PI/6,from=i*Math.PI/20,to=(i+1)*Math.PI/20;
+    const a=point(from,phi-.014),b=point(to,phi-.014),c=point(to,phi+.014),d=point(from,phi+.014);
+    positions.push(...a,...b,...c,...a,...c,...d);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function chimneyGeometry(T){
+  // The profile turns down inside the lip before closing at the back of the flue.
+  const profile=[[.53,-.5],[.49,-.46],[.39,.435],[.55,.445],[.55,.493],
+    [.52,.5],[.34,.5],[.32,.478],[.30,.29],[0,.29]];
+  const geometry=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),24);
+  const colors=new Float32Array(geometry.attributes.position.count*3);
+  for(let i=0;i<geometry.attributes.position.count;i++){
+    const section=i%profile.length;
+    const shade=section<6?1:section===6?.50:.19;
+    colors.fill(shade,i*3,i*3+3);
+  }
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3));
   return geometry;
 }
 
@@ -56,6 +87,7 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     });
     map.colorSpace=T.SRGBColorSpace;
     map.anisotropy=4;
+    if(key==='roof')map.wrapS=map.wrapT=T.RepeatWrapping;
     textures.push(map);
   }
   const materials={
@@ -64,19 +96,37 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     detail:new T.MeshLambertMaterial(),
     crown:new T.MeshLambertMaterial({flatShading:true}),
     column:new T.MeshLambertMaterial({flatShading:true}),
+    chimney:new T.MeshLambertMaterial({vertexColors:true}),
     vault:new T.MeshPhongMaterial({shininess:21,specular:'#9abab7',side:T.DoubleSide}),
     awning:new T.MeshLambertMaterial({side:T.DoubleSide}),
+    drum:new T.MeshLambertMaterial(),
+    dome:new T.MeshPhongMaterial({shininess:32,specular:'#849480'}),
+    domeRibs:new T.MeshLambertMaterial({side:T.DoubleSide}),
+    manorVault:new T.MeshLambertMaterial({side:T.DoubleSide}),
   };
   addPainting(materials.box,'plaster');
   addPainting(materials.gable,'roof');
-  for(const kind of ['detail','crown','column','awning'])fadeMapSurface(T,materials[kind]);
+  materials.gable.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      #if defined(USE_MAP) && defined(USE_INSTANCING)
+        vMapUv*=vec2(length(instanceMatrix[0].xyz)/12.0,length(instanceMatrix[2].xyz)/11.0);
+      #endif
+    `);
+  };
+  for(const kind of ['detail','crown','column','chimney','awning'])fadeMapSurface(T,materials[kind]);
   const cube=new T.BoxGeometry(1,1,1);
   const geometries={
     box:cube,detail:cube,gable:roofGeometry(T),awning:roofGeometry(T),
     crown:new T.IcosahedronGeometry(.5,1),pine:new T.ConeGeometry(.5,1,7),
     pineTrunk:new T.CylinderGeometry(.5,.59,1,5),
     column:new T.CylinderGeometry(.5,.59,1,9),
+    chimney:chimneyGeometry(T),
     vault:vaultGeometry(T),
+    manorVault:vaultGeometry(T,true),
+    drum:new T.CylinderGeometry(.5,.5,1,24),
+    dome:new T.SphereGeometry(.5,24,10,0,Math.PI*2,0,Math.PI/2).scale(1,2,1),
+    domeRibs:domeRibsGeometry(T),
   };
   const random=seeded(10981),parts=new Map(),footprints=[],heights=[],frontages=[],houses=[];
   const frontageVariation=seeded(18365);
@@ -87,8 +137,9 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     {width:canalWidth+3,p:canalPath},...railway.map(({path})=>({width:8,p:path})),
     ...[...mainStreets,...placeStreets].map(({width,path})=>({width:width+2,p:path})),
   ];
-  const structures=squares.map(square=>square.building);
-  const reserved=[...structures,...squares.map(square=>square.area),freightYard,warehouseApron,
+  const structures=[...squares.map(square=>square.building),...harborWarehouses.map(({bounds})=>bounds)];
+  const reserved=[...structures,...squares.map(square=>square.area),...palaceGardens.map(({bounds})=>bounds),
+    mountainMonument.bounds,freightYard,warehouseApron,
     ...cropFields.map(field=>field.bounds)];
   const cleared=[...reserved,...outskirtsRoadReserves,
     ...streetReserves([...mainStreets,...placeStreets,...railway])];
@@ -208,17 +259,15 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     at(id,w*BUILDING_SCALE,d*BUILDING_SCALE,height*BUILDING_SCALE,
       plot=>architecture.specialHouse(id,config,plot,detail),scaleParts?BUILDING_SCALE:1);
 
-  const lair=specialHouse('lair',37.28,22.28,17.0,{
-    width:12,depth:10,floors:2,roofType:'hip',roofHeight:4,plasterColor:'#e3c999',
-    roofColor:'#2f6554',woodColor:'#675746',frontWindows:5,sideWindows:2,balcony:true,chimney:false,
-  },{detail:'medium'});
-  for(const x of [-25.5,25.5]){
-    lair('box',x,.86,19,.66,1.72,21.5,'#c4b68e');
-    lair('detail',x*.78,.61,19,1.25,1.2,12,'#657b4d');
-    lair('column',x*.34,2.1,28,1.15,4.2,1.15,'#d0bd97');
+  heights.push(placeMapManor(part,...toWorld(sites.lair)));
+  for(const [i,{bounds,plasterColor,roofColor,...plot}] of harborWarehouses.entries()){
+    const level=groundPlot(plot.x,plot.z,plot.w,plot.d,plot.yaw,bounds);
+    const y=architecture.specialHouse('harbor-'+i,{
+      width:12,depth:8,floors:i===3?2:1,roofHeight:2.45,plasterColor,roofColor,
+      doorStyle:'cargo',windowStyle:'straight',frontWindows:i%2+2,sideWindows:1,shutters:false,chimney:false,
+    },{...plot,level});
+    heights.push({...plot,y});
   }
-  lair('column',0,.45,23,6.9,.9,6.9,'#cbb997');
-  lair('column',0,.95,23,5.6,.18,5.6,'#78a3a0');
   for(const {site,model,scale,yaw} of landmarks){
     const [x,z]=toWorld(sites[site]);
     const dimensions=architecture.landmark(model,{x,z,yaw,level:groundHeight(x,z)},scale*BUILDING_SCALE);
@@ -258,10 +307,13 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     doorStyle:'cargo',windowStyle:'straight',frontWindows:5,shutters:false,chimney:false,
   },{scaleParts:true});
   for(const x of [-31,-12,7,26])factory('gable',x,10,0,18,6,26,'#637073',Math.PI/2);
-  for(const x of [-20,0,22]){
-    factory('column',x,17,-11,4.4,32,4.4,'#9b664c');
-    factory('column',x,33,-11,5.2,1.8,5.2,'#8d624e');
-  }
+  const [factoryX,factoryZ]=toWorld(sites.factory),factoryLevel=groundHeight(factoryX,factoryZ);
+  const smokeSources=[[-20,31],[0,33.9],[22,32.4]].map(([x,lip])=>{
+    factory('chimney',x,(lip+1)/2,-11,4.4,lip-1,4.4,'#97694f');
+    return {position:new T.Vector3(factoryX+x*BUILDING_SCALE,factoryLevel+lip*BUILDING_SCALE,
+      factoryZ-11*BUILDING_SCALE),size:1,active:true};
+  });
+  smokeSources.push(...architecture.smokeSources);
   const [fx,fz]=toWorld(sites.oldSquare);
   const fountainZ=fz-5;
   part('column',fx,groundHeight(fx,fountainZ)+.46,fountainZ,5.3,.95,5.3,'#b99d72');
@@ -378,7 +430,7 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
       mesh.setMatrixAt(i,dummy.matrix);
       mesh.setColorAt(i,color.set(item.color));
     }
-    mesh.castShadow=['box','gable','crown','column','vault','pine','pineTrunk'].includes(kind);
+    mesh.castShadow=['box','gable','crown','column','chimney','vault','pine','pineTrunk'].includes(kind);
     mesh.receiveShadow=true;
     mesh.userData.mapCategory='scenery';
     mesh.computeBoundingSphere();
@@ -404,7 +456,7 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     detail.visible=enabled;
   }
   return {
-    streets,footprints,courts:oldQuarter.courts,access,lamps,squares,
+    streets,footprints,courts:oldQuarter.courts,access,lamps,squares,smokeSources,
     setNight:streetLights.setNight,
     setSpatial(enabled){
       if(spatial===enabled)return;

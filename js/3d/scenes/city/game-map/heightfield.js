@@ -1,5 +1,5 @@
 import {bankZAt,northBank,southBank,toWorld} from './plan.js';
-import {squares} from './places.js';
+import {mountainMonument,squares} from './places.js';
 
 const north=northBank.map(toWorld),south=southBank.map(toWorld);
 const smooth=(lo,hi,n)=>{
@@ -7,6 +7,7 @@ const smooth=(lo,hi,n)=>{
   return t*t*(3-2*t);
 };
 const knoll=(x,z,cx,cz,rx,rz)=>Math.exp(-(((x-cx)/rx)**2+((z-cz)/rz)**2));
+const {x:summitX,z:summitZ}=mountainMonument;
 
 const ranges=[
   [[25,534,-327,193,99],[
@@ -50,9 +51,17 @@ function relief(x,z){
   return .55+(inland-.55)*smooth(1,46,distance);
 }
 
+const monumentSummit=relief(summitX,summitZ)+29;
+
 const pads=squares.map(({id,pad,center,area})=>{
   const [sx,sz]=center;
   const areaDepth=(area[2][1]-area[0][1])/2;
+  if(id==='palace'){
+    // Keep the rear corners and the stair landing on the same terrace.
+    // The margin also covers terrain vertices outside the plinth footprint.
+    const rear=pad.z-pad.rz-13,front=sz+areaDepth+8;
+    return {...pad,rx:pad.rx+14,centerZ:(rear+front)/2,depth:(front-rear)/1.64,y:relief(pad.x,pad.z)};
+  }
   const neighborhood=id==='lair'?1:0;
   return {...pad,rx:pad.rx+neighborhood*12,centerZ:(pad.z+sz)/2,
     depth:Math.max(pad.rz,Math.abs(sz-pad.z)/2+areaDepth+13)+neighborhood*20,
@@ -61,6 +70,9 @@ const pads=squares.map(({id,pad,center,area})=>{
 
 export function groundHeight(x,z){
   let y=relief(x,z);
+  // Level the crest under the plinth, then blend back into the wooded slope.
+  const summitDistance=Math.hypot((x-summitX)/95,(z-summitZ)/81);
+  y+=(monumentSummit-y)*(1-smooth(.38,1,summitDistance));
   for(const pad of pads){
     const d=Math.max(Math.abs(x-pad.x)/pad.rx,Math.abs(z-pad.centerZ)/pad.depth);
     if(d<1.42)y+=(pad.y-y)*(1-smooth(.82,1.42,d));

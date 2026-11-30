@@ -2,14 +2,14 @@ import { drawingVertexShader, createDrawingFragmentShader } from './drawing-shad
 import { createGeometryNormalCache } from './normal-cache.js';
 
 /** Optional post-processing. The normal buffer exists only while contours are enabled. */
-export function createCartoonFilter({ THREE, renderer, scene, camera, cacheNormals = false, profile = 'city' }) {
-  const city = profile === 'city';
+export function createCartoonFilter({ THREE, renderer, scene, camera, cacheNormals = false, profile = 'city', outlineMask = '' }) {
+  const city = profile === 'city' || profile === 'city-map';
   const locks = profile === 'locks';
   const geometryCache = profile === 'workbench' ? createGeometryNormalCache(THREE, scene, camera) : null;
-  const drawingFragmentShader = createDrawingFragmentShader(profile);
+  const drawingFragmentShader = createDrawingFragmentShader(profile, outlineMask);
   const options = {
     toon: false, toonStrength: .8, bands: 4,
-    outline: false, outlineStrength: .7, outlineWidth: 1,
+    outline: false, outlineStrength: .7, outlineWidth: 1, outlineDepthScale: .012,
   };
   let width = 1, height = 1, resources = null;
   let normalTarget = null, normalMaterial = null;
@@ -45,8 +45,10 @@ export function createCartoonFilter({ THREE, renderer, scene, camera, cacheNorma
       uBands: { value: options.bands },
       uOutline: { value: 0 },
       uOutlineWidth: { value: options.outlineWidth },
+      uOutlineDepthScale: { value: options.outlineDepthScale },
       uNormalEdges: { value: 1 },
     };
+    if (outlineMask) uniforms.uClipToWorld = { value: new THREE.Matrix4() };
     const material = new THREE.ShaderMaterial({
       uniforms, vertexShader: drawingVertexShader,
       fragmentShader: drawingFragmentShader, depthTest: false, depthWrite: false,
@@ -91,6 +93,7 @@ export function createCartoonFilter({ THREE, renderer, scene, camera, cacheNorma
     u.uBands.value = options.bands;
     u.uOutline.value = options.outline ? options.outlineStrength : 0;
     u.uOutlineWidth.value = options.outlineWidth;
+    u.uOutlineDepthScale.value = options.outlineDepthScale;
   }
 
   function renderNormalBuffer() {
@@ -153,6 +156,7 @@ export function createCartoonFilter({ THREE, renderer, scene, camera, cacheNorma
     uniforms.uFar.value = camera.far;
     uniforms.uOrtho.value = camera.isOrthographicCamera ? 1 : 0;
     uniforms.uNormalEdges.value = normalEdges;
+    if (outlineMask) uniforms.uClipToWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     const previousTarget = renderer.getRenderTarget();
     try {
       renderer.setRenderTarget(target);

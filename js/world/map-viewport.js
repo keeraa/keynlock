@@ -6,6 +6,10 @@ const worldMapViewport=(()=>{
   const surface=document.querySelector('#worldMapScene');
   const status=document.querySelector('#mapSceneStatus');
   const nightButton=document.querySelector('#worldMapNight');
+  const visualButton=document.querySelector('#worldMapVisual');
+  const visualPanel=document.querySelector('#worldMapVisualPanel');
+  const visualInputs=[...visualPanel.querySelectorAll('input')];
+  const visualKey='keynlock.city-map.visual';
   const rotateButton=document.querySelector('#worldMapRotate');
   const rotateHelp=document.querySelector('#worldMapRotateHelp');
   const stats=document.querySelector('#worldMapRenderStats');
@@ -42,6 +46,34 @@ const worldMapViewport=(()=>{
   }
 
   const refreshAnchors=()=>canvas.querySelectorAll('[data-map-x]').forEach(projectAnchor);
+  function readVisual(){
+    return Object.fromEntries(visualInputs.map(input=>[input.name,input.type==='checkbox'?input.checked:input.valueAsNumber]));
+  }
+  function syncVisual(){
+    for(const input of visualInputs){
+      if(input.type==='range')input.previousElementSibling.textContent=input.value+(input.dataset.unit??'');
+    }
+    scene?.setVisual(readVisual());
+  }
+  const visualStore=window.KeynlockSaveStore;
+  {
+    const saved=visualStore.getJSON(visualKey)??{};
+    for(const input of visualInputs){
+      const value=saved[input.name];
+      if(input.type==='checkbox'&&typeof value==='boolean')input.checked=value;
+      if(input.type==='range'&&Number.isFinite(value)){
+        // Preserve the old cloud slider's fraction of its seven-cloud range.
+        input.value=input.name==='cloudCount'&&!saved.version
+          ?Math.round(1+(value-1)*(Number(input.max)-1)/6):value;
+      }
+    }
+  }
+  syncVisual();
+
+  function setVisualPanel(open){
+    visualPanel.hidden=!open;
+    visualButton.setAttribute('aria-expanded',String(open));
+  }
   function updateScene(){
     scene?.setViewport(visible?{viewWidth,viewHeight,width,height,left,top}:null);
   }
@@ -69,6 +101,8 @@ const worldMapViewport=(()=>{
       rotateButton.hidden=false;
       nightButton.hidden=false;
       topDownButton.hidden=false;
+      visualButton.hidden=false;
+      syncVisual();
       viewport.classList.add('has-map-scene');
       if(visible)layout(zoom,.5,.5,viewWidth/2,viewHeight/2);
     }).catch(error=>{
@@ -131,6 +165,7 @@ const worldMapViewport=(()=>{
   function reset(){
     if(!measure())return;
     stopKeyboardPan();
+    setVisualPanel(false);
     loadScene();
     if(scene){
       scene.resetView();
@@ -189,6 +224,21 @@ const worldMapViewport=(()=>{
   zoomOut.addEventListener('click',()=>zoomFromCenter(zoom/zoomStep));
   zoomIn.addEventListener('click',()=>zoomFromCenter(zoom*zoomStep));
   resetButton.addEventListener('click',reset);
+  visualButton.addEventListener('click',()=>setVisualPanel(visualPanel.hidden));
+  visualPanel.addEventListener('input',()=>{
+    syncVisual();
+    visualStore.setJSON(visualKey,{...readVisual(),version:2});
+  });
+  screen.addEventListener('click',event=>{
+    if(!visualPanel.contains(event.target)&&!visualButton.contains(event.target))setVisualPanel(false);
+  });
+  screen.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||visualPanel.hidden)return;
+    event.preventDefault();
+    event.stopPropagation();
+    setVisualPanel(false);
+    visualButton.focus();
+  });
   nightButton.addEventListener('click',()=>{
     const enabled=nightButton.getAttribute('aria-pressed')!=='true';
     nightButton.setAttribute('aria-pressed',String(enabled));

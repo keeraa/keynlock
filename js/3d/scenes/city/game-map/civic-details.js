@@ -2,7 +2,8 @@ import {pathLength,pointOnPath} from '../js/street/road-geometry.js';
 import {fieldMargins} from './fields.js';
 import {groundHeight} from './heightfield.js';
 import {bankZAt,northBank,sites,toWorld,WATER_LEVEL} from './plan.js';
-import {quayStairs} from './places.js';
+import {palaceGardens,quayStairs} from './places.js';
+import {eastHarborPiers} from './harbor.js';
 
 const timber='#6b4b38',stone='#a8a08a',plant='#657d4e';
 const shore=northBank.map(toWorld);
@@ -94,13 +95,25 @@ export function placeCivicDetails(part,houses){
     onGround('detail',x,z,.68,.38,1.26,3.3,'#675041');
     onGround('detail',x,z,1.22,.39,.16,3.55,'#b88e5b');
   }
-  const [craneX,craneZ]=[269,192];
-  const craneBase=groundHeight(craneX,craneZ);
-  onGround('detail',craneX,craneZ,.32,2.6,.63,2.6,stone);
-  part('column',craneX,craneBase+3.9,craneZ,.59,7.26,.59,'#65564a');
-  part('detail',craneX,craneBase+7.42,craneZ+1.91,.48,.57,5.5,'#675649');
-  part('detail',craneX,craneBase+4.61,craneZ+4.38,.115,5.61,.115,'#514c41');
-  part('detail',craneX,craneBase+1.91,craneZ+4.38,.64,.32,.4,'#4d4940');
+  function dockCrane(x,z){
+    const level=groundHeight(x,z);
+    onGround('detail',x,z,.32,2.6,.63,2.6,stone);
+    part('column',x,level+3.9,z,.59,7.26,.59,'#65564a');
+    part('detail',x,level+7.42,z+1.91,.48,.57,5.5,'#675649');
+    part('detail',x,level+4.61,z+4.38,.115,5.61,.115,'#514c41');
+    part('detail',x,level+1.91,z+4.38,.64,.32,.4,'#4d4940');
+  }
+  dockCrane(269,192);
+  for(const [i,{shoreX}] of eastHarborPiers.entries()){
+    for(const [offset,scale] of [[-6,1.1],[-4.1,.85],[4.5,1.23],[6.3,.91]]){
+      const x=shoreX+offset;
+      cargo(x,bankZAt(shore,x)-1.04,scale);
+    }
+    if(i<2){
+      const x=shoreX+10;
+      dockCrane(x,bankZAt(shore,x)-1.38);
+    }
+  }
 
   const palace=toWorld(sites.palace);
   for(const side of [-1,1]){
@@ -110,8 +123,7 @@ export function placeCivicDetails(part,houses){
       onGround('crown',x+side*1.12,z,1.24,2.55,2.58,2.55,'#6c8052');
     }
   }
-  for(const [u,v] of [[72,24.4],[82,24.4]]){
-    const [x,z]=toWorld([u,v]);
+  for(const {x,z} of palaceGardens){
     edging([[x-24,z-17],[x-24,z+17],[x+24,z+17],[x+24,z-17]],.65,.68,'#bfb18d');
   }
 

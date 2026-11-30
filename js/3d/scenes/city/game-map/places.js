@@ -1,5 +1,5 @@
 import {orientedRect,segmentCorridor} from '../js/street/road-geometry.js';
-import {avenues,bankZAt,BUILDING_SCALE,northBank,sites,toWorld} from './plan.js';
+import {avenues,bankZAt,BUILDING_SCALE,DEPTH,northBank,sites,toWorld,WIDTH} from './plan.js';
 
 export const landmarks=[
   {site:'palace',model:'palace',scale:2.52,yaw:0},
@@ -12,13 +12,24 @@ export const landmarks=[
 
 export const lairNeighbors=[
   [23.62,21.66,10.5,8,-.09],[23.62,24.2,11,9,.13],
-  [23.8,18.6,11.5,8.4,.20],[26.25,17.89,12.5,8.4,.02],
-  [28.42,17.98,12,8.2,-.06],[31.59,21.48,10.5,9,.18],[31.24,24.18,11,8,.14],
+  [23.8,18.6,11.5,8.4,.20],[27.5,17.5,10.5,8,0],
+  [23.6,30.2,10.5,8,0],[31.59,21.48,10.5,9,.18],[31.24,24.18,11,8,.14],
 ];
+
+export const palaceGardens=[[72,24.4],[82,24.4]].map(point=>{
+  const [x,z]=toWorld(point),w=WIDTH*.054,d=DEPTH*.084;
+  return {x,z,w,d,bounds:orientedRect(x,z,[1,0],[0,1],w,d)};
+});
+
+const monumentYaw=-.43,monumentCos=Math.cos(monumentYaw),monumentSin=Math.sin(monumentYaw);
+export const mountainMonument={
+  x:-135,z:-399,yaw:monumentYaw,
+  bounds:orientedRect(-135,-399,[monumentCos,-monumentSin],[monumentSin,monumentCos],61,48),
+};
 
 // Each square starts beside the entrance and has a link to a major street.
 const places=[
-  ['lair','upper',42,31,37,11,27,[[24.5,28.6]]],
+  ['lair','upper',42,36,37,11,30,[[24.5,28.6]]],
   ['palace','palace',124,77,70,30,67,[[76,20.3]]],
   ['gallery','arts',77,38,64,24,38,[[46.2,48.3],[47,53]]],
   ['museum','arts',50,42,55,25,41,[[57.4,49.1],[58,53]]],
@@ -46,6 +57,23 @@ export const bridgeMarketStreet={district:'old',width:6.5,path:[
   ...[[28,78],[29.65,75],[30.45,71.4],[31.05,68.5]].map(toWorld),squares.find(({id})=>id==='clock').center,
 ]};
 const shore=northBank.map(toWorld);
+const quayPoint=x=>[x,bankZAt(shore,x)-3.9];
+export const harborWarehouses=[
+  [416,181,14,6.8,7.7,'#a48469','#62716b'],
+  [437,178,18,7.5,9.3,'#ac9476','#596e6b'],
+  [459,174.8,15,7.2,7.9,'#a08069','#67676b'],
+  [486,170.8,20,8.2,10.3,'#a98b71','#5b686b'],
+  [511,165.8,17,8,8.6,'#ab937b','#66716d'],
+  [532,164.7,16,8.6,7.4,'#9b826a','#5c6969'],
+].map(([x,z,w,d,height,plasterColor,roofColor])=>{
+  const yaw=-Math.atan2(bankZAt(shore,x+9)-bankZAt(shore,x-9),18);
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return {x,z,w,d,height,yaw,plasterColor,roofColor,bounds:orientedRect(x,z,[c,-s],[s,c],w,d)};
+});
+export const harborServiceRoads=[
+  [toWorld([100,77]),[523,151.75],[550,151.8],quayPoint(550)],
+  [[400,173.65],quayPoint(400),...[423,445,470,488,515,535,550].map(quayPoint)],
+].map(path=>({path,width:3.8,district:'port'}));
 export const quayStairs=[{x:-257,width:5.7},{x:91,width:4.4}].map(stair=>({...stair,z:bankZAt(shore,stair.x)}));
 export const freightYard=orientedRect(264,173,[1,0],[0,1],88,28);
 export const warehouseApron=orientedRect(86,173.5,[1,0],[0,1],70,11);
@@ -55,6 +83,7 @@ export const placeStreets=[
   ...squares.map(({district,path,width})=>({district,path,width})),
   {district:'old',width:3.65,path:[[quayStairs[0].x,quayStairs[0].z-2.6],[-257,167],squares.find(({id})=>id==='oldSquare').center]},
   {district:'port',width:5,path:[[249,173],toWorld([77,81.5]),[265,186],[262,bankZAt(shore,262)-.5]]},
+  ...harborServiceRoads,
 ];
 export const streetReserves=streets=>streets.flatMap(({width=2.7,path})=>
   path.slice(1).map((end,i)=>segmentCorridor(path[i],end,width/2+.72)));

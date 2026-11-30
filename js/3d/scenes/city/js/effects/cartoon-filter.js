@@ -2,3 +2,6 @@ import { createCartoonFilter as createSharedFilter } from '../../vendor/shared-r
 export function createCartoonFilter(options) {
  return createSharedFilter({...options, profile: 'city'});
 }
+export function createCityMapDrawing(options) {
+ return createSharedFilter({...options, profile: 'city-map'});
+}

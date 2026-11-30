@@ -217,6 +217,7 @@
       <span title="Среднее число треугольников за кадр с учётом отражений и теней"><strong id="worldMapTriangles">—</strong> треуг.</span>
     </div>
     <div class="mapZoomControls" role="group" aria-label="Настройки вида карты">
+      <button class="uiButton" id="worldMapVisual" type="button" aria-controls="worldMapVisualPanel" aria-expanded="false" title="Визуал" aria-label="Визуал" hidden>Визуал</button>
       <button class="uiButton" id="worldMapNight" type="button" aria-pressed="false" aria-label="Ночной режим" title="Ночной режим" hidden><span class="mapNightMoon" aria-hidden="true">☾</span><span class="mapNightSun" aria-hidden="true">☀</span></button>
       <button class="uiButton" id="worldMapRotate" type="button" aria-pressed="false" aria-describedby="worldMapRotateHelp" title="Вращение карты · можно также тянуть правой кнопкой" hidden>Вращение</button>
       <button class="uiButton" id="worldMapTopDown" type="button" aria-pressed="false" hidden>Вид сверху</button>
@@ -224,6 +225,21 @@
       <button class="uiButton" id="worldMapReset" type="button">Весь город</button>
       <button class="uiButton" id="worldMapZoomIn" type="button" aria-label="Приблизить карту">+</button>
     </div>
+  </div>
+  <div class="mapVisualPanel" id="worldMapVisualPanel" role="group" aria-label="Визуал карты" hidden>
+    <fieldset>
+      <legend><label><input type="checkbox" name="smokeEnabled" checked> Дым</label></legend>
+      <label>Плотность <span data-map-value></span><input type="range" name="smokeDensity" min="0" max="100" value="76" data-unit="%"></label>
+      <label>Ветер <span data-map-value></span><input type="range" name="smokeWind" min="0" max="100" value="72" data-unit="%"></label>
+      <label class="mapVisualToggle"><input type="checkbox" name="smokeOutline" checked> Обводка дыма</label>
+    </fieldset>
+    <fieldset>
+      <legend><label><input type="checkbox" name="cloudsEnabled" checked> Облака</label></legend>
+      <label>Количество <span data-map-value></span><input type="range" name="cloudCount" min="1" max="42" value="28"></label>
+      <label>Высота <span data-map-value></span><input type="range" name="cloudHeight" min="105" max="235" value="143" data-unit=" м"></label>
+      <label>Прозрачность <span data-map-value></span><input type="range" name="cloudTransparency" min="0" max="100" value="0" data-unit="%"></label>
+      <label>Ветер <span data-map-value></span><input type="range" name="cloudWind" min="0" max="100" value="38" data-unit="%"></label>
+    </fieldset>
   </div>
   <div class="worldMapDialog" tabindex="0" aria-label="Карта Кийенлока" aria-keyshortcuts="W A S D">
   <canvas class="worldMapScene" id="worldMapScene" aria-hidden="true" hidden></canvas>

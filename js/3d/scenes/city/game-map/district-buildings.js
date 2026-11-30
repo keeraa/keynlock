@@ -1,11 +1,13 @@
 import {createBuildingModel} from '../modules/building-models.js';
 import {getHouseDimensions} from '../modules/house-builder/index.js';
+import {houseChimneyOutlet} from '../modules/house-builder/core/house-atmosphere.js';
 import {createOverviewHouses} from '../js/path-builder/overview-houses.js';
 import {DISTRICT_PROFILES} from '../js/street/district-profiles.js';
 import {generateDistrictHouseConfig} from '../js/street/street-generator.js';
 import {BUILDING_SCALE,seeded,tileKey} from './plan.js';
 import {fadeMapSurface} from './horizon.js';
 import {visibleHouseSurfaces} from './house-surfaces.js';
+import {worldRoofUvScale} from './roof-uv.js';
 
 // House silhouettes have to read from the full-city view as well as up close.
 const types={
@@ -60,6 +62,8 @@ export const lotSizes={
 
 export function createDistrictArchitecture(T,scene,invalidate){
   const models=new Map(),tiles=new Map(),pending=new Map(),picks=seeded(20619);
+  const repeatingRoofs=new Map();
+  const smokeSources=[];
   const size=new T.Vector3(),center=new T.Vector3(),pose=new T.Object3D();
   let disposed=false;
 
@@ -85,9 +89,11 @@ export function createDistrictArchitecture(T,scene,invalidate){
     center.multiply(pose.scale).applyQuaternion(pose.quaternion);
     pose.position.set(x-center.x,level-.24-bounds.min.y*pose.scale.y,z-center.z);
     pose.updateMatrix();
-    records.set(records.size,{tile:tileKey(x,z,192),overviewSurfaces:entry.surfaces.map(surface=>({
-      ...surface,matrixWorld:new T.Matrix4().multiplyMatrices(pose.matrix,surface.mesh.matrixWorld),
-    }))});
+    records.set(records.size,{tile:tileKey(x,z,192),overviewSurfaces:entry.surfaces.map(surface=>{
+      const matrixWorld=new T.Matrix4().multiplyMatrices(pose.matrix,surface.mesh.matrixWorld);
+      const uvScale=surface.mesh.userData.roofSurface?worldRoofUvScale(T,surface.mesh,matrixWorld):null;
+      return {...surface,matrixWorld,uvScale};
+    })});
     return level+height-.24;
   }
 
@@ -111,8 +117,17 @@ export function createDistrictArchitecture(T,scene,invalidate){
       };
       entry=template(id,{type:'house',config},'low',partyWalls);
       entry.height=getHouseDimensions(config).totalHeight*(district==='industrial'?1.12:1);
+      if(district==='industrial'&&!outskirts)entry.chimney=houseChimneyOutlet(config);
     }
-    return add(entry,{...plot,height:entry.height*BUILDING_SCALE},outskirts);
+    const roof=add(entry,{...plot,height:entry.height*BUILDING_SCALE},outskirts);
+    if(entry.chimney&&smokeSources.length<6){
+      const {x,y,z}=entry.chimney;
+      const position=new T.Vector3(x,y,z).applyMatrix4(pose.matrix);
+      if(smokeSources.every(source=>source.position.distanceToSquared(position)>36**2)){
+        smokeSources.push({position,size:.38,active:true});
+      }
+    }
+    return roof;
   }
 
   function build(){
@@ -122,7 +137,18 @@ export function createDistrictArchitecture(T,scene,invalidate){
       if(!batches){
         // The first frame uses the painted base colors. Sampling a pending map
         // would cover them with WebGL's black empty texture.
-        batches=createOverviewHouses(T,{spatial:true,requireLoadedTextures:true});
+        batches=createOverviewHouses(T,{spatial:true,requireLoadedTextures:true,mapForSurface({material,uvScale}){
+          const source=material.map;
+          if(!uvScale||!source?.image)return source;
+          if(!repeatingRoofs.has(source)){
+            const tiled=source.clone();
+            tiled.wrapS=tiled.wrapT=T.RepeatWrapping;
+            tiled.repeat.set(1,1);
+            tiled.needsUpdate=true;
+            repeatingRoofs.set(source,tiled);
+          }
+          return repeatingRoofs.get(source);
+        }});
         batches.group.name='Здания '+key;
         batches.group.userData.mapCategory='buildings';
         scene.add(batches.group);
@@ -140,7 +166,7 @@ export function createDistrictArchitecture(T,scene,invalidate){
   }
 
   return {
-    house,
+    house,smokeSources,
     setSpatial(enabled){
       // The outskirts extend past the opening view. Cull them by tile even at overview zoom.
       for(const [key,batch] of tiles)batch.setSpatial(enabled||key==='edge');
@@ -178,6 +204,8 @@ export function createDistrictArchitecture(T,scene,invalidate){
         dispose();
       }
       for(const {model} of models.values())model.dispose();
+      for(const texture of repeatingRoofs.values())texture.dispose();
+      repeatingRoofs.clear();
       pending.clear();
     },
   };

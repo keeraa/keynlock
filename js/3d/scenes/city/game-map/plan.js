@@ -59,11 +59,18 @@ export const districts=[
   ['old',33.8,66],['industrial',86.5,53],['port',76,78],
 ];
 
+const upperCrossing=closestPointOnPath(canalPath,414,-117);
+const crossingPoint=offset=>{
+  const {x,z,tangent:[dx,dz]}=upperCrossing;
+  return [(x+dz*offset)/WIDTH*100+50,(z-dx*offset)/DEPTH*100+50];
+};
+export const upperCanalBridge=[crossingPoint(-16.2),crossingPoint(16.2),6.3];
+
 // Roads that run into a bridge are split at the quays. The ends meet a
 // single bridge mesh exactly, including the smaller freight crossings.
 export const bridges=[
   [[27,82],[27,96],12,'river'],[[66.3,56.8],[70.5,56.8],8.6],[[65.2,69],[69.1,69],7.5],
-  [[91.8,26],[91,32.2],6.3],
+  upperCanalBridge,
   [[86,85],[86,96.1818],10,'river'],
 ];
 
@@ -89,8 +96,8 @@ export const avenues=[
   [6,[[86,81.7],[85,70],[89,64],[94,58],[95,47],[97,40]]],
   [5,[[3,45],[8,48],[13,54],[14,63],[24,72]]],
   [5,[[21,37],[16.9,38],[16.15,41],[16.15,45],[16.8,48.2],[19.4,50],[21,54],[20,62],[18,69]]],
-  [5,[[95,11],[95,18],[91.8,26]]],
-  [5,[[91,32.2],[91,34]]],
+  [5,[[95,11],[95,18],crossingPoint(-32),upperCanalBridge[0]]],
+  [5,[upperCanalBridge[1],crossingPoint(29),[91,34]]],
   [5.2,[[67,9],[66.4,13],[66,18.7],[71.5,20.3],[76,20.3]]],
   [4.5,[[42.31,82.29],[42.31,78.4],[42.31,74.5],[40,71.7]]],
   [4.8,[[7,59],[5.4,64.6],[3.9,71.3],[4.1,78.2],[6,86.333333]]],

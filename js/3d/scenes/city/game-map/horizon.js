@@ -11,8 +11,7 @@ export function setMapHorizon(scene,color){
   });
 }
 
-const fade=`
-  uniform vec3 cityMapBackground;
+export const mapCoverageShader=`
   float cityMapCoverage(vec2 ground){
     vec2 edge=abs(ground);
     float bank=sin(ground.y*.022)*24.0+sin(ground.y*.051-2.0)*10.0;
@@ -25,6 +24,7 @@ const fade=`
     return land;
   }
 `;
+const fade=`uniform vec3 cityMapBackground;\n${mapCoverageShader}`;
 
 function fadeAfterFog(shader,position){
   // Preserve the clear color at the edge after distance fog has been applied.

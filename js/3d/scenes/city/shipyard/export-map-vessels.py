@@ -4,6 +4,7 @@ import argparse
 import io
 import json
 import struct
+import subprocess
 from pathlib import Path
 
 LODS = {"schooner": 1, "cutter": 1, "tug": 1, "ferry": 2, "skiff": 2}
@@ -14,11 +15,35 @@ def pad(data, char=b"\0"):
     return data + char * (-len(data) % 4)
 
 
-def repack(data):
+def add_tug_outlet(metadata):
+    # The first SIKISI tug predates named attachments. Read its marker from
+    # the procedural shipyard model once at export, rather than at runtime.
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", """
+import {createVessel} from './models.js';
+import {VESSEL_SMOKE_OUTLET} from './vessel-anchors.js';
+const tug = createVessel('tug', {textures:false, detail:'medium'});
+const outlet = tug.group.getObjectByName(VESSEL_SMOKE_OUTLET);
+console.log(JSON.stringify({name:outlet.name, translation:outlet.position.toArray()}));
+tug.dispose();
+"""], cwd=Path(__file__).resolve().parent, check=True, capture_output=True, text=True,
+    )
+    outlet = json.loads(result.stdout)
+    nodes = metadata["nodes"]
+    if any(node.get("name") == outlet["name"] for node in nodes):
+        return
+    root = next(node for node in nodes if node.get("extras", {}).get("vesselId") == "tug")
+    root.setdefault("children", []).append(len(nodes))
+    nodes.append(outlet)
+
+
+def repack(data, vessel):
     from PIL import Image
 
     json_length, = struct.unpack_from("<I", data, 12)
     metadata = json.loads(data[20:20 + json_length])
+    if vessel == "tug":
+        add_tug_outlet(metadata)
     original = memoryview(data)[28 + json_length:]
     image_views = {image["bufferView"]: image for image in metadata["images"]}
     packed = bytearray()
@@ -53,12 +78,15 @@ def repack(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("models", type=Path, help="Synchronized vendor/sikisi/model directory")
+    parser.add_argument("--only", choices=LODS, help="Repack a single vessel")
     args = parser.parse_args()
     output = Path(__file__).resolve().parents[1] / "assets" / "map" / "vessels"
     output.mkdir(parents=True, exist_ok=True)
     for name, lod in LODS.items():
+        if args.only and name != args.only:
+            continue
         source = args.models / f"keynlock-vessel-{name}" / f"{name}-lod{lod}.glb"
-        data = repack(source.read_bytes())
+        data = repack(source.read_bytes(), name)
         (output / f"{name}.glb").write_bytes(data)
         print(f"{name}: {source.stat().st_size:,} → {len(data):,} bytes")
 

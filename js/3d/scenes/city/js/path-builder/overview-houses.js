@@ -12,7 +12,7 @@ function mergeSurfaces(THREE,surfaces){
   const index=new (vertices>65535?Uint32Array:Uint16Array)(indices);
   const point=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
   let vertexOffset=0,indexOffset=0;
-  for(const {mesh,material,triangleIndices,matrixWorld=mesh.matrixWorld} of surfaces){
+  for(const {mesh,material,triangleIndices,uvScale,matrixWorld=mesh.matrixWorld} of surfaces){
     const geometry=mesh.geometry;
     const srcPosition=geometry.getAttribute('position'),srcNormal=geometry.getAttribute('normal');
     const srcUV=geometry.getAttribute('uv'),srcIndex=geometry.index;
@@ -22,7 +22,10 @@ function mergeSurfaces(THREE,surfaces){
       point.fromBufferAttribute(srcPosition,i).applyMatrix4(matrixWorld).toArray(positions,vertex*3);
       point.fromBufferAttribute(srcNormal,i).applyNormalMatrix(normalMatrix).toArray(normals,vertex*3);
       material.color.toArray(colors,vertex*3);
-      if(srcUV){uvs[vertex*2]=srcUV.getX(i);uvs[vertex*2+1]=srcUV.getY(i);}
+      if(srcUV){
+        uvs[vertex*2]=srcUV.getX(i)*(uvScale?.[0]??1);
+        uvs[vertex*2+1]=srcUV.getY(i)*(uvScale?.[1]??1);
+      }
     }
     const count=triangleIndices?.length??srcIndex?.count??srcPosition.count;
     for(let i=0;i<count;i++)index[indexOffset++]=vertexOffset+(triangleIndices?.[i]??srcIndex?.getX(i)??i);
@@ -51,7 +54,7 @@ function surfaceMesh(THREE,geometry,material){
   return mesh;
 }
 
-export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=false}={}){
+export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=false,mapForSurface=surface=>surface.material.map}={}){
   const group=new THREE.Group();
   group.name='Кийенлок · фасады и крыши общего вида';
   const detail=spatial?new THREE.Group():null;
@@ -108,12 +111,15 @@ export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=
   function rebuild(records,selected){
     clear();
     const batches=new Map();
-    const textureFor=material=>requireLoadedTextures&&!material.map?.image?null:material.map;
+    const textureFor=surface=>{
+      const map=mapForSurface(surface);
+      return requireLoadedTextures&&!map?.image?null:map;
+    };
     for(const [id,record] of records){
       if(id===selected)continue;
       for(const surface of record.overviewSurfaces){
         const material=surface.material;
-        const key=`${textureFor(material)?.uuid??''}:${material.side}:${material.roughness}`;
+        const key=`${textureFor(surface)?.uuid??''}:${material.side}:${material.roughness}`;
         if(!batches.has(key))batches.set(key,new Map());
         const cells=batches.get(key);
         if(!cells.has(record.tile))cells.set(record.tile,[]);
@@ -124,7 +130,7 @@ export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=
       const surfaces=[...cells.values()].flat();
       const geometry=mergeSurfaces(THREE,surfaces);
       const source=surfaces[0].material;
-      const material=surfaceMaterial(THREE,source,textureFor(source));
+      const material=surfaceMaterial(THREE,source,textureFor(surfaces[0]));
       overview.add(surfaceMesh(THREE,geometry,material));
       if(spatial)addSpatialMeshes(geometry,material,cells);
     }

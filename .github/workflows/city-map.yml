@@ -1,0 +1,42 @@
+name: City map checks
+on:
+  push:
+    branches: [main]
+    paths: &map-paths
+      - 'index.html'
+      - 'css/map.css'
+      - 'js/world/**'
+      - 'js/core/**'
+      - 'js/3d/core/rendering/**'
+      - 'js/3d/shared/**'
+      - 'js/3d/scenes/city/**'
+      - 'js/3d/package*.json'
+      - 'scripts/serve.mjs'
+      - 'scripts/write-*.mjs'
+      - '.github/workflows/city-map.yml'
+  pull_request:
+    paths: *map-paths
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: js/3d/package-lock.json
+      - name: Geometry and vessel contracts
+        run: |
+          npm --prefix js/3d/scenes/city run test:game-map
+          node js/3d/scenes/city/shipyard/model-check.mjs
+      - name: Install browser dependencies
+        run: |
+          npm --prefix js/3d ci --no-audit --no-fund
+          npm --prefix js/3d exec -- playwright install --with-deps chromium
+      - name: Generate the game asset manifest
+        run: npm run build
+      - name: Rendering and settings in Chromium
+        run: npm --prefix js/3d/scenes/city run test:game-map:browser

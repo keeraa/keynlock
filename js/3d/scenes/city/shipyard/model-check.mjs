@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from '../vendor/three.js';
 import {createVessel,VESSELS,VESSEL_DETAILS} from './models.js';
+import {VESSEL_SMOKE_OUTLET} from './vessel-anchors.js';
+
+const tugGLB=readFileSync(new URL('../assets/map/vessels/tug.glb',import.meta.url));
+const tugExport=JSON.parse(tugGLB.subarray(20,20+tugGLB.readUInt32LE(12)));
+const outletIndex=tugExport.nodes.findIndex(node=>node.name===VESSEL_SMOKE_OUTLET);
+assert.ok(outletIndex>=0,'The map tug GLB must carry a smoke outlet');
+const exportedOutlet=tugExport.nodes[outletIndex];
+assert.ok(tugExport.nodes.find(node=>node.extras?.vesselId==='tug').children.includes(outletIndex));
+assert.equal(exportedOutlet.mesh,undefined,'The attachment adds no render geometry');
 
 assert.equal(T.REVISION,'187');
 assert.equal(new Set(VESSELS.map(v=>v.id)).size,5);
@@ -28,7 +37,11 @@ for(const detail of Object.keys(VESSEL_DETAILS))for(const data of VESSELS){
   assert.ok(triangles<budgets[data.id],`${data.id}: closed hull, solid deck and fittings fit the geometry budget`);
   assert.ok(geometryBytes<250*1024,`${data.id}: GPU geometry budget is 250 KiB`);
   assert.ok(meshes<100,`${data.id}: mesh budget`);
-  const wheels=model.group.children.filter(o=>o.userData.dynamic);
+  const oars=model.group.children.filter(o=>o.userData.rowlock);
+  assert.equal(oars.length,data.id==='skiff'?2:0);
+  assert.ok(oars.every(oar=>oar.userData.dynamic&&oar.children.some(piece=>piece.isMesh)),
+    'Oar geometry stays attached to its armature after batching');
+  const wheels=model.group.children.filter(o=>o.userData.dynamic&&!o.userData.rowlock);
   model.update(2);
   assert.equal(wheels.length,data.id==='tug'?2:0);
   for(const wheel of wheels)assert.equal(wheel.rotation.z,-1.4);
@@ -41,6 +54,14 @@ for(const detail of Object.keys(VESSEL_DETAILS))for(const data of VESSELS){
   const raw=createVessel(data.id,{textures:false,mergeStatic:false,detail});
   const width=x=>{const t=x/(data.length*.5);return data.beam*.5*Math.pow(Math.max(0,Math.sin((t+1)*Math.PI*.5)),.62)*(1-.13*t);};
   raw.group.updateMatrixWorld(true);
+  if(data.id==='tug'){
+    const outlet=raw.group.getObjectByName(VESSEL_SMOKE_OUTLET);
+    const rim=raw.group.getObjectByName('funnel-rim');
+    const lip=new T.Box3().setFromObject(rim).max.y;
+    assert.ok(Math.abs(outlet.position.y-lip)<.00001,'The outlet follows the top of the actual funnel');
+    assert.ok(outlet.position.distanceTo(new T.Vector3(...exportedOutlet.translation))<.00001,
+      'The exported outlet matches the shipyard model');
+  }
   const flags=[];raw.group.traverse(o=>{if(o.name==='flagstaff')flags.push(o);});
   assert.equal(flags.length,['skiff','ferry'].includes(data.id)?0:1,`${data.id}: only the schooner, cutter and tug carry a state flag`);
   const cabins=[],obstacles=[],hulls=[],lining=[],beams=[],canopy=[];

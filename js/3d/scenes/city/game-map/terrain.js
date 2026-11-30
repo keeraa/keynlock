@@ -1,5 +1,5 @@
 import {closestPointOnPath} from '../js/street/road-geometry.js';
-import {WIDTH,DEPTH,bankZAt,toWorld,northBank,southBank,freightCanal,canalQuays,canalWidth,blocks,rail,railSiding,seeded,WATER_LEVEL as waterY} from './plan.js';
+import {bankZAt,toWorld,northBank,southBank,freightCanal,canalQuays,canalWidth,blocks,rail,railSiding,seeded,WATER_LEVEL as waterY} from './plan.js';
 import {createMapRiver} from '../js/water.js';
 import {acquireLandmarkTextures} from '../js/landmarks/landmark-textures.js';
 import {gouacheAssetUrl} from '../modules/keynlock-materials/index.js';
@@ -7,7 +7,7 @@ import {fadeMapSurface,horizonWidth,horizonDepth} from './horizon.js';
 import {createRiverVisibility} from './river-visibility.js';
 import {groundHeight,mountainHeight} from './heightfield.js';
 import {fieldMargins,paintFields} from './fields.js';
-import {bridgeMarketStreet,freightYard,mainStreets,quayStairs,warehouseApron} from './places.js';
+import {bridgeMarketStreet,freightYard,mainStreets,palaceGardens,quayStairs,warehouseApron} from './places.js';
 import {createStreetLighting} from './street-lighting.js';
 import {roadPatterns,streetSurface} from './road-paint.js';
 export {groundHeight} from './heightfield.js';
@@ -70,11 +70,9 @@ function paintGround(canvas,{streets,footprints,courts,access,squares,lamps},gra
     [[4,78],[7,75],[9,78],[8,82],[4,84]],
   ])polygon(points,'#87915c');
   const patterns=roadPatterns(ctx);
-  for(const [x,y,w,h] of [[72,24.4,5.4,8.4],[82,24.4,5.4,8.4]]){
-    const [px,pz]=toWorld([x,y]),width=w*WIDTH/100,depth=h*DEPTH/100;
+  for(const {x:px,z:pz,w:width,d:depth} of palaceGardens){
     ctx.fillStyle=patterns.flags;
     ctx.fillRect(px-width/2,pz-depth/2,width,depth);
-    if(y>30)continue;
     ctx.strokeStyle='#6e8649';
     ctx.lineWidth=2.2;
     ctx.strokeRect(px-width*.405,pz-depth*.40,width*.81,depth*.8);

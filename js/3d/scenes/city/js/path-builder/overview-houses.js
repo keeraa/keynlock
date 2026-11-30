@@ -54,7 +54,7 @@ function surfaceMesh(THREE,geometry,material){
   return mesh;
 }
 
-export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=false,mapForSurface=surface=>surface.material.map}={}){
+export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=false,mapForSurface=surface=>surface.material.map,onBatch}={}){
   const group=new THREE.Group();
   group.name='Кийенлок · фасады и крыши общего вида';
   const detail=spatial?new THREE.Group():null;
@@ -82,6 +82,7 @@ export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=
     // Both views share the uploaded attributes and indices. Only ranges and
     // bounds differ, so switching views does not regenerate or duplicate them.
     const p=geometry.getAttribute('position'),probe=new THREE.Vector3();
+    const meshes=[];
     let vertex=0,index=0;
     for(const cell of cells.values()){
       const bounds=new THREE.Box3();
@@ -104,9 +105,12 @@ export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=
         radius2=Math.max(radius2,center.distanceToSquared(probe.fromBufferAttribute(p,i)));
       }
       range.boundingSphere=new THREE.Sphere(center,Math.sqrt(radius2));
-      detail.add(surfaceMesh(THREE,range,material));
+      const mesh=surfaceMesh(THREE,range,material);
+      detail.add(mesh);
+      meshes.push(mesh);
       index+=count;
     }
+    return meshes;
   }
   function rebuild(records,selected){
     clear();
@@ -131,8 +135,12 @@ export function createOverviewHouses(THREE,{spatial=false,requireLoadedTextures=
       const geometry=mergeSurfaces(THREE,surfaces);
       const source=surfaces[0].material;
       const material=surfaceMaterial(THREE,source,textureFor(surfaces[0]));
-      overview.add(surfaceMesh(THREE,geometry,material));
-      if(spatial)addSpatialMeshes(geometry,material,cells);
+      const full=surfaceMesh(THREE,geometry,material);
+      overview.add(full);
+      if(spatial){
+        const meshes=addSpatialMeshes(geometry,material,cells);
+        onBatch?.(full,meshes);
+      }
     }
   }
   return {group,rebuild,setSpatial,dispose:clear};

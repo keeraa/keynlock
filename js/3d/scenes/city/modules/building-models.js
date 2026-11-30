@@ -4,12 +4,12 @@ import { createLandmarkModel, LANDMARK_CATALOG } from '../js/landmarks/landmark-
 // Uniform interface for placing architectural models in a world scene.
 // Every returned model exposes group, update and dispose; the update method
 // on hand-authored landmarks intentionally signals that rebuilding is needed.
-export function createBuildingModel(THREE, definition, {detail='high',partyWalls=false}={}) {
+export function createBuildingModel(THREE, definition, {detail='high',partyWalls=false,taperTopFloor=false}={}) {
   if(!definition || !['house','landmark'].includes(definition.type)) {
     throw new Error('Ожидался тип здания house или landmark');
   }
   if(definition.type==='house') {
-    const model=createHouseModel(THREE,definition.config,{detail,partyWalls});
+    const model=createHouseModel(THREE,definition.config,{detail,partyWalls,taperTopFloor});
     return {...model,type:'house',detail};
   }
   if(!LANDMARK_CATALOG.some(item=>item.id===definition.id)) {

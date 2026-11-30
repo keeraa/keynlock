@@ -24,7 +24,7 @@
     {mode:'symbolpins',x:94,y:47,district:'industrial',icon:'assets/map/mission-icons/mission_ico_27.png'}, {mode:'springtumblers',x:87,y:61,district:'industrial',icon:'assets/map/mission-icons/mission_ico_35.png'},
     {mode:'workingangle',x:5.6,y:12,district:'upper',icon:'assets/map/mission-icons/mission_ico_07.png'}, {mode:'deduction',x:15.5,y:19,district:'upper',icon:'assets/map/mission-icons/mission_ico_29.png'},
     {mode:'cylinderpath',x:34.5,y:16,district:'upper',icon:'assets/map/mission-icons/mission_ico_32.png'}, {mode:'ringsecret',x:44.7,y:11.3,district:'upper',icon:'assets/map/mission-icons/mission_ico_33.png'},
-    {mode:'soundlatch',x:75.4,y:8,district:'palace',icon:'assets/map/mission-icons/mission_ico_18.png'}, {mode:'twinbalance',x:66,y:8,district:'palace',icon:'assets/map/mission-icons/mission_ico_06.png'},
+    {mode:'soundlatch',x:68.3,y:6.3,district:'palace',icon:'assets/map/mission-icons/mission_ico_18.png'}, {mode:'twinbalance',x:59,y:8,district:'palace',icon:'assets/map/mission-icons/mission_ico_06.png'},
     {mode:'pinflight',x:84.5,y:9,district:'palace',icon:'assets/map/mission-icons/mission_ico_30.png'},
     {mode:'silhouettes',x:54,y:34.5,district:'arts',icon:'assets/map/mission-icons/mission_ico_34.png'}
   ].map(Object.freeze));

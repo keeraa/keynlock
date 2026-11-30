@@ -311,7 +311,7 @@
     if(lairOpen && workbenchModal && !workbenchModal.hidden){ e.preventDefault(); closeLairWorkbench(); return; }
     if(lairOpen && $lairModuleWindow && !$lairModuleWindow.hidden){ e.preventDefault(); closeLairModule(); return; }
     if(lairOpen){ e.preventDefault(); closeLair(); return; }
-    if(mapOpen){ e.preventDefault(); closeMap(true); }
+    if(mapOpen){ e.preventDefault(); if(!closeSelectedMapMission())closeMap(true); }
   });
 
   // The game doesn't actually start (first puzzle generated, lair shown)

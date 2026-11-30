@@ -5,29 +5,138 @@ import {groundHeight} from '../game-map/heightfield.js';
 import {bridgeLayout,createCrossings} from '../game-map/bridges.js';
 import {createRiverRoute,createCanalRoute,canalVessels,harborVessels,riverBoatClearance,riverVessels} from '../game-map/river-traffic.js';
 import {eastHarborPiers,planHarborVisits,sampleHarborVisit} from '../game-map/harbor.js';
-import {bridges,freightCanal,isDryLand,sites,toWorld,upperCanalBridge,WATER_LEVEL} from '../game-map/plan.js';
+import {bridges,canalMouth,freightCanal,isDryLand,palaceFront,palaceGateDepth,palacePoint,sites,toWorld,upperCanalBridge,waterEdges,WATER_LEVEL} from '../game-map/plan.js';
 import {cropFields,fieldTracks} from '../game-map/fields.js';
-import {bridgeMarketStreet,freightYard,harborWarehouses,mainStreets,mountainMonument,palaceGardens,quayStairs,squares,warehouseApron} from '../game-map/places.js';
+import {bridgeMarketStreet,freightYard,harborWarehouses,mainStreets,mountainMonument,palaceGardenJunction,palaceGardens,palaceGrounds,palaceWalk,palaceWalkStart,placeStreets,quayStairs,squares,warehouseApron} from '../game-map/places.js';
+import {createPalaceAvenue} from '../game-map/palace-avenue.js';
 import {buildPedestrianNetwork} from '../js/navigation/pedestrian-network.js';
 import {closestPointOnPath,convexOverlap,orientedRect,segmentCorridor} from '../js/street/road-geometry.js';
 import {Water} from '../js/vendor-water.js';
 import {horizonWidth} from '../game-map/horizon.js';
-import {roundStreetPath,streetLifeRoutes} from '../game-map/street-life-plan.js';
+import {roundStreetPath,streetLifeHeight,streetLifeRoutes} from '../game-map/street-life-plan.js';
+import {carriagePoint,carriageRoutes} from '../game-map/carriage-routes.js';
 import {createStreetLife} from '../game-map/street-life.js';
 import {extraResidents,planCrowdRoutes} from '../game-map/crowd-routes.js';
 import {createStreetCrowds,crowdLayer} from '../game-map/street-crowds.js';
 import {worldRoofUvScale} from '../game-map/roof-uv.js';
+import {fitEntranceStairs} from '../game-map/house-entrances.js';
+import {windowLayout} from '../modules/house-builder/core/house-layout.js';
+import {createTerrainTiles} from '../game-map/terrain-tiles.js';
+import {createVesselBatches} from '../game-map/vessel-batches.js';
+import {createWallVisibility,mapHouseFullLayer,mapHouseViewLayer,wallViewSector} from '../game-map/wall-visibility.js';
+
+const slopeHeight=(x,z)=>1-x*.3+z*.12;
+const slopeStairs=fitEntranceStairs({x:0,z:0,top:2.8,width:1.5,run:1.8,yaw:Math.PI/2},slopeHeight);
+assert.equal(slopeStairs[0].top,2.8,'The top tread must meet the original entrance');
+for(const [i,step] of slopeStairs.entries()){
+  assert.ok(i===0||step.top<slopeStairs[i-1].top,'Stairs must descend towards the street');
+  for(const x of [step.x-step.depth/2,step.x+step.depth/2]){
+    for(const z of [step.z-step.w/2,step.z+step.w/2]){
+      assert.ok(step.bottom<slopeHeight(x,z),'Tread sides must extend into the terrain');
+    }
+  }
+}
+const landing=slopeStairs.at(-1);
+assert.ok(Math.abs(landing.top-slopeHeight(landing.x+landing.depth/2,landing.z))<.15);
+const rowCounts=layout=>[0,1,2].map(floor=>layout.front.filter(window=>window.floor===floor).length);
+const threeFloors={floors:3,frontWindows:3,width:10,shutters:false};
+assert.deepEqual(rowCounts(windowLayout(threeFloors)),[2,3,3]);
+assert.deepEqual(rowCounts(windowLayout(threeFloors,{taperTopFloor:true})),[2,3,2]);
 
 const T={...Three,TextureLoader:class {load(){return new Three.Texture();}}};
+{
+  const root=new T.Group(),geometry=new T.BoxGeometry(4,5,6).rotateY(.38),material=new T.MeshLambertMaterial();
+  const full=new T.Mesh(geometry,material),range=geometry.clone();
+  full.castShadow=true;
+  range.setDrawRange(0,geometry.index.count);
+  const tile=new T.Mesh(range,material);
+  root.add(full,tile);
+  const walls=createWallVisibility(T);
+  walls.addBatch(full,[tile]);
+  const views=root.children.slice(2,3);
+  const activeIndices=()=>views.flatMap(({geometry:g})=>{
+    const {start,count}=g.drawRange;
+    return Array.from(g.index.array.subarray(start,start+count));
+  });
+  assert.ok(full.layers.isEnabled(mapHouseFullLayer)&&full.castShadow);
+  assert.ok(views.every(view=>view.layers.isEnabled(mapHouseViewLayer)&&!view.castShadow));
+  assert.ok(views.every(view=>view.geometry.attributes===geometry.attributes));
+  const original=Array.from(geometry.index.array),normal=new T.Vector3(),direction=new T.Vector3();
+  for(let i=0;i<360;i++){
+    const yaw=i*Math.PI/180;
+    walls.setSector(wallViewSector(yaw,false));
+    const drawn=new Set(activeIndices());
+    for(const vertex of original){
+      if(drawn.has(vertex))continue;
+      normal.fromBufferAttribute(geometry.attributes.normal,vertex);
+      direction.set(Math.sin(yaw),0,Math.cos(yaw));
+      assert.ok(normal.dot(direction)<0,'Only back-facing walls may be skipped across a sector boundary');
+    }
+  }
+  assert.ok(activeIndices().length<geometry.index.count,'Back walls are removed from the colour pass');
+  assert.equal(wallViewSector(0,true),-1);
+  assert.deepEqual(Array.from(full.geometry.index.array),original);
+  for(const mesh of root.children)mesh.geometry.dispose();
+  material.dispose();
+}
+{
+  const geometry=new T.PlaneGeometry(45,48,19,22),material=new T.MeshBasicMaterial();
+  const tiles=createTerrainTiles(T,geometry,material);
+  const triangles=indices=>Array.from({length:indices.length/3},(_,i)=>
+    Array.from(indices.subarray(i*3,i*3+3)).join(':'));
+  const tiled=tiles.root.children.flatMap(({geometry:tile})=>{
+    assert.equal(tile.attributes,geometry.attributes);
+    const {start,count}=tile.drawRange;
+    return triangles(tile.index.array.subarray(start,start+count));
+  });
+  assert.deepEqual(tiled.sort(),triangles(geometry.index.array).sort());
+  tiles.dispose();geometry.dispose();material.dispose();
+}
+{
+  const harbor=new T.Group(),geometry=new T.BoxGeometry(),material=new T.MeshBasicMaterial();
+  const boats=[0,15].map(x=>{
+    const root=new T.Group(),model=new T.Group(),hull=new T.Mesh(geometry,material);
+    const wheel=new T.Mesh(geometry,material);
+    wheel.name='wheel';
+    model.add(hull,wheel);root.add(model);harbor.add(root);
+    root.position.x=x;
+    return {root,model,hull,wheel};
+  });
+  const batches=createVesselBatches(T,harbor);
+  const wheelTrack=new T.NumberKeyframeTrack('wheel.rotation[x]',[0,1],[0,1]);
+  batches.add(boats,[new T.AnimationClip('paddle',1,[wheelTrack])]);
+  harbor.updateMatrixWorld(true);
+  batches.update();
+  const [instance]=harbor.getObjectByName('Корпуса судов общего плана').children;
+  const matrix=new T.Matrix4();
+  assert.equal(instance.count,2);
+  for(const [i,boat] of boats.entries()){
+    instance.getMatrixAt(i,matrix);
+    assert.ok(matrix.equals(boat.hull.matrixWorld));
+    assert.ok(!boat.hull.visible&&boat.wheel.visible);
+  }
+  batches.setOverview(false);
+  assert.ok(boats.every(({hull,wheel})=>hull.visible&&wheel.visible));
+  assert.equal(instance.parent.visible,false);
+  batches.dispose();geometry.dispose();material.dispose();
+}
 const cityScene=new T.Scene();
 const city=createCityBuildings(T,cityScene,()=>{});
 try {
   const palace=squares.find(({id})=>id==='palace');
   const palaceFloor=groundHeight(palace.pad.x,palace.pad.z);
-  for(const [x,z] of [...palace.building,...palace.area]){
+  for(const [x,z] of [...palace.building,...palace.area,...palaceGardens.flatMap(({bounds})=>bounds)]){
     assert.ok(Math.abs(groundHeight(x,z)-palaceFloor)<.1,'The palace terrace must extend under the plinth and landing');
   }
+  const [hallX,hallZ]=toWorld(sites.clock),[dx,dz]=[hallX-palace.pad.x,hallZ-palace.pad.z];
+  assert.ok((dx*palaceFront[0]+dz*palaceFront[1])/Math.hypot(dx,dz)>.999,'The palace must face the Old Quarter');
   cityScene.updateMatrixWorld(true);
+  assert.deepEqual(city.flagMounts.map(({site})=>site),['palace','tower']);
+  for(const {site,position} of city.flagMounts){
+    const [x,z]=toWorld(sites[site]);
+    assert.ok(Math.hypot(position.x-x,position.z-z)<12&&position.y>groundHeight(x,z)+55,
+      'The flagstaff must be mounted on the landmark roof');
+  }
   const chimneyMeshes=[];
   cityScene.traverseVisible(mesh=>{if(mesh.geometry?.type==='LatheGeometry')chimneyMeshes.push(mesh);});
   for(const {position:lip} of city.smokeSources.slice(0,3)){
@@ -42,9 +151,7 @@ try {
     'Harbor warehouses must stand on the landward side of the quay');
   const buildings=[...city.footprints,...landmarkFootprints];
   assert.ok(!buildings.some(plot=>convexOverlap(mountainMonument.bounds,plot)),'The monument grounds are obstructed');
-  for(const {bounds} of palaceGardens){
-    assert.ok(!city.footprints.some(plot=>convexOverlap(bounds,plot)),'A house obstructs a palace garden');
-  }
+  assert.ok(!city.footprints.some(plot=>convexOverlap(palaceGrounds,plot)),'A house obstructs the palace grounds');
   const crowdRoutes=planCrowdRoutes(city.streets);
   assert.equal(crowdRoutes.reduce((count,route)=>count+route.count,0),extraResidents);
   for(const {x,z,dx,dz,length,lane} of crowdRoutes){
@@ -60,18 +167,42 @@ try {
   for(let i=0;i<buildings.length;i++)for(let j=i+1;j<buildings.length;j++){
     assert.ok(!convexOverlap(buildings[i],buildings[j],-.012),`Buildings ${i} and ${j} overlap`);
   }
-  for(const {name,path,cart,porter} of streetLifeRoutes){
-    const rounded=roundStreetPath(path);
+  assert.equal(streetLifeRoutes.filter(route=>route.bridge).length,bridges.length,'Every bridge needs pedestrians');
+  for(const {name,path,cart,porter,bridge} of streetLifeRoutes){
+    const rounded=bridge?path:roundStreetPath(path);
     const width=cart?1.25:porter?1.6:1.25;
     for(let i=1;i<rounded.length;i++){
       const corridor=segmentCorridor(rounded[i-1],rounded[i],width);
-      assert.ok(corridor.every(point=>isDryLand(...point,.18)),name+' crosses water');
+      if(!bridge||i!==2)assert.ok(corridor.every(point=>isDryLand(...point,.18)),name+' crosses water');
       assert.ok(!buildings.some(lot=>convexOverlap(corridor,lot)),name+' crosses a building');
+    }
+    if(bridge){
+      const {ax,az,dx,dz,length,deckHeight}=bridge;
+      const middle=length/2;
+      const x=ax+dx*middle-dz*.8,z=az+dz*middle+dx*.8;
+      assert.ok(Math.abs(streetLifeHeight(()=>0,bridge,x,z)-deckHeight(middle)-.025)<1e-8,
+        name+' uses the bridge deck height');
+      for(const point of [path[0],path.at(-1)]){
+        assert.ok(mainStreets.some(({path,width})=>closestPointOnPath(path,...point).dist2<(width/2)**2),
+          name+' does not meet a street');
+      }
     }
     if(cart)for(const [x,z] of [rounded[0],rounded.at(-1)]){
       const turningSpace=orientedRect(x,z,[1,0],[0,1],4.6,4.6);
       assert.ok(turningSpace.every(point=>isDryLand(...point,.18)),name+' turns over water');
       assert.ok(!buildings.some(lot=>convexOverlap(turningSpace,lot)),name+' turns into a building');
+    }
+  }
+  assert.equal(carriageRoutes.reduce((count,route)=>count+route.count,0),6);
+  for(const route of carriageRoutes){
+    assert.deepEqual(carriagePoint(route,0),carriagePoint(route,route.length));
+    for(let distance=0;distance<route.length;distance+=1.8){
+      const {x,z,dx,dz}=carriagePoint(route,distance);
+      const clearance=orientedRect(x,z,[dz,-dx],[dx,dz],2.04,3.4);
+      assert.ok(clearance.every(point=>isDryLand(...point,.4)),'A carriage runs into water');
+      assert.ok(!buildings.some(plot=>convexOverlap(clearance,plot)),'A carriage runs into a building');
+      assert.ok(mainStreets.some(({path,width})=>closestPointOnPath(path,x,z).dist2<(width/2)**2),
+        'A carriage leaves the road');
     }
   }
   for(const {width=2.7,path} of streets){
@@ -136,8 +267,8 @@ try {
 
   const roads=[
     ...mainStreets.map(({path},index)=>({id:'main-'+index,p:path})),
-    ...city.streets.map(({path})=>({p:path})),
-    ...bridges.map(([from,to])=>({p:[toWorld(from),toWorld(to)]})),
+    ...city.streets.map(({path},index)=>({id:'street-'+index,p:path})),
+    ...bridges.map(([from,to],index)=>({id:'bridge-'+index,p:[toWorld(from),toWorld(to)]})),
   ];
   const [x,z]=mainStreets[2].path[0];
   const anchors=[{id:'city',x,z},...squares.map(({id,center:[x,z]})=>({id,x,z}))];
@@ -157,11 +288,64 @@ try {
   for(const {id,nodeId} of network.anchors){
     assert.ok(reached.has(nodeId),id+' has no street connection');
   }
-  for(const edge of network.edges){
-    if(edge.sourceId.startsWith('main-'))assert.ok(reached.has(edge.from),edge.sourceId+' is isolated');
+  assert.equal(reached.size,network.nodes.length,'All city streets must connect to the same network');
+  for(const node of network.nodes){
+    if(node.edges.length!==1)continue;
+    const {sourceId}=network.edges[node.edges[0]];
+    assert.ok(!sourceId.startsWith('main-'),sourceId+' ends without a junction or destination');
+    if(!sourceId.startsWith('street-'))continue;
+    const street=city.streets[Number(sourceId.slice(7))];
+    if(placeStreets.includes(street)||street.neighborhood!==undefined)continue;
+    const {x,z}=node;
+    assert.ok([...city.footprints,...city.courts.map(({area})=>area)].some(plot=>
+      closestPointOnPath([...plot,plot[0]],x,z).dist2<8.5**2),
+      `A local road stops in open ground at ${x}, ${z}`);
+  }
+  for(const point of [[-14,10],[-18,32],[-13,46],[-19,68],[-17,87.2]]){
+    const [x,z]=toWorld(point);
+    const junction=network.nodes.find(node=>Math.hypot(node.x-x,node.z-z)<1e-4);
+    assert.ok(junction?.edges.length>=2,'A western road still ends before joining the outskirts roadway');
+  }
+  const decks=bridges.map(bridgeLayout);
+  for(const {path} of mainStreets)for(let i=1;i<path.length;i++){
+    const [ax,az]=path[i-1],[bx,bz]=path[i];
+    const samples=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/2.5));
+    for(let j=0;j<=samples;j++){
+      const t=j/samples,x=ax+(bx-ax)*t,z=az+(bz-az)*t;
+      assert.ok(isDryLand(x,z,0)||decks.some(deck=>{
+        const u=x-deck.ax,v=z-deck.az,along=u*deck.dx+v*deck.dz;
+        return along>=0&&along<=deck.length&&Math.abs(v*deck.dx-u*deck.dz)<deck.width/2;
+      }),`Main street goes underwater at ${x}, ${z}`);
+    }
   }
 }finally{
   city.dispose();
+}
+
+{
+  const material=new T.MeshLambertMaterial();
+  const avenue=createPalaceAvenue(T,groundHeight,material);
+  try{
+    const [paving,curbs]=avenue.root.children;
+    const ray=new T.Raycaster();
+    function hit(object,side,depth){
+      const [x,z]=palacePoint(side,depth);
+      ray.set(new T.Vector3(x,90,z),new T.Vector3(0,-1,0));
+      return ray.intersectObject(object)[0]?.point.y;
+    }
+    for(const depth of [palaceWalkStart+3,palaceGardenJunction,110,125,palaceGateDepth-3]){
+      for(const side of [-4,0,4]){
+        const p=palacePoint(side,depth),height=avenue.heightAt(...p);
+        assert.ok(Math.abs(height-hit(paving,side,depth))<.002,'Residents must stand on the stone surface');
+      }
+    }
+    assert.ok(hit(paving,0,palaceGardenJunction)-hit(paving,0,palaceGateDepth-3)>5,
+      'The palace approach must slope down towards town');
+    for(const side of [-palaceWalk.width/2,palaceWalk.width/2]){
+      assert.ok(hit(curbs,side,palaceGardenJunction)===undefined,'The curb blocks a garden entrance');
+      assert.ok(hit(curbs,side,122)>hit(paving,side*.9,122)+.28,'The curb must stand above the avenue');
+    }
+  }finally{avenue.dispose();material.dispose();}
 }
 
 const streetScene=new T.Scene();
@@ -203,6 +387,19 @@ assert.ok(Math.abs(roofScale[0]-2)<.0001&&Math.abs(roofScale[1]-3)<.0001,
   'The same tile size is repeated along both scaled roof axes');
 testRoof.geometry.dispose();
 testRoof.material.dispose();
+
+for(const [index,{curve,patch}] of canalMouth.entries()){
+  const edge=waterEdges[index],start=edge.indexOf(curve[0]);
+  assert.deepEqual(edge.slice(start,start+curve.length),curve,'The quay follows the water cutout without a join');
+  const directions=edge.slice(start-1,start+curve.length+1).slice(1).map(([x,z],i)=>{
+    const [ax,az]=edge[start-1+i],length=Math.hypot(x-ax,z-az);
+    return [(x-ax)/length,(z-az)/length];
+  });
+  assert.ok(directions.slice(1).every(([x,z],i)=>x*directions[i][0]+z*directions[i][1]>.96),
+    'There is a visible kink where the river meets the canal');
+  const tip=patch[0],middle=curve[Math.floor(curve.length/2)];
+  assert.ok(!isDryLand((tip[0]+middle[0])/2,(tip[1]+middle[1])/2,0),'The rounded corner must be underwater');
+}
 
 {
   const {ax,az,dx,dz,length}=bridgeLayout(upperCanalBridge);

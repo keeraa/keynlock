@@ -27,7 +27,7 @@ export function planHouseFronts(houses,streets,reserved){
     const towardView=Math.cos(yaw)*(770-z)-Math.sin(yaw)*x;
     const alternate=!house.partyWalls&&towardView<-35?approach(house,yaw+Math.PI,24):null;
     if(alternate)house.yaw=yaw+Math.PI;
-    const entry=alternate??(house.district==='old'&&!house.outskirts?approach(house,yaw,11):null);
+    const entry=alternate??approach(house,yaw,11);
     if(entry?.path)access.push(entry.path);
   }
   return access;

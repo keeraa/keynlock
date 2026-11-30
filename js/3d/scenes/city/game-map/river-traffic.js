@@ -4,6 +4,7 @@ import {bankZAt,freightCanal,northBank,southBank,toWorld,WATER_LEVEL} from './pl
 import {fadeMapSurface,horizonWidth} from './horizon.js';
 import {createEastHarbor,planHarborVisits,sampleHarborVisit} from './harbor.js';
 import {createVesselCrews} from './vessel-crew.js';
+import {createVesselBatches} from './vessel-batches.js';
 
 const riverBanks=[northBank,southBank].map(bank=>bank.map(toWorld));
 const exitX=horizonWidth/2+95;
@@ -132,6 +133,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
   const harbor=planHarborVisits(T,harborVessels);
   const docks=createEastHarbor(T,group,harborVessels);
   const crews=createVesselCrews(T);
+  const batches=createVesselBatches(T,group);
   const alphaMap=wakeTexture(T);
   const wakeMaterial=new T.MeshBasicMaterial({color:'#c3e2d0',alphaMap,transparent:true,opacity:.34,depthWrite:false});
   fadeMapSurface(T,wakeMaterial);
@@ -156,6 +158,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
       smoke:spec.id==='tug'?{position:new T.Vector3(),size:.29*scale,moving:true,active:false}:null,
       reflection:new T.Sphere(new T.Vector3(),radius)};
   });
+  group.userData.reflectionMotion=true;
   scene.add(group);
 
   const loader=new GLTFLoader(),assets=[];
@@ -186,6 +189,10 @@ export function createRiverTraffic(T,scene,invalidateReflection){
           vessel.scale.setScalar(boat.scale);
           boat.model=vessel;
           boat.hull.add(vessel);
+        }
+        batches.add(owners,animations);
+        for(const boat of owners){
+          const vessel=boat.model;
           if(boat.smoke)boat.smokePipe=vessel.getObjectByName(VESSEL_SMOKE_OUTLET);
           const confined=boat.waterway==='canal'||Boolean(boat.visit);
           boat.row=crews.attach(vessel,id,confined?.36:1);
@@ -236,6 +243,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
     }
     docks.setDocked(docked);
     group.updateMatrixWorld();
+    batches.update();
     for(const {smoke,smokePipe,root} of boats){
       if(!smoke)continue;
       smoke.active=Boolean(smokePipe)&&root.visible;
@@ -243,7 +251,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
     }
   }
   update(0,0);
-  return {update,smokeSources:boats.flatMap(({smoke})=>smoke?[smoke]:[]),
+  return {update,setOverview:batches.setOverview,smokeSources:boats.flatMap(({smoke})=>smoke?[smoke]:[]),
     hasReflection:frustum=>boats.some(({root,reflection})=>root.visible&&frustum.intersectsSphere(reflection)),dispose(){
     disposed=true;
     group.removeFromParent();
@@ -252,6 +260,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
       mixer?.uncacheRoot(model);
       wake?.geometry.dispose();
     }
+    batches.dispose();
     for(const model of assets)disposeVessel(model);
     crews.dispose();
     docks.dispose();

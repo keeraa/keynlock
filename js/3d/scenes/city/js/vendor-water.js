@@ -359,8 +359,10 @@ class Water extends Mesh {
 			try {
 
 				if ( renderer.autoClear === false ) renderer.clear();
-				if ( capture?.draw ) capture.draw( scene, () => renderer.render( scene, mirrorCamera ) );
-				else renderer.render( scene, mirrorCamera );
+				const render = () => renderer.render( scene, mirrorCamera );
+				if ( options.renderReflection ) options.renderReflection( { renderer, scene, camera: mirrorCamera, target: renderTarget, capture, render } );
+				else if ( capture?.draw ) capture.draw( scene, render );
+				else render();
 
 			} finally {
 
@@ -404,6 +406,7 @@ class Water extends Mesh {
  * @property {number} [textureHeight=512] - The texture height. A higher value results in more clear reflections but is also more expensive.
  * @property {number} [clipBias=0] - The clip bias.
  * @property {Function} [reflectionCapture] - Optional reflection viewport and draw wrapper.
+ * @property {Function} [renderReflection] - Optional renderer for an already prepared mirror camera and target.
  * @property {number} [alpha=1] - The alpha value.
  * @property {number} [time=0] - The time value.
  * @property {?Texture} [waterNormals=null] - The water's normal map.

@@ -25,7 +25,7 @@
 #worldMapNight[aria-pressed=false] .mapNightSun,#worldMapNight[aria-pressed=true] .mapNightMoon{display:none;}
 .mapZoomControls [hidden],.worldMapScene[hidden],.worldMapArtwork[hidden],.mapSceneStatus[hidden],.mapRotateHelp[hidden]{display:none;}
 .mapRotateHelp{position:absolute;z-index:24;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);margin:0;padding:8px 13px;border:1px solid #ad94616b;border-radius:5px;background:#14201ef2;color:#f2dfb2;font:13px/1.4 var(--ui-font,Arial,sans-serif);text-align:center;pointer-events:none;}
-/* The map and its projected anchors share the pan offset and scale. */
+/* Shared map transform. */
 .worldMapDialog{position:absolute;top:var(--map-toolbar-height);bottom:0;left:0;width:100%;overflow:hidden;overflow:clip;overscroll-behavior:contain;touch-action:none;}
 .worldMapDialog:focus-visible{outline-offset:-2px;}
 .worldMapCanvas{position:absolute;left:0;top:0;overflow:hidden;--map-marker-size:28px;}
@@ -36,6 +36,7 @@
 .mapSceneStatus{position:absolute;inset:50% 0 auto;margin:0;text-align:center;color:#ecd7ad;}
 .is-fallback-scene .mapSceneStatus{inset:auto auto 8px 8px;z-index:22;padding:6px 8px;border-radius:4px;background:#14201eee;color:#e4d4b0;font-size:12px;pointer-events:none;}
 .mapDistrictLabel{position:absolute;left:var(--mx);top:var(--my);transform:translate(-50%,-50%);z-index:4;pointer-events:none;white-space:nowrap;padding:3px 8px;border:1px solid #9d845b;border-radius:3px;background:#f1deb5;color:#392b1d;font:600 clamp(10px,1.5vw,20px)/1.2 var(--title-font,Georgia,serif);box-shadow:0 2px 5px #33281f52;}
+.worldMapDialog.is-close-up .mapDistrictLabel{visibility:hidden;}
 .worldMapDialog:is(.is-zoomed,.has-map-scene){cursor:grab;}
 .worldMapDialog.is-panning,.worldMapDialog.is-panning button{cursor:grabbing;user-select:none;}
 @media(max-width:480px){

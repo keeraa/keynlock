@@ -1,8 +1,10 @@
 import {closestPointOnPath} from '../js/street/road-geometry.js';
+import {isInMouthCutout,joinRiverAndCanal} from './shoreline.js';
 
 // Percent coordinates match the illustrated map and the campaign's anchors.
 export const WIDTH=1000,DEPTH=WIDTH*941/1672;
 export const toWorld=([u,v])=>[u*WIDTH/100-WIDTH/2,v*DEPTH/100-DEPTH/2];
+export const toMap=([x,z])=>[(x/WIDTH+.5)*100,(z/DEPTH+.5)*100];
 export const WATER_LEVEL=-.92;
 export const BUILDING_SCALE=1.3;
 export const tileKey=(x,z,size)=>Math.floor(x/size+.5)+':'+Math.floor(z/size+.5);
@@ -47,15 +49,39 @@ export const canalQuays=roundWaterway([[130,20.9],[120,22.1],[100,23.3],[96,24],
 export const freightCanal=[...canalQuays,[65.1,86.4]];
 const [northShore,southShore]=[northBank,southBank].map(bank=>bank.map(toWorld));
 const canalPath=freightCanal.map(toWorld);
+export const {edges:waterEdges,mouth:canalMouth}=joinRiverAndCanal(northShore,southShore,canalPath,canalWidth/2);
 
 export function isDryLand(x,z,margin=1.3){
   const near=bankZAt(northShore,x),far=bankZAt(southShore,x);
   return near!==null&&far!==null&&(z<near-margin||z>far+margin)&&
-    closestPointOnPath(canalPath,x,z).dist2>(canalWidth/2+margin)**2;
+    closestPointOnPath(canalPath,x,z).dist2>(canalWidth/2+margin)**2&&
+    !canalMouth.some(corner=>isInMouthCutout(corner,x,z,margin));
 }
 
+export const sites={
+  lair:[27.45,23.1], palace:[68.3,6.3], gallery:[44.4,39.7], museum:[57.1,41.1],
+  theater:[19.4,43], market:[37.6,78], clock:[32.4,61.3], oldSquare:[25,77],
+  warehouse:[58.7,78], factory:[85.8,41.9],
+  church:[44.7,76.8],tower:[41.7,12.5],
+};
+
+const [palaceX,palaceZ]=toWorld(sites.palace),[hallX,hallZ]=toWorld(sites.clock);
+export const palaceYaw=Math.atan2(hallX-palaceX,hallZ-palaceZ);
+export const palaceRight=[Math.cos(palaceYaw),-Math.sin(palaceYaw)];
+export const palaceFront=[-palaceRight[1],palaceRight[0]];
+export const palacePoint=(side,depth)=>[
+  palaceX+side*palaceRight[0]+depth*palaceFront[0],
+  palaceZ+side*palaceRight[1]+depth*palaceFront[1],
+];
+export const palaceLocal=(x,z)=>{
+  const dx=x-palaceX,dz=z-palaceZ;
+  return [dx*palaceRight[0]+dz*palaceRight[1],dx*palaceFront[0]+dz*palaceFront[1]];
+};
+export const palaceGateDepth=138;
+const palaceGate=toMap(palacePoint(0,palaceGateDepth));
+
 export const districts=[
-  ['upper',23,12],['palace',78,20],['arts',46,47],['bohemian',13.5,47],
+  ['upper',23,12],['palace',...toMap(palacePoint(0,66))],['arts',46,47],['bohemian',13.5,47],
   ['old',33.8,66],['industrial',86.5,53],['port',76,78],
 ];
 
@@ -75,34 +101,36 @@ export const bridges=[
 ];
 
 export const avenues=[
-  [10,[[0,38],[6,33],[14,33],[21,37],[28,39],[34,34],[43,24],[53,16],[61,12],[67,9]]],
-  [9,[[27,82],[28,78],[34,74.2],[43,70.6],[46,69.8],[51,68],[57,61],[61,55],[65,49],[69,38],[74,31],[76,29],[76,26],[76,20.3]]],
-  [8,[[0,66],[7,59],[13,54],[21,54],[27,53],[36,54],[47,53],[58,53],[64,55],[66.3,56.8]]],
+  [10,[[0,38],[6,33],[14,33],[21,37],[28,39],[34,34],[43,24],[53,16],palaceGate]],
+  [9,[[27,82],[27,78.8],[28,78],[34,74.2],[43,70.6],[46,69.8],[51,68],[57,61],[61,55],[65,49],[69,38],[68,34],[59,29],palaceGate]],
+  [8,[[0,66],[7,59],[13,54],[21,54],[27,53],[36,54],[47,53],[58,53],[64,55],[65.2,56.8],[66.3,56.8]]],
   [7.2,[[70.5,56.8],[77,57],[85,58],[94,58],[100,56]]],
-  [6.6,[[43,70.6],[46.4,70.8],[48.9,73.4],[52,76],[55,74.6],[61.5,73.8],[63.45,74.2],[65.2,69]]],
+  [6.6,[[43,70.6],[46.4,70.8],[48.9,73.4],[52,76],[55,74.6],[61.5,73.8],[63.45,74.2],[64.1,69],[65.2,69]]],
   [7,[[69.1,69],[77,69],[85,70],[94,71],[100,70]]],
-  [7,[[69.2,80],[77,81.5],[86,81.7],[94,80],[100,77]]],
-  [6,[[0,89],[9,85],[19,83],[27,82],[36,81],[44.8,82.8],[48,82.9],[59,81.45],[63.3,81.35]]],
-  [6,[[4,96.5],[17,95.5],[27,96],[37,97],[53,95.5],[65,97.2],[83,97.2],[86,97.45],[92,97.1],[100,95.3]]],
+  [7,[[70.7,69],[70.1,73.7],[69.6,76.9],[69.2,80],[77,81.5],[86,81.7],[94,80],[100,77]]],
+  [6,[[0,89],[9,85],[19,83],[27,82],[36,81],[44.8,82.8],[48,82.9],[59,81.45],[63.35,81.1],[63.3,78.6],[63.45,74.2]]],
+  [6,[[-14,108],[0,103.7],[8,100],[17,98.8],[25,98.6],[27,99.55],[30,99.05],[37,99.2],[53,98.5],[65,100.3],[82,100.1],[86,99.4],[93,98],[100,97.5],[112,97],[120,100.5]]],
   [6,[[6,33],[8,23],[13,14],[16,3]]],
   [6,[[14,33],[18,26],[24.5,28.6],[29,30.3],[34,34]]],
   [4.4,[[18,26],[20.8,25.9],[21.9,22.4],[22.7,17.1],[27.5,15.3],[31.6,17.2],[33.4,22.4],[32.4,27.5],[29,30.3]]],
-  [6,[[29,39],[29,50],[27,53],[30,58.1],[39,58.1],[47,62],[53,65]]],
+  [6,[[28,39],[29,50],[27,53],[30,58.1],[39,58.1],[47,62],[53,65]]],
   [6,[[43,24],[49.7,31],[51.3,42.8],[50.5,46.7],[47,53]]],
-  [5.5,[[51,68],[45,64],[41,59],[39,56]]],
+  [5.5,[[51,68],[45,64],[41,59.075]]],
   [5.5,[[28,78],[24,72],[18,69],[11,64],[7,59]]],
-  [6,[[85,58],[82,48],[79.2,46.2],[78.8,39.2],[79,37.1],[82,36.8],[89,35.7],[91,34],[98,29]]],
-  [6,[[77,69],[76,63],[77,57],[76,48],[74,40]]],
+  [6,[[85,58],[82,48],[79.2,46.2],[78.8,39.2]]],
+  [6,[[77,69],[76,63],[77,57],[76,48],[74,43],[75,40.6],[78.8,39.2]]],
   [6,[[86,81.7],[85,70],[89,64],[94,58],[95,47],[97,40]]],
   [5,[[3,45],[8,48],[13,54],[14,63],[24,72]]],
   [5,[[21,37],[16.9,38],[16.15,41],[16.15,45],[16.8,48.2],[19.4,50],[21,54],[20,62],[18,69]]],
   [5,[[95,11],[95,18],crossingPoint(-32),upperCanalBridge[0]]],
   [5,[upperCanalBridge[1],crossingPoint(29),[91,34]]],
-  [5.2,[[67,9],[66.4,13],[66,18.7],[71.5,20.3],[76,20.3]]],
-  [4.5,[[42.31,82.29],[42.31,78.4],[42.31,74.5],[40,71.7]]],
+  [5.2,[[68,34],[74,31],[76,29],[76,26],[80,19],[85,12],[91,8],[95,11]]],
+  [4.5,[[42.31,81+1.8*(42.31-36)/8.8],[42.31,78.4],[42.31,74.5],[40,71.8]]],
   [4.8,[[7,59],[5.4,64.6],[3.9,71.3],[4.1,78.2],[6,86.333333]]],
   [7.2,[[86,81.7],[86,85]]],
-  [7.2,[[86,96.1818],[86,97.45],[86,98.55],[86.4,101.3],[87,103.033333]]],
+  [7.2,[[86,96.1818],[86,99.4],[86.4,101.3],[87,103.033333]]],
+  [9,[[27,96],[27,99.55]]],
+  [6,[[91,34],[98,29],[101.7,32.7],[107,33]]],
 ];
 
 // Each block defines its own street wall. Irregular rows follow the older
@@ -160,13 +188,6 @@ export const blocks=[
 
 export const rail=[[100,27],[97,35],[97,48],[98.5,59],[98,67],[94,75],[88,79],[79,80],[75.7,80.55],[72.2,80.55]];
 export const railSiding=[[79,80],[76.7,81.65],[73.1,81.65]];
-
-export const sites={
-  lair:[27.45,23.1], palace:[75.8,9.3], gallery:[44.4,39.7], museum:[57.1,41.1],
-  theater:[19.4,43], market:[37.6,78], clock:[32.4,61.3], oldSquare:[25,77],
-  warehouse:[58.7,78], factory:[85.8,41.9],
-  church:[44.7,76.8],tower:[41.7,12.5],
-};
 
 export const seeded=initial=>{
   let state=initial;

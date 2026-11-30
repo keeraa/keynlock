@@ -1,15 +1,18 @@
-import {closestPointOnPath} from '../js/street/road-geometry.js';
-import {bankZAt,toWorld,northBank,southBank,freightCanal,canalQuays,canalWidth,blocks,rail,railSiding,seeded,WATER_LEVEL as waterY} from './plan.js';
+import {toWorld,blocks,rail,railSiding,seeded,waterEdges,WATER_LEVEL as waterY} from './plan.js';
+import {offsetShoreline} from './shoreline.js';
 import {createMapRiver} from '../js/water.js';
 import {acquireLandmarkTextures} from '../js/landmarks/landmark-textures.js';
 import {gouacheAssetUrl} from '../modules/keynlock-materials/index.js';
 import {fadeMapSurface,horizonWidth,horizonDepth} from './horizon.js';
 import {createRiverVisibility} from './river-visibility.js';
+import {createTerrainTiles} from './terrain-tiles.js';
+import {mapHouseFullLayer} from './wall-visibility.js';
 import {groundHeight,mountainHeight} from './heightfield.js';
 import {fieldMargins,paintFields} from './fields.js';
-import {bridgeMarketStreet,freightYard,mainStreets,palaceGardens,quayStairs,warehouseApron} from './places.js';
+import {bridgeMarketStreet,freightYard,mainStreets,palaceGardens,palaceWalk,quayStairs,warehouseApron} from './places.js';
 import {createStreetLighting} from './street-lighting.js';
-import {roadPatterns,streetSurface} from './road-paint.js';
+import {paintCeremonialApproach,roadPatterns,streetSurface} from './road-paint.js';
+import {createPalaceAvenue} from './palace-avenue.js';
 export {groundHeight} from './heightfield.js';
 
 const landWidth=horizonWidth,landDepth=horizonDepth;
@@ -64,43 +67,50 @@ function paintGround(canvas,{streets,footprints,courts,access,squares,lamps},gra
   paintFields(ctx);
   for(const points of [
     [[22,17],[26,16],[30,16],[31,22],[31,28],[26,29],[22,25]],
-    [[69,14],[85,14],[87,21],[85,26],[77,29],[71,26]],
     [[31,39],[35,35],[39,40],[36,44],[33,44]],
     [[54,44],[57,43],[62,44],[61,49],[55,50]],
     [[4,78],[7,75],[9,78],[8,82],[4,84]],
   ])polygon(points,'#87915c');
   const patterns=roadPatterns(ctx);
-  for(const {x:px,z:pz,w:width,d:depth} of palaceGardens){
+  for(const {local,w:width,d:depth} of palaceGardens){
+    const [x,z]=local(0,0),[rightX,rightZ]=local(1,0);
+    ctx.save();
+    ctx.translate(x,z);
+    ctx.rotate(Math.atan2(rightZ-z,rightX-x));
     ctx.fillStyle=patterns.flags;
-    ctx.fillRect(px-width/2,pz-depth/2,width,depth);
+    ctx.fillRect(-width/2,-depth/2,width,depth);
     ctx.strokeStyle='#6e8649';
     ctx.lineWidth=2.2;
-    ctx.strokeRect(px-width*.405,pz-depth*.40,width*.81,depth*.8);
+    ctx.strokeRect(-width*.405,-depth*.40,width*.81,depth*.8);
     for(const side of [-1,1]){
       ctx.beginPath();
-      ctx.ellipse(px+side*width*.226,pz-depth*.17,width*.135,depth*.14,0,0,Math.PI*2);
-      ctx.ellipse(px+side*width*.226,pz+depth*.17,width*.135,depth*.14,0,0,Math.PI*2);
+      for(const end of [-1,1]){
+        ctx.moveTo(side*width*.226+width*.135,end*depth*.17);
+        ctx.ellipse(side*width*.226,end*depth*.17,width*.135,depth*.14,0,0,Math.PI*2);
+      }
       ctx.fillStyle='#829054';
       ctx.fill();
     }
+    ctx.restore();
   }
   const raw=point=>point;
   for(const margin of fieldMargins){
     stroke(margin,'#6f79559e',2.6,raw);
     stroke(margin,'#5a704973',.9,raw);
   }
-  for(const path of access)stroke(path,'#c4b18ebd',1.21,raw);
+  for(const path of access)stroke(path,'#a59a7aad',1.21,raw);
   const network=[...mainStreets,...streets].sort((a,b)=>(a.width??2.7)-(b.width??2.7));
   const publicSpaces=[...courts,...squares];
   // Paint all outer edges before filling streets and squares so shared
   // junctions stay open, even where the surface changes.
-  const edge={street:'#a59275',cobble:'#928167',flags:'#b8a58a',brick:'#958169',gravel:'#9b9177',dirt:'#8e845e'};
+  const edge={street:'#918468',cobble:'#8a7d63',flags:'#a59980',brick:'#958169',gravel:'#958b71',dirt:'#8e845e'};
   for(const road of network)stroke(road.path,edge[streetSurface(road)],(road.width??2.7)+1.23,raw);
-  stroke(bridgeMarketStreet.path,'#b7a588',bridgeMarketStreet.width+2.1,raw);
+  stroke(bridgeMarketStreet.path,'#9b8c70',bridgeMarketStreet.width+1.8,raw);
   for(const {area} of publicSpaces)stroke([...area,area[0]],'#a59275',1.3,raw);
   for(const road of network)stroke(road.path,patterns[streetSurface(road)],road.width??2.7,raw);
+  paintCeremonialApproach(ctx,patterns.ceremonial,palaceWalk);
   for(const {area,id,district} of publicSpaces){
-    const surface=id==='oldSquare'||!district?'cobble':streetSurface({district,width:6});
+    const surface=id==='palace'?'ceremonial':id==='oldSquare'||!district?'cobble':streetSurface({district,width:6});
     polygon(area,patterns[surface],raw);
   }
   for(const apron of [freightYard,warehouseApron]){
@@ -158,17 +168,11 @@ function paintGround(canvas,{streets,footprints,courts,access,squares,lamps},gra
     ctx.fillRect((rand()-.5)*landWidth,(rand()-.5)*landDepth,.35+rand()*1.3,.21+rand()*.56);
   }
   ctx.globalCompositeOperation='destination-out';
-  polygon([...northBank,...southBank.toReversed()],'#fff');
-  stroke(freightCanal,'#fff',canalWidth);
+  polygon(waterEdges.flat(),'#fff',raw);
   ctx.globalCompositeOperation='source-over';
 }
 
-function createBanks(T,map){
-  const points=canalQuays.map(toWorld);
-  const normals=points.slice(1).map(([x,z],index)=>{
-    const dx=x-points[index][0],dz=z-points[index][1],length=Math.hypot(dx,dz);
-    return [-dz/length,dx/length];
-  });
+function createBanks(T,map,surfaceHeight){
   const verts=[],colors=[],uvs=[];
   const stone=new T.Color('#aa977c'),coping=new T.Color('#c2af8d');
   const quad=(a,b,c,d,color,start,end,topA,topB,waterlineShade=1)=>{
@@ -178,43 +182,26 @@ function createBanks(T,map){
       colors.push(color.r*shade,color.g*shade,color.b*shade);
     }
   };
-  for(const side of [-1,1]){
-    const crossSections=points.map(([x,z],i)=>{
-      const a=normals[Math.max(0,i-1)],b=normals[Math.min(normals.length-1,i)];
-      const divisor=1+a[0]*b[0]+a[1]*b[1];
-      const offset=(distance)=>[x+(a[0]+b[0])*side*distance/divisor,z+(a[1]+b[1])*side*distance/divisor];
-      return [offset(canalWidth/2-.24),offset(canalWidth/2+1.15)];
-    });
-    let distance=0;
-    for(let i=1;i<crossSections.length;i++){
-      const [[ax,az],[ox,oz]]=crossSections[i-1],[[bx,bz],[px,pz]]=crossSections[i];
-      const hi=groundHeight(ox,oz)+.26,hj=groundHeight(px,pz)+.26;
-      const next=distance+Math.hypot(bx-ax,bz-az)/9;
-      quad([ax,waterY-.55,az],[bx,waterY-.55,bz],[bx,hj,bz],[ax,hi,az],
-        stone,distance,next,(hi-waterY+.55)/3.6,(hj-waterY+.55)/3.6,.66);
-      quad([ax,hi,az],[bx,hj,bz],[px,hj,pz],[ox,hi,oz],coping,distance,next,.36,.36);
-      distance=next;
+  for(const [index,edge] of waterEdges.entries()){
+    const line=[...edge];
+    const gaps=index===0?quayStairs.map(({x,width})=>[x-width/2,x+width/2]):[];
+    for(const x of gaps.flat()){
+      const i=line.findIndex(([u])=>u>x);
+      const [ax,az]=line[i-1],[bx,bz]=line[i];
+      line.splice(i,0,[x,az+(bz-az)*(x-ax)/(bx-ax)]);
     }
-  }
-  // The shoreline is welded at each bend instead of overlapping short boxes.
-  const canal=freightCanal.map(toWorld);
-  for(const [shore,side] of [[northBank,-1],[southBank,1]]){
-    const line=shore.map(toWorld);
-    const gaps=side<0?quayStairs.map(({x,width})=>[x-width/2,x+width/2]):[];
-    const sections=[...line,...gaps.flat().map(x=>[x,bankZAt(line,x)])].sort(([a],[b])=>a-b).map(([x,z])=>{
-      const inner=z+side*1.4,height=groundHeight(x,inner)+.48;
-      return {x,z,inner,height};
-    });
+    const inland=offsetShoreline(line,-1.4);
+    const sections=line.map(([x,z],i)=>({x,z,inner:inland[i],
+      height:Math.max(surfaceHeight(x,z),surfaceHeight(...inland[i]))+.29}));
     let distance=0;
     for(let i=1;i<sections.length;i++){
       const a=sections[i-1],b=sections[i];
-      const midX=(a.x+b.x)/2,midZ=(a.z+b.z)/2;
+      const midX=(a.x+b.x)/2;
       if(gaps.some(([start,end])=>midX>start&&midX<end))continue;
-      if(side<0&&closestPointOnPath(canal,midX,midZ).dist2<(canalWidth/2)**2)continue;
       const next=distance+Math.hypot(b.x-a.x,b.z-a.z)/9;
       quad([a.x,waterY-.55,a.z],[b.x,waterY-.55,b.z],[b.x,b.height,b.z],[a.x,a.height,a.z],
         stone,distance,next,(a.height-waterY+.55)/3.6,(b.height-waterY+.55)/3.6,.66);
-      quad([a.x,a.height,a.z],[b.x,b.height,b.z],[b.x,b.height,b.inner],[a.x,a.height,a.inner],
+      quad([a.x,a.height,a.z],[b.x,b.height,b.z],[b.inner[0],b.height,b.inner[1]],[a.inner[0],a.height,a.inner[1]],
         coping,distance,next,.39,.39);
       distance=next;
     }
@@ -225,24 +212,12 @@ function createBanks(T,map){
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
   geometry.computeVertexNormals();
   const banks=new T.Mesh(geometry,new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide}));
+  banks.name='Каменные набережные';
   banks.receiveShadow=true;
   return banks;
 }
 
-export function createMapTerrain(T,scene,fabric,bridgeDeck){
-  const canvas=document.createElement('canvas');
-  canvas.width=2560;
-  canvas.height=Math.round(canvas.width*landDepth/landWidth);
-  paintGround(canvas,fabric);
-  const map=new T.CanvasTexture(canvas);
-  map.colorSpace=T.SRGBColorSpace;
-  map.anisotropy=4;
-  const grass=new Image();
-  grass.onload=()=>{
-    paintGround(canvas,fabric,grass);
-    map.needsUpdate=true;
-  };
-  grass.src=gouacheAssetUrl('ground','grass');
+export function createGroundMesh(T){
   const geometry=new T.PlaneGeometry(landWidth,landDepth,144,136);
   geometry.rotateX(-Math.PI/2);
   const positions=geometry.getAttribute('position');
@@ -259,41 +234,7 @@ export function createMapTerrain(T,scene,fabric,bridgeDeck){
   }
   geometry.setAttribute('color',new T.BufferAttribute(colors,3));
   geometry.computeVertexNormals();
-  const material=new T.MeshLambertMaterial({map,alphaTest:.5,vertexColors:true});
-  fadeMapSurface(T,material);
-  const lighting=createStreetLighting(T,fabric.lamps,landWidth,landDepth);
-  lighting.applyTo(material);
-  lighting.applyTo(bridgeDeck);
-  const land=new T.Mesh(geometry,material);
-  land.name='Рельеф города';
-  land.castShadow=land.receiveShadow=true;
-  const bankTextures=acquireLandmarkTextures(T);
-  const bankPaint=bankTextures.maps.stone;
-  const banks=createBanks(T,bankPaint?.image?bankPaint:null);
-  let disposed=false;
-  if(bankPaint&&!bankPaint.image)bankTextures.ready.then(()=>{
-    if(disposed||!bankPaint.image)return;
-    banks.material.map=bankPaint;
-    banks.material.needsUpdate=true;
-  });
-  // Flat land and the narrow coping produce bands when seen from the
-  // underwater camera. Reflect bridge masonry and the buildings above them.
-  land.layers.set(mapTerrainLayer);
-  banks.layers.set(mapTerrainLayer);
-  fadeMapSurface(T,banks.material);
-  scene.add(land,banks);
-
-  const reflection=createRiverVisibility(T);
-  const river=createMapRiver(T,new T.PlaneGeometry(landWidth,landDepth),{
-    reflect:fabric.withSpatial,reflectionCapture:reflection.reflectionCapture,
-  });
-  const water=river.mesh;
-  fadeMapSurface(T,water.material);
-  water.rotation.x=-Math.PI/2;
-  water.position.y=waterY;
-  scene.add(water);
-
-  function surfaceHeight(x,z){
+  function heightAt(x,z){
     const {widthSegments:columns,heightSegments:rows}=geometry.parameters;
     const u=(x/landWidth+.5)*columns,v=(z/landDepth+.5)*rows;
     const col=Math.floor(u),row=Math.floor(v);
@@ -303,8 +244,66 @@ export function createMapTerrain(T,scene,fabric,bridgeDeck){
     const c=positions.getY(i+columns+2),d=positions.getY(i+1);
     return tx+tz<=1?a+(d-a)*tx+(b-a)*tz:c+(b-c)*(1-tx)+(d-c)*(1-tz);
   }
+  return {geometry,heightAt};
+}
 
-  return {surfaceHeight,update:river.update,
+export function createMapTerrain(T,scene,fabric,bridgeDeck,{geometry,heightAt:terrainHeight}){
+  const canvas=document.createElement('canvas');
+  canvas.width=2560;
+  canvas.height=Math.round(canvas.width*landDepth/landWidth);
+  paintGround(canvas,fabric);
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=4;
+  const grass=new Image();
+  grass.onload=()=>{
+    paintGround(canvas,fabric,grass);
+    map.needsUpdate=true;
+  };
+  grass.src=gouacheAssetUrl('ground','grass');
+  const material=new T.MeshLambertMaterial({map,alphaTest:.5,vertexColors:true});
+  fadeMapSurface(T,material);
+  const lighting=createStreetLighting(T,fabric.lamps,landWidth,landDepth);
+  lighting.applyTo(material);
+  lighting.applyTo(bridgeDeck);
+  const land=new T.Mesh(geometry,material);
+  const landTiles=createTerrainTiles(T,geometry,material);
+  land.name='Рельеф города';
+  land.castShadow=land.receiveShadow=true;
+  const bankTextures=acquireLandmarkTextures(T);
+  const bankPaint=bankTextures.maps.stone;
+  const banks=createBanks(T,bankPaint?.image?bankPaint:null,terrainHeight);
+  const avenue=createPalaceAvenue(T,terrainHeight,material);
+  for(const mesh of avenue.root.children){
+    mesh.layers.set(mapTerrainLayer);
+    if(mesh.material!==material)lighting.applyTo(mesh.material);
+  }
+  let disposed=false;
+  if(bankPaint&&!bankPaint.image)bankTextures.ready.then(()=>{
+    if(disposed||!bankPaint.image)return;
+    banks.material.map=bankPaint;
+    banks.material.needsUpdate=true;
+  });
+  // Flat land and the narrow coping produce bands when seen from the
+  // underwater camera. Reflect bridge masonry and the buildings above them.
+  land.layers.set(mapTerrainLayer);
+  for(const tile of landTiles.root.children)tile.layers.set(mapTerrainLayer);
+  banks.layers.set(mapTerrainLayer);
+  fadeMapSurface(T,banks.material);
+  scene.add(land,landTiles.root,banks,avenue.root);
+
+  const reflection=createRiverVisibility(T);
+  const river=createMapRiver(T,new T.PlaneGeometry(landWidth,landDepth),{
+    reflect:fabric.withSpatial,reflectionCapture:reflection.reflectionCapture,reflectionLayer:mapHouseFullLayer,
+  });
+  const water=river.mesh;
+  fadeMapSurface(T,water.material);
+  water.rotation.x=-Math.PI/2;
+  water.position.y=waterY;
+  scene.add(water);
+
+  return {surfaceHeight:(x,z)=>Math.max(terrainHeight(x,z),avenue.heightAt(x,z)??-Infinity),update:river.update,
+    setSpatial(value){land.visible=!value;landTiles.root.visible=value;},
     setNight(value,background){lighting.setNight(value);river.setNight(value,background);},
     prepare(camera){
       const entering=!water.visible;
@@ -319,6 +318,7 @@ export function createMapTerrain(T,scene,fabric,bridgeDeck){
     disposed=true;
     grass.onload=null;
     scene.remove(land,banks,water);
+    avenue.dispose();landTiles.dispose();
     banks.geometry.dispose();banks.material.dispose();bankTextures.release();
     geometry.dispose();material.dispose();map.dispose();lighting.dispose();river.dispose();
   }};

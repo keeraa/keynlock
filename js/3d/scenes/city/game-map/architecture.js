@@ -9,7 +9,7 @@ import {planHouseFronts} from './house-fronts.js';
 import {planOldQuarter} from './old-quarter.js';
 import {planStreetLamps,createStreetLamps} from './street-lamps.js';
 import {outskirtsRoadReserves,planOutskirts} from './outskirts.js';
-import {freightYard,harborWarehouses,lairNeighbors,landmarks,mainStreets,mountainMonument,palaceGardens,placeStreets,squares,streetReserves,warehouseApron} from './places.js';
+import {freightYard,harborWarehouses,lairNeighbors,landmarks,mainStreets,mountainMonument,palaceGrounds,placeStreets,squares,streetReserves,warehouseApron} from './places.js';
 import {fadeMapSurface} from './horizon.js';
 import {gouacheAssetUrl} from '../modules/keynlock-materials/index.js';
 import {placeMapManor} from './map-manor.js';
@@ -75,7 +75,7 @@ function chimneyGeometry(T){
   return geometry;
 }
 
-export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
+export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHeight=groundHeight){
   const textures=[];
   let disposed=false;
   function addPainting(material,key){
@@ -95,6 +95,8 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     gable:new T.MeshLambertMaterial({side:T.DoubleSide}),
     detail:new T.MeshLambertMaterial(),
     crown:new T.MeshLambertMaterial({flatShading:true}),
+    pine:new T.MeshLambertMaterial({flatShading:true}),
+    entrance:new T.MeshLambertMaterial(),
     column:new T.MeshLambertMaterial({flatShading:true}),
     chimney:new T.MeshLambertMaterial({vertexColors:true}),
     vault:new T.MeshPhongMaterial({shininess:21,specular:'#9abab7',side:T.DoubleSide}),
@@ -114,10 +116,23 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
       #endif
     `);
   };
-  for(const kind of ['detail','crown','column','chimney','awning'])fadeMapSurface(T,materials[kind]);
+  for(const kind of ['detail','crown','pine','column','chimney','awning','entrance'])fadeMapSurface(T,materials[kind]);
+  const pineHorizon=materials.pine.onBeforeCompile;
+  materials.pine.onBeforeCompile=shader=>{
+    pineHorizon(shader);
+    // Depth contours lose the silhouette where a skirt meets the slope or another skirt.
+    const varying='varying float skirtHeight;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n skirtHeight=position.y;');
+    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float edge=1.0-smoothstep(-.486,-.467,skirtHeight);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.30,edge*.82);
+    `);
+  };
   const cube=new T.BoxGeometry(1,1,1);
   const geometries={
-    box:cube,detail:cube,gable:roofGeometry(T),awning:roofGeometry(T),
+    box:cube,detail:cube,entrance:cube,gable:roofGeometry(T),awning:roofGeometry(T),
     crown:new T.IcosahedronGeometry(.5,1),pine:new T.ConeGeometry(.5,1,7),
     pineTrunk:new T.CylinderGeometry(.5,.59,1,5),
     column:new T.CylinderGeometry(.5,.59,1,9),
@@ -129,8 +144,11 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     domeRibs:domeRibsGeometry(T),
   };
   const random=seeded(10981),parts=new Map(),footprints=[],heights=[],frontages=[],houses=[];
+  const flagMounts=[];
   const frontageVariation=seeded(18365);
-  const architecture=createDistrictArchitecture(T,scene,invalidate);
+  const architecture=createDistrictArchitecture(T,scene,invalidate,terrainHeight,({x,z,top,bottom,w,depth,yaw})=>{
+    part('entrance',x,(top+bottom)/2,z,w,top-bottom,depth,'#b0a38a',yaw);
+  });
   const canalPath=freightCanal.map(toWorld);
   const railway=[rail,railSiding].map(path=>({width:6,path:path.map(toWorld)}));
   const landExclusion=[
@@ -138,7 +156,7 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     ...[...mainStreets,...placeStreets].map(({width,path})=>({width:width+2,p:path})),
   ];
   const structures=[...squares.map(square=>square.building),...harborWarehouses.map(({bounds})=>bounds)];
-  const reserved=[...structures,...squares.map(square=>square.area),...palaceGardens.map(({bounds})=>bounds),
+  const reserved=[...structures,...squares.map(square=>square.area),palaceGrounds,
     mountainMonument.bounds,freightYard,warehouseApron,
     ...cropFields.map(field=>field.bounds)];
   const cleared=[...reserved,...outskirtsRoadReserves,
@@ -152,11 +170,11 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     parts.get(key).items.push({x,y,z,w,h,d,color,yaw});
   }
   function groundPlot(x,z,w,d,yaw,lot){
-    const heights=[groundHeight(x,z),...lot.map(point=>groundHeight(...point))];
+    const heights=[groundHeight(x,z),terrainHeight(x,z),...lot.flatMap(point=>[groundHeight(...point),terrainHeight(...point)])];
     const min=Math.min(...heights),max=Math.max(...heights);
     if(max-min>.42){
       const height=max-min+.38;
-      part('detail',x,max-height*.5-.06,z,w*.94,height,d*.90,'#9a8c76',yaw);
+      part('detail',x,max-height*.5-.21,z,w*.96,height,d*.93,'#9a8c76',yaw);
     }
     return max;
   }
@@ -272,6 +290,7 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     const [x,z]=toWorld(sites[site]);
     const dimensions=architecture.landmark(model,{x,z,yaw,level:groundHeight(x,z)},scale*BUILDING_SCALE);
     heights.push({x,z,...dimensions});
+    if(dimensions.flagMount)flagMounts.push({site,position:dimensions.flagMount});
   }
   const gallery=specialHouse('gallery',71,32,14.2,{
     width:12,depth:10,roofType:'flat',floors:2,plasterColor:'#d3b78a',roofColor:'#4e7680',
@@ -379,10 +398,6 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
       if(clearTree(x,z))tree(x,z,.9);
     }
   }
-  for(const u of [69,74,81,86])for(const v of [16,22]){
-    const [x,z]=toWorld([u,v]);
-    tree(x,z,.79);
-  }
   const fringe=seeded(1611);
   for(const [u,v,r] of [[-5,11,45],[-4,76,37],[13,-5,36],[37,-8,43],[51,-13,30],
     [70,-6,38],[109,12,45],[106,40,26],[111,61,23],[57,110,25],[79,108,29],[13,109,32]]){
@@ -393,6 +408,7 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
       if(!isDryLand(x,z,2.9))continue;
       const shape=orientedRect(x,z,[1,0],[0,1],4.8,4.8);
       if(footprints.some(plot=>convexOverlap(plot,shape))||
+        convexOverlap(palaceGrounds,shape)||
         cropFields.some(({bounds})=>convexOverlap(bounds,shape))||
         trees.some(([tx,tz])=>(x-tx)**2+(z-tz)**2<5.5**2)||
         lamps.some(lamp=>(x-lamp.x)**2+(z-lamp.z)**2<2.8**2)||
@@ -418,11 +434,12 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
   const scenery=new T.Group(),overview=new T.Group(),detail=new T.Group(),forestTiles=new T.Group();
   forestTiles.name='Лес на северных склонах';
   scenery.add(overview,detail,forestTiles);
-  const forestMaterials={pine:'crown',pineTrunk:'column'};
+  const forestMaterials={pine:'pine',pineTrunk:'column'};
   scene.add(scenery);
   function addScenery(kind,items,root){
     const material=materials[forestMaterials[kind]??kind];
     const mesh=new T.InstancedMesh(geometries[kind],material,items.length);
+    if(kind==='entrance')mesh.name='Ступени домов';
     for(const [i,item] of items.entries()){
       dummy.position.set(item.x,item.y,item.z);dummy.scale.set(item.w,item.h,item.d);
       dummy.rotation.y=item.yaw;
@@ -430,7 +447,7 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
       mesh.setMatrixAt(i,dummy.matrix);
       mesh.setColorAt(i,color.set(item.color));
     }
-    mesh.castShadow=['box','gable','crown','column','chimney','vault','pine','pineTrunk'].includes(kind);
+    mesh.castShadow=['box','gable','crown','column','chimney','vault','pine','pineTrunk','entrance'].includes(kind);
     mesh.receiveShadow=true;
     mesh.userData.mapCategory='scenery';
     mesh.computeBoundingSphere();
@@ -456,7 +473,8 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[]){
     detail.visible=enabled;
   }
   return {
-    streets,footprints,courts:oldQuarter.courts,access,lamps,squares,smokeSources,
+    streets,footprints,courts:oldQuarter.courts,access,lamps,squares,smokeSources,flagMounts,facades:architecture.facades,
+    setWallSector:architecture.setWallSector,
     setNight:streetLights.setNight,
     setSpatial(enabled){
       if(spatial===enabled)return;

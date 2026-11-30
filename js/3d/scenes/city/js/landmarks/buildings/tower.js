@@ -56,6 +56,7 @@ export function buildTower(ctx) {
     cone(0,51.83,0,3.35,11.4,'copper',8);
     cyl(0,58.20,0,.18,.18,1.4,'gold',8);
     ball(0,59.20,0,.36,'gold',hi?14:8);
+    root.userData.flagMount=[0,59.37,0];
     if(hi){
       for(const x of [-3.8,3.8])for(const z of [-3.8,3.8]){
         beam([x,14,z],[x,29,z],.12,'stoneDark',6);

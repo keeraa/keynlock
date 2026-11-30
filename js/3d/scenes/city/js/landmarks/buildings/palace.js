@@ -24,6 +24,7 @@ export function buildPalace(ctx) {
     box(0,13.86,-2.1,14.3,.45,16.5,'stone');
     const centralRoof=hipRoof(0,14.06,-2.1,14.1,16.2,4.4,'slate');
     centralRoof.userData.landmarkPalaceRoof=true;
+    root.userData.flagMount=[0,18.46,-2.1];
     // Colonnaded projecting central risalit.
     const palacePodium=box(0,2.15,7.25,11.9,3.1,4.0,'stone');
     palacePodium.userData.landmarkColumnSupport=true;

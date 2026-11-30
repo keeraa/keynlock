@@ -3,11 +3,11 @@ import {createCityBirdFlocks} from './bird-flocks.js';
 
 export const atmosphereLayer=1;
 export function createCityAtmosphere(T,scene){
-  const drift={value:0},night={value:0};
+  const drift={value:0},night={value:0},visibility={value:1};
   const geometry=new T.PlaneGeometry(1,1);
   geometry.rotateX(-Math.PI/2);
   const material=new T.ShaderMaterial({
-    uniforms:{drift,night},transparent:true,depthWrite:false,
+    uniforms:{drift,night,visibility},transparent:true,depthWrite:false,
     vertexShader:`
       uniform float drift;
       varying vec2 cloudUv;
@@ -23,6 +23,7 @@ export function createCityAtmosphere(T,scene){
     fragmentShader:`
       uniform float drift;
       uniform float night;
+      uniform float visibility;
       varying vec2 cloudUv;
       varying vec3 cloudWorld;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -36,7 +37,7 @@ export function createCityAtmosphere(T,scene){
         vec2 p=cloudWorld.xz*vec2(.031,.08)+vec2(-.022,.008)*drift;
         float textureShape=noise(p)*.65+noise(p*2.27+4.)*.35;
         float edge=1.-smoothstep(.14,1.,length((cloudUv-.5)*2.));
-        float alpha=edge*smoothstep(.12,.85,textureShape)*mix(.32,.17,night);
+        float alpha=edge*smoothstep(.12,.85,textureShape)*mix(.32,.17,night)*visibility;
         gl_FragColor=vec4(mix(vec3(.62,.70,.73),vec3(.13,.19,.29),night),alpha);
         #include <colorspace_fragment>
       }`,
@@ -65,6 +66,7 @@ export function createCityAtmosphere(T,scene){
   const flock=createCityBirdFlocks(T,scene,atmosphereLayer);
 
   return {
+    setVisibility(value){visibility.value=value;haze.visible=value>0;},
     update(elapsed,dt,frustum){
       drift.value=elapsed;
       flock.update(elapsed,dt,frustum);

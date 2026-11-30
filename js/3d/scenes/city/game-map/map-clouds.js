@@ -23,7 +23,7 @@ export function createMapClouds(T,scene,sun){
   clouds.visible=false;
   scene.add(clouds);
   const geometry=new T.BoxGeometry(1,1,1),shapes=[],layers=[];
-  let settings,night=false,distance=0,weatherTime=0,opacity=1;
+  let settings,night=false,distance=0,weatherTime=0,opacity=1,viewOpacity=1;
 
   function createShape(index){
     const shape=createMapCloudMaterial(T,index);
@@ -44,7 +44,7 @@ export function createMapClouds(T,scene,sun){
       uniforms.worldInverse.value.copy(mesh.matrixWorld).invert();
       uniforms.extinction.value=mesh.userData.extinction;
       uniforms.cloudShape.value.copy(deformation);
-      uniforms.cloudOpacity.value=opacity;
+      uniforms.cloudOpacity.value=opacity*viewOpacity;
       const coverage=width/(view.right-view.left);
       uniforms.sampleCount.value=coverage<.12?20:coverage<.34?32:44;
       shape.material.uniformsNeedUpdate=true;
@@ -54,9 +54,10 @@ export function createMapClouds(T,scene,sun){
   }
 
   function update(dt=0){
-    if(!clouds.visible)return;
+    if(!settings?.cloudsEnabled||opacity<=0)return;
     distance+=dt*settings.cloudWind*.105;
     weatherTime+=dt*(.085+settings.cloudWind*.00065);
+    if(!clouds.visible)return;
     for(const [i,{mesh,x,z,lift,deformation}] of layers.entries()){
       const travel=distance*(.86+lift*.0032);
       const nextX=T.MathUtils.euclideanModulo(x+travel+790,1580)-790;
@@ -81,10 +82,14 @@ export function createMapClouds(T,scene,sun){
       const cloudCount=Math.min(cloudLimit,next.cloudCount);
       settings={...next,cloudCount};
       opacity=1-(next.cloudTransparency??0)/100;
-      clouds.visible=next.cloudsEnabled&&opacity>0;
-      if(!clouds.visible)return;
+      clouds.visible=next.cloudsEnabled&&opacity>0&&viewOpacity>0;
+      if(!next.cloudsEnabled||opacity<=0)return;
       while(layers.length<cloudCount)layers.push(createLayer(layers.length));
       update();
+    },
+    setViewOpacity(value){
+      viewOpacity=value;
+      clouds.visible=Boolean(settings?.cloudsEnabled&&opacity>0&&value>0);
     },
     update,setNight,
     dispose(){clouds.removeFromParent();clouds.clear();geometry.dispose();for(const shape of shapes)shape.dispose();},

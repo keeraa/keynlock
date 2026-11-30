@@ -186,13 +186,21 @@
   }
 
   function selectMapMission(id){
+    if(id)worldMapViewport.rememberMissionView();
     selectedMapMission=id;
     renderWorldMap();
     if(id){
       const node=document.querySelector(`.missionNode[data-location="${id}"]`);
-      worldMapViewport.reveal(node);
+      worldMapViewport.focusMission(node);
       document.querySelector('#mapMissionCard').scrollTop=0;
-    }
+    }else worldMapViewport.restoreMissionView();
+  }
+
+  function closeSelectedMapMission(){
+    if(!selectedMapMission)return false;
+    selectMapMission(null);
+    worldMapViewport.focus();
+    return true;
   }
 
   function renderMapLoot(loc,bonus){
@@ -244,11 +252,7 @@
     if(node)selectMapMission(node.dataset.location);
     else if(!event.target.closest?.('.mapNode'))selectMapMission(null);
   });
-  document.querySelector('#mapCardClose')?.addEventListener('click',()=>{
-    const id=selectedMapMission;
-    selectMapMission(null);
-    document.querySelector(`.missionNode[data-location="${id}"]`)?.focus();
-  });
+  document.querySelector('#mapCardClose')?.addEventListener('click',closeSelectedMapMission);
   document.querySelector('#mapLocationAction')?.addEventListener('click',()=>{
     if(selectedMapMission)startMapMission(selectedMapMission);
   });

@@ -1,4 +1,5 @@
 import { Water } from './vendor-water.js';
+import {createMapReflectionCache} from '../game-map/reflection-cache.js';
 
 /** Refresh expensive planar reflections on every camera change, or at 30 fps at rest. */
 export function createReflectionGate(THREE,intervalMs=32) {
@@ -53,14 +54,22 @@ function createNormalMap(THREE) {
   return texture;
 }
 
-export function createMapRiver(THREE,geometry,{reflect=draw=>draw(),reflectionCapture}={}){
+const mapRiverDayColor='#86ada7';
+
+export function createMapRiver(THREE,geometry,{reflect=draw=>draw(),reflectionCapture,reflectionLayer}={}){
   const normalTexture=createNormalMap(THREE);
+  const cache=createMapReflectionCache(THREE);
   const water=new Water(geometry,{
     textureWidth:640,textureHeight:384,waterNormals:normalTexture,reflectionCapture,fog:true,
+    renderReflection(args){
+      if(reflectionLayer!==undefined)args.camera.layers.enable(reflectionLayer);
+      cache.draw(args);
+    },
     sunDirection:new THREE.Vector3(-.35,.86,-.27).normalize(),
-    sunColor:'#f1e3bb',waterColor:'#638b85',distortionScale:1.35,clipBias:.0015,
+    sunColor:'#f1e3bb',waterColor:mapRiverDayColor,distortionScale:1.35,clipBias:.0015,
   });
   water.name='Кийенлок · река и канал';
+  water.receiveShadow=true;
   const {material}=water;
   const night={value:0};
   const reflectionSky={value:new THREE.Color('#273a30')};
@@ -83,9 +92,10 @@ export function createMapRiver(THREE,geometry,{reflect=draw=>draw(),reflectionCa
     float sheen = smoothstep(.13,.94,sin(sheenPhase)) * smoothstep(.0,.9,current*.65+drift*.35);
     sheen *= 1.0-smoothstep(.23,.94,fwidth(sheenPhase));
     vec3 body = waterColor * (0.96 + depth*.11 + current*.027 + drift*.023 + noise.x*.018 + sheen*.024);
-    float reflected = mix(0.44, 0.66, 1.0 - theta);
+    float reflected = mix(0.40, 0.62, 1.0 - theta) + cityRiverNight*.04;
     float glaze = (0.5 + current*.25 + drift*.18) * mix(.011,.002,cityRiverNight);
-    vec3 outgoingLight = mix(body,reflectionSample,reflected) + sunColor*(glaze+sheen*mix(.012,.003,cityRiverNight));
+    vec3 litWater = mix(body,reflectionSample,reflected) + sunColor*(glaze+sheen*mix(.012,.003,cityRiverNight));
+    vec3 outgoingLight = litWater * mix(mix(.56,.78,cityRiverNight),1.0,getShadowMask());
   `);
   const gate=createReflectionGate(THREE,450);
   const renderReflection=water.onBeforeRender;
@@ -100,9 +110,10 @@ export function createMapRiver(THREE,geometry,{reflect=draw=>draw(),reflectionCa
     reflect(()=>{captured=renderReflection(renderer,scene,camera)===true;});
     if(!captured)gate.invalidate();
   };
+  function invalidateReflection(){gate.invalidate();cache.invalidate();}
   return {
     mesh:water,
-    invalidateReflection:gate.invalidate,
+    invalidateReflection,
     update(time,reflectMovingBoats=false){
       material.uniforms.time.value=time*.001;
       animated=reflectMovingBoats;
@@ -110,11 +121,11 @@ export function createMapRiver(THREE,geometry,{reflect=draw=>draw(),reflectionCa
     setNight(value,background){
       night.value=Number(value);
       reflectionSky.value.set(background);
-      material.uniforms.waterColor.value.set(value?'#293f53':'#638b85');
+      material.uniforms.waterColor.value.set(value?'#293f53':mapRiverDayColor);
       material.uniforms.sunColor.value.set(value?'#afc6eb':'#f1e3bb');
-      gate.invalidate();
+      invalidateReflection();
     },
-    dispose(){material.dispose();water.userData.reflectionTarget.dispose();normalTexture.dispose();geometry.dispose();},
+    dispose(){cache.dispose();material.dispose();water.userData.reflectionTarget.dispose();normalTexture.dispose();geometry.dispose();},
   };
 }
 

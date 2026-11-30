@@ -1,7 +1,7 @@
 import {pathLength,pointOnPath} from '../js/street/road-geometry.js';
 import {fieldMargins} from './fields.js';
 import {groundHeight} from './heightfield.js';
-import {bankZAt,northBank,sites,toWorld,WATER_LEVEL} from './plan.js';
+import {bankZAt,northBank,palacePoint,sites,toWorld,WATER_LEVEL} from './plan.js';
 import {palaceGardens,quayStairs} from './places.js';
 import {eastHarborPiers} from './harbor.js';
 
@@ -115,16 +115,21 @@ export function placeCivicDetails(part,houses){
     }
   }
 
-  const palace=toWorld(sites.palace);
   for(const side of [-1,1]){
-    const x=palace[0]+side*7.6;
-    edging([[x,-147],[x,-116]],.43,.86,'#b9aa8a');
-    for(const z of [-143,-133,-123,-117]){
-      onGround('crown',x+side*1.12,z,1.24,2.55,2.58,2.55,'#6c8052');
+    for(const [start,end] of [[72,82],[90,110]]){
+      edging([palacePoint(side*8,start),palacePoint(side*8,end)],.43,.86,'#b9aa8a');
+    }
+    for(const depth of [75,95,105]){
+      onGround('crown',...palacePoint(side*9.5,depth),1.24,2.55,2.58,2.55,'#6c8052');
     }
   }
-  for(const {x,z} of palaceGardens){
-    edging([[x-24,z-17],[x-24,z+17],[x+24,z+17],[x+24,z-17]],.65,.68,'#bfb18d');
+  for(const [i,{local,w,d}] of palaceGardens.entries()){
+    const x=w*.455,z=d*.435;
+    const inner=i===0?x:-x;
+    edging([local(inner,3),local(inner,z),local(-inner,z),local(-inner,-z),local(inner,-z),local(inner,-3)],.65,.68,'#bfb18d');
+    for(const side of [-1,1])for(const end of [-1,1]){
+      onGround('crown',...local(side*w*.225,end*d*.17),1.5,3.4,3.1,3.4,plant);
+    }
   }
 
   const [lx,lz]=toWorld(sites.lair);

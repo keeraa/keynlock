@@ -33,8 +33,7 @@ async function createPage(t){
   return {page,errors};
 }
 
-test('the game map opens and saves its visual controls',{timeout:timeout*3},async t=>{
-  const {page,errors}=await createPage(t);
+async function openMap(page){
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.locator('#mainMenuNew').click();
   await page.locator('#bootLoader').waitFor({state:'hidden'});
@@ -50,6 +49,12 @@ test('the game map opens and saves its visual controls',{timeout:timeout*3},asyn
   const map=page.locator('#worldMapScreen');
   await map.locator('#worldMapScene').waitFor({state:'visible'});
   await page.waitForFunction(()=>/^[\d\s]+$/.test(document.querySelector('#worldMapTriangles').textContent));
+  return map;
+}
+
+test('the game map opens and saves its visual controls',{timeout:timeout*3},async t=>{
+  const {page,errors}=await createPage(t);
+  const map=await openMap(page);
 
   const visual=map.getByRole('button',{name:'Визуал',exact:true});
   const panel=map.getByRole('group',{name:'Визуал карты'});
@@ -88,6 +93,55 @@ test('the game map opens and saves its visual controls',{timeout:timeout*3},asyn
   await page.reload({waitUntil:'domcontentloaded'});
   assert.equal(await page.locator('input[name="cloudCount"]').inputValue(),'42');
   assert.equal(await page.locator('input[name="smokeDensity"]').inputValue(),'37');
+});
+
+test('mission close-ups tilt the map and restore the previous view on dismissal',{timeout:timeout*3},async t=>{
+  const {page,errors}=await createPage(t);
+  const grassRequests=[];
+  page.on('request',request=>{if(request.url().includes('Grass_Common_Short.gltf'))grassRequests.push(request.url());});
+  const map=await openMap(page);
+  const card=map.locator('#mapMissionCard');
+  const marker=map.locator('[data-location="mission-classic"]');
+  const overhead=map.locator('#worldMapTopDown');
+  const readView=()=>marker.evaluate(node=>{
+    const viewport=node.closest('.worldMapDialog').getBoundingClientRect();
+    const canvas=node.parentElement.getBoundingClientRect(),icon=node.getBoundingClientRect();
+    const baseWidth=Math.min(viewport.width,viewport.height*canvas.width/canvas.height);
+    return {zoom:canvas.width/baseWidth,x:(icon.x+icon.width*.5-viewport.x)/viewport.width,
+      y:(icon.y+icon.height*.5-viewport.y)/viewport.height,
+      projectedY:parseFloat(node.style.getPropertyValue('--my'))};
+  });
+  for(const [index,viewport] of [{width:1120,height:800},{width:430,height:820}].entries()){
+    await page.setViewportSize(viewport);
+    await map.locator('#worldMapReset').click();
+    if(index===1)await overhead.click();
+    await map.locator('#worldMapZoomIn').click();
+    await map.locator('.worldMapDialog').press('ArrowLeft');
+    const previousView=await readView();
+    if(index===0)await marker.click();
+    else await marker.press('Enter');
+    assert.equal(await marker.getAttribute('aria-expanded'),'true');
+    assert.ok(await card.isVisible());
+    assert.ok(await card.locator('#mapLocationAction').isVisible());
+    const {zoom,x,y,projectedY}=await readView();
+    assert.ok(Math.abs(zoom-13)<.01,`Expected 13× zoom, received ${zoom}`);
+    assert.ok(Math.abs(x-.5)<.025&&Math.abs(y-.38)<.025,`Mission marker is at ${x}, ${y}`);
+    assert.ok(Math.abs(projectedY-previousView.projectedY)>.5,'The mission camera did not tilt');
+    assert.equal(await overhead.getAttribute('aria-pressed'),'false');
+    await map.locator('#worldMapZoomOut').click();
+    assert.ok((await readView()).zoom<12);
+    if(index===0)await page.keyboard.press('Escape');
+    else await card.locator('#mapCardClose').click();
+    assert.ok(await card.isHidden());
+    assert.ok(await map.isVisible());
+    assert.equal(await overhead.getAttribute('aria-pressed'),String(index===1));
+    const restoredView=await readView();
+    for(const key of Object.keys(previousView)){
+      assert.ok(Math.abs(previousView[key]-restoredView[key])<.005,`Map did not restore ${key}`);
+    }
+  }
+  assert.deepEqual(grassRequests,[]);
+  assert.deepEqual(errors,[]);
 });
 
 test('clouds render, disperse and fade behind the map horizon',{timeout},async t=>{

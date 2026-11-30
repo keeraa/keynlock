@@ -1,4 +1,5 @@
-import {bankZAt,canalWidth,freightCanal,northBank,southBank,toWorld,WATER_LEVEL} from './plan.js';
+import {bankZAt,canalMouth,canalWidth,freightCanal,northBank,southBank,toWorld,WATER_LEVEL} from './plan.js';
+import {mapHouseViewLayer} from './wall-visibility.js';
 
 const staticCategories=new Set(['buildings','scenery','lamps']);
 
@@ -19,6 +20,7 @@ export function createRiverVisibility(T){
     const [a,b]=canal[i-1],[c,d]=canal[i];
     water.push(box(Math.min(a,c),Math.max(a,c),Math.min(b,d),Math.max(b,d),canalWidth/2+1.2));
   }
+  for(const {bounds:[x0,x1,z0,z1]} of canalMouth)water.push(box(x0,x1,z0,z1,1.2));
   const matrix=new T.Matrix4(),point=new T.Vector3();
   let worldBounds=new WeakMap();
   let clipped=[],cachedCapture;
@@ -99,7 +101,7 @@ export function createRiverVisibility(T){
       scene.traverseVisible(mesh=>{
         // Buildings, trees and lamps have static world bounds. Keep bridges,
         // the animated boats and the shared terrain in the existing pass.
-        if(!mesh.isMesh||!staticCategories.has(mesh.userData.mapCategory))return;
+        if(!mesh.isMesh||mesh.layers.isEnabled(mapHouseViewLayer)||!staticCategories.has(mesh.userData.mapCategory))return;
         const bounds=boundsOf(mesh);
         const [x0,x1]=axis(bounds,0,target.width),[y0,y1]=axis(bounds,1,target.height);
         if(regions.some(r=>x0<=r.x1&&x1>=r.x0&&y0<=r.y1&&y1>=r.y0))return;

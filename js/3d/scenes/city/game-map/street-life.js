@@ -1,7 +1,7 @@
 import {pathLength,pointOnPath} from '../js/street/road-geometry.js';
 import {fadeMapSurface} from './horizon.js';
 import {seeded} from './plan.js';
-import {roundStreetPath,streetLifeRoutes} from './street-life-plan.js';
+import {roundStreetPath,streetLifeHeight,streetLifeRoutes} from './street-life-plan.js';
 import {createStreetCarts} from './street-carts.js';
 
 const coatsPalette=['#555b6d','#985d4b','#526e63','#79596e','#ad8250','#816c55','#697782'];
@@ -21,6 +21,7 @@ function journey(time,length,{travel,wait,cycle,offset}){
 export function createStreetLife(T,scene,surfaceHeight){
   const root=new T.Group();
   root.name='Жизнь города';
+  root.userData.reflectionMotion=true;
   scene.add(root);
   const coat=new T.CylinderGeometry(.174,.244,.82,6);
   const head=new T.IcosahedronGeometry(.128,0);
@@ -29,8 +30,9 @@ export function createStreetLife(T,scene,surfaceHeight){
   fadeMapSurface(T,material);
   const cartMaker=createStreetCarts(T,material,box);
   const color=new T.Color(),dummy=new T.Object3D(),random=seeded(82019);
-  const batches=streetLifeRoutes.map(({name,path:points,count,pace,wait,porter,cart},groupIndex)=>{
-    const path=roundStreetPath(points);
+  const batches=streetLifeRoutes.map(({name,path:points,count,pace,wait,porter,cart,bridge},groupIndex)=>{
+    const path=bridge?points:roundStreetPath(points);
+    const heightAt=(x,z)=>streetLifeHeight(surfaceHeight,bridge,x,z);
     const length=pathLength(path);
     const crowd=new T.Group();
     crowd.name=name;
@@ -48,7 +50,11 @@ export function createStreetLife(T,scene,surfaceHeight){
     const limbs=new T.InstancedMesh(box,material,count*4+residents.filter(p=>p.load).length);
     const meshes=[jackets,heads,limbs];
     const boxBounds=new T.Box3();
-    for(const [x,z] of path)boxBounds.expandByPoint(new T.Vector3(x,surfaceHeight(x,z)+.85,z));
+    for(const [x,z] of path)boxBounds.expandByPoint(new T.Vector3(x,heightAt(x,z)+.85,z));
+    if(bridge)for(const {center} of bridge.arches){
+      const x=bridge.ax+bridge.dx*center,z=bridge.az+bridge.dz*center;
+      boxBounds.expandByPoint(new T.Vector3(x,heightAt(x,z)+1.8,z));
+    }
     const bounds=boxBounds.getBoundingSphere(new T.Sphere());
     bounds.radius+=4;
     for(const mesh of meshes){
@@ -74,18 +80,18 @@ export function createStreetLife(T,scene,surfaceHeight){
         paint(limbs,person.crateIndex,i%2?'#b99060':'#987346');
       }
     }
-    return {path,length,residents,bounds,meshes,jackets,heads,limbs,cargo:cart?cartMaker.add(crowd,name):null};
+    return {path,length,heightAt,residents,bounds,meshes,jackets,heads,limbs,cargo:cart?cartMaker.add(crowd,name):null};
   });
 
   function update(time,frustum){
-    for(const {path,length,residents,bounds,meshes,jackets,heads,limbs,cargo} of batches){
+    for(const {path,length,heightAt,residents,bounds,meshes,jackets,heads,limbs,cargo} of batches){
       if(frustum&&!frustum.intersectsSphere(bounds))continue;
       for(const [i,person] of residents.entries()){
         const {distance,direction,turn,walking}=journey(time,length,person);
         const {x,z,tangent:[dx,dz]}=pointOnPath(path,distance);
         const edge=Math.min(distance,length-distance);
         const side=cargo?0:person.lane*direction*clamp01(edge/2);
-        const px=x-dz*side,pz=z+dx*side,base=surfaceHeight(px,pz);
+        const px=x-dz*side,pz=z+dx*side,base=heightAt(px,pz);
         const yaw=Math.atan2(dx,dz)+Math.PI*turn;
         const rightX=Math.cos(yaw),rightZ=-Math.sin(yaw),frontX=-rightZ,frontZ=rightX;
         const h=person.height,pace=walking?clamp01(edge/.52):0;

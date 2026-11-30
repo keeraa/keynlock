@@ -112,7 +112,7 @@ function paintedTexture(THREE, kind) {
   return tex;
 }
 
-export function createHouseModel(THREE, initialConfig, {detail='high',glass,partyWalls=false}={}) {
+export function createHouseModel(THREE, initialConfig, {detail='high',glass,partyWalls=false,taperTopFloor=false}={}) {
   if(!['high','medium','low','shell'].includes(detail))throw new Error(`Неизвестный уровень детализации дома: ${detail}`);
   const simplified=detail!=='high', minimal=detail==='low',shellOnly=detail==='shell';
   const group = new THREE.Group();
@@ -123,8 +123,25 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass,part
 
   const {box,cylinder,beam,triangle,roofSurface} = createHousePrimitives({THREE,mats,roofSurfaceUV});
   const {createRoof} = createRoofParts({mats,box,beam,triangle,roofSurface,gableRoofProfile});
-  const {addWindow,addDoor} = createOpenings({THREE,mats,box,cylinder,simplified,minimal});
+  const {addWindow,addWindowDetails,addDoor} = createOpenings({THREE,mats,box,cylinder,simplified,minimal});
   const {addCornice,addPlasterDamage,addBalcony,addEntranceSteps,addTimberFrame,addChimney} = createHouseDetails({THREE,mats,BASE,box,addDoor,minimal,random});
+
+  function mountWindows(root,c,layout,mount,side){
+    for(const win of side===0?layout.front:layout.sides){
+      const opening=new THREE.Group();
+      if(side===0)opening.position.set(win.x,win.y,c.depth/2-.065);
+      else opening.position.set(side*(c.width/2-.065),win.y,win.z);
+      opening.rotation.y=side*Math.PI/2;
+      root.add(opening);
+      mount(opening,win.width,c.windowStyle,c.shutters);
+    }
+  }
+
+  function createWindowDetails(side){
+    const config=group.userData.config,root=new THREE.Group();
+    mountWindows(root,config,windowLayout(config,{taperTopFloor}),addWindowDetails,side);
+    return root;
+  }
 
   function update(rawConfig) {
     const c=normalizeHouseConfig(rawConfig);
@@ -144,7 +161,7 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass,part
       return group.userData.metrics;
     }
     const dims=getHouseDimensions(c);
-    const layout=shellOnly?null:windowLayout(c);
+    const layout=shellOnly?null:windowLayout(c,{taperTopFloor});
     // Geometries belong to each generated house. Paint maps/materials are shared
     // across rebuilds so color and window adjustments avoid texture churn.
     disposeHouseGeometry(group);
@@ -165,19 +182,7 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass,part
         }
       }
       for(let floor=1;floor<c.floors;floor++)addCornice(group,c,BASE+floor*c.floorHeight,partyWalls);
-      for(const win of layout.front) {
-        const windowGroup=new THREE.Group();
-        windowGroup.position.set(win.x,win.y,c.depth/2-.065);
-        group.add(windowGroup);
-        addWindow(windowGroup,win.width,c.windowStyle,c.shutters);
-      }
-      for(const win of layout.sides)for(const side of [-1,1]) {
-        const windowGroup=new THREE.Group();
-        windowGroup.position.set(side*(c.width/2-.065),win.y,win.z);
-        windowGroup.rotation.y=side*Math.PI/2;
-        group.add(windowGroup);
-        addWindow(windowGroup,win.width,c.windowStyle,c.shutters);
-      }
+      for(const side of [0,-1,1])mountWindows(group,c,layout,addWindow,side);
       addDoor(group,c,BASE+.02,c.depth/2-.135);
       addEntranceSteps(group,c);
       addBalcony(group,c,layout);
@@ -211,5 +216,5 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass,part
   }
 
   update(initialConfig);
-  return {group,update,dispose,ready:resources.ready};
+  return {group,update,dispose,createWindowDetails,ready:resources.ready};
 }

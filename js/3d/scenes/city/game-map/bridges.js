@@ -28,6 +28,7 @@ export function bridgeLayout([from,to,width,waterway]){
 
 export function createCrossings(T,scene){
   const stone=new T.MeshLambertMaterial({color:'#b49d77',side:T.DoubleSide});
+  const masonry=new T.MeshLambertMaterial({color:stone.color,side:T.DoubleSide,vertexColors:true});
   const road=new T.MeshLambertMaterial({color:'#dbc59c'});
   const geometries=[];
   const group=new T.Group(),lamps=[];
@@ -57,7 +58,19 @@ export function createCrossings(T,scene){
     root.rotation.y=Math.atan2(-dz,dx);
     const shell=new T.ExtrudeGeometry(arch,{depth:width,bevelEnabled:false});
     shell.translate(0,0,-width/2);
-    const mesh=new T.Mesh(shell,stone);
+    const {position,normal}=shell.attributes;
+    const colors=new Float32Array(position.count*3);
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),y=position.getY(i);
+      const atOpening=arches.some(({center,radius})=>Math.abs(x-center)<=radius+.01);
+      // The vault keeps its shade even when the light comes from the far bank.
+      const vault=atOpening&&Math.abs(normal.getZ(i))<.2&&y<deckHeight(x)-.04;
+      const heightShade=smooth((y-base)/5);
+      const shade=vault?.55+.15*heightShade:.82+.18*heightShade;
+      colors.set([shade,shade,shade],i*3);
+    }
+    shell.setAttribute('color',new T.BufferAttribute(colors,3));
+    const mesh=new T.Mesh(shell,masonry);
     mesh.castShadow=mesh.receiveShadow=true;
     root.add(mesh);
     geometries.push(shell);
@@ -90,7 +103,7 @@ export function createCrossings(T,scene){
   return {lamps,deckMaterial:road,dispose(){
     scene.remove(group);
     for(const geometry of geometries)geometry.dispose();
-    stone.dispose();road.dispose();
+    stone.dispose();masonry.dispose();road.dispose();
   }};
 }
 

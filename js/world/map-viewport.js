@@ -21,19 +21,26 @@ const worldMapViewport=(()=>{
   const zoomIn=document.querySelector('#worldMapZoomIn');
   const resetButton=document.querySelector('#worldMapReset');
   const artworkAspect=Number(artwork.getAttribute('width'))/Number(artwork.getAttribute('height'));
-  const maxZoom=4;
+  const missionZoom=13;
+  const missionElevation=.36;
+  const maxZoom=()=>scene?missionZoom:4;
   const zoomStep=1.35;
   const pointers=new Map();
   const panDirections={KeyW:[0,1],KeyA:[1,0],KeyS:[0,-1],KeyD:[-1,0]};
   const panKeys=new Set();
-  let panFrame=0,panTime=0;
+  let panFrame=0,panTime=0,missionFrame=0;
   let viewWidth=0,viewHeight=0,width=0,height=0,left=0,top=0,zoom=1;
   let dragging=false,suppressClick=false,visible=false;
   let scene=null,loading=null,topDown=false,orbitMode=false;
+  let missionView=null;
+
+  function anchorPoint(node){
+    const x=Number(node.dataset.mapX),y=Number(node.dataset.mapY);
+    return scene?.project(x,y,node.dataset.mapKind)??{x,y};
+  }
 
   function projectAnchor(node){
-    const x=Number(node.dataset.mapX),y=Number(node.dataset.mapY);
-    const point=scene?.project(x,y,node.dataset.mapKind)??{x,y};
+    const point=anchorPoint(node);
     node.style.setProperty('--mx',`${point.x}%`);
     node.style.setProperty('--my',`${point.y}%`);
   }
@@ -117,7 +124,7 @@ const worldMapViewport=(()=>{
 
   const clamp=(n,minimum,maximum)=>Math.max(minimum,Math.min(maximum,n));
   function place(position,viewSize,contentSize){
-    const margin=scene?viewSize*.18:0;
+    const margin=scene?Math.max(viewSize*.18,contentSize*.085):0;
     if(contentSize>viewSize)return clamp(position,viewSize-contentSize-margin,margin);
     const center=(viewSize-contentSize)/2;
     return clamp(position,center-margin,center+margin);
@@ -131,16 +138,19 @@ const worldMapViewport=(()=>{
   }
 
   function layout(scale,u,v,x,y){
-    zoom=clamp(scale,1,maxZoom);
+    const ceiling=maxZoom();
+    zoom=clamp(scale,1,ceiling);
     const aspect=scene?.aspect??artworkAspect;
     width=Math.min(viewWidth,viewHeight*aspect)*zoom;
     height=width/aspect;
     canvas.style.width=`${width}px`;
     canvas.style.height=`${height}px`;
-    canvas.style.setProperty('--map-marker-size',`${clamp(width*.025,20,46)}px`);
+    const markerLimit=46-Math.max(0,zoom-4)*2.2;
+    canvas.style.setProperty('--map-marker-size',`${clamp(width*.025,20,markerLimit)}px`);
     viewport.classList.toggle('is-zoomed',zoom>1);
+    viewport.classList.toggle('is-close-up',zoom>=6);
     zoomOut.disabled=zoom===1;
-    zoomIn.disabled=zoom===maxZoom;
+    zoomIn.disabled=zoom===ceiling;
     position(x-u*width,y-v*height);
   }
 
@@ -149,6 +159,8 @@ const worldMapViewport=(()=>{
     visible=Boolean(nextWidth&&nextHeight);
     if(!visible){
       stopKeyboardPan();
+      stopMissionFocus();
+      missionView=null;
       scene?.setViewport(null);
       return false;
     }
@@ -165,6 +177,8 @@ const worldMapViewport=(()=>{
   function reset(){
     if(!measure())return;
     stopKeyboardPan();
+    stopMissionFocus();
+    missionView=null;
     setVisualPanel(false);
     loadScene();
     if(scene){
@@ -178,6 +192,7 @@ const worldMapViewport=(()=>{
   }
 
   function zoomAt(scale,x,y,nextX=x,nextY=y){
+    stopMissionFocus();
     layout(scale,(x-left)/width,(y-top)/height,nextX,nextY);
   }
 
@@ -186,6 +201,7 @@ const worldMapViewport=(()=>{
   }
 
   function changeView(change){
+    stopMissionFocus();
     const x=viewWidth/2,y=viewHeight/2;
     const center=scene.groundAt((x-left)/width,(y-top)/height);
     change();
@@ -210,6 +226,76 @@ const worldMapViewport=(()=>{
     const x=bounds.left<area.left?area.left-bounds.left+8:bounds.right>area.right?area.right-bounds.right-8:0;
     const y=bounds.top<area.top?area.top-bounds.top+8:bounds.bottom>area.bottom?area.bottom-bounds.bottom-8:0;
     if(x||y)position(left+x,top+y);
+  }
+
+  function stopMissionFocus(){
+    cancelAnimationFrame(missionFrame);
+    missionFrame=0;
+  }
+
+  function rememberMissionView(){
+    if(missionView||!measure())return;
+    missionView={zoom,u:(viewWidth/2-left)/width,v:(viewHeight/2-top)/height,angle:scene?.getOrientation()};
+  }
+
+  function moveMissionView(targetZoom,targetAngle,anchor,yFraction=.5){
+    stopMissionFocus();
+    if(!measure())return;
+    stopKeyboardPan();
+    const u=(viewWidth*.5-left)/width,v=(viewHeight*yFraction-top)/height;
+    const fromZoom=zoom,started=performance.now();
+    const fromAngle=scene?.getOrientation(),overhead=Math.PI/2-.00001;
+    function placeMission(progress){
+      if(fromAngle&&targetAngle){
+        const oldPitch=fromAngle.topDown?overhead:fromAngle.elevation;
+        const pitch=targetAngle.topDown?overhead:targetAngle.elevation;
+        const yaw=targetAngle.yaw-fromAngle.yaw;
+        const angle=progress===1?targetAngle:{
+          yaw:fromAngle.yaw+Math.atan2(Math.sin(yaw),Math.cos(yaw))*progress,
+          elevation:oldPitch+(pitch-oldPitch)*progress,topDown:false,
+        };
+        scene.setOrientation(angle);
+        if(topDown!==angle.topDown){
+          topDown=angle.topDown;
+          topDownButton.setAttribute('aria-pressed',String(topDown));
+          setOrbitMode(orbitMode);
+        }
+        refreshAnchors();
+      }
+      const target=anchor();
+      layout(progress===1?targetZoom:fromZoom*(targetZoom/fromZoom)**progress,
+        u+(target.u-u)*progress,v+(target.v-v)*progress,viewWidth*.5,viewHeight*yFraction);
+    }
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+      placeMission(1);
+      return;
+    }
+    function fly(time){
+      missionFrame=0;
+      if(screen.hidden)return;
+      const t=clamp((time-started)/480,0,1);
+      placeMission(t*t*(3-2*t));
+      if(t<1)missionFrame=requestAnimationFrame(fly);
+    }
+    missionFrame=requestAnimationFrame(fly);
+  }
+
+  function focusMission(node){
+    if(!node)return;
+    const angle=scene?.getOrientation();
+    const targetAngle=angle&&{...angle,elevation:Math.min(angle.elevation,missionElevation),topDown:false};
+    // Keep the marker above center so the facade and street fit under it.
+    moveMissionView(maxZoom(),targetAngle,()=>{
+      const {x,y}=anchorPoint(node);
+      return {u:x/100,v:y/100};
+    },scene ? .38 : .5);
+  }
+
+  function restoreMissionView(){
+    const previous=missionView;
+    missionView=null;
+    if(previous)moveMissionView(previous.zoom,previous.angle,()=>previous);
+    else stopMissionFocus();
   }
 
   viewport.addEventListener('wheel',event=>{
@@ -253,6 +339,7 @@ const worldMapViewport=(()=>{
   });
 
   function startDrag(){
+    stopMissionFocus();
     dragging=true;
     suppressClick=true;
     viewport.classList.add('is-panning');
@@ -340,6 +427,7 @@ const worldMapViewport=(()=>{
     event.preventDefault();
     // A key held while leaving the map must be released before it can pan again.
     if(event.repeat)return;
+    stopMissionFocus();
     panKeys.add(event.code);
     if(!panFrame){
       const now=performance.now();
@@ -362,10 +450,13 @@ const worldMapViewport=(()=>{
     }else if(event.key==='+'||event.key==='=')zoomFromCenter(zoom*zoomStep);
     else if(event.key==='-')zoomFromCenter(zoom/zoomStep);
     else if(event.key==='0')reset();
-    else if(pans[event.key]&&(zoom>1||scene))position(left+pans[event.key][0],top+pans[event.key][1]);
+    else if(pans[event.key]&&(zoom>1||scene)){
+      stopMissionFocus();
+      position(left+pans[event.key][0],top+pans[event.key][1]);
+    }
     else return;
     event.preventDefault();
   });
   new ResizeObserver(measure).observe(viewport);
-  return {reset,reveal,placeAnchor,focus:()=>viewport.focus({preventScroll:true})};
+  return {reset,rememberMissionView,focusMission,restoreMissionView,placeAnchor,focus:()=>viewport.focus({preventScroll:true})};
 })();

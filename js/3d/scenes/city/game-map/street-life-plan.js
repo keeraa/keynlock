@@ -1,4 +1,5 @@
-import {bankZAt,northBank,toWorld} from './plan.js';
+import {bankZAt,bridges,northBank,toWorld} from './plan.js';
+import {bridgeLayout} from './bridges.js';
 import {bridgeMarketStreet,harborServiceRoads,mainStreets,palaceWalk,squares} from './places.js';
 import {pointOnPath} from '../js/street/road-geometry.js';
 
@@ -16,7 +17,7 @@ export const streetLifeRoutes=[
     ...bridgeMarketStreet.path],count:12,pace:1.38,wait:3.8},
   {name:'Театр',path:[[tx-21,tz-2],[tx-8,tz+5],[tx+4,tz+4],[tx+21,tz-3]],count:7,pace:1.19,wait:4.7},
   {name:'Логово',path:[...square('lair').path,[-274,-124.7]],count:5,pace:1.18,wait:3},
-  {name:'Дворцовая аллея',path:[...palaceWalk.path,square('palace').center],count:7,pace:1.26,wait:4.3},
+  {name:'Дворцовая аллея',path:palaceWalk.path,count:7,pace:1.26,wait:4.3},
   {name:'Галерея',path:square('gallery').path,count:5,pace:1.23,wait:4},
   {name:'Музей',path:square('museum').path,count:4,pace:1.26,wait:3.4},
   {name:'Фабричная улица',path:[...square('factory').path,[329,5.6],[342,30]],count:6,pace:1.38,wait:2.5},
@@ -26,20 +27,35 @@ export const streetLifeRoutes=[
     count:1,pace:1.04,wait:5,cart:true},
   {name:'Тележка у склада',path:[[warehouseStart.x,warehouseStart.z],...warehouseRoad.slice(1)],
     count:1,pace:1.08,wait:4,cart:true},
+  ...bridges.map((entry,index)=>{
+    const bridge=bridgeLayout(entry);
+    const {ax,az,dx,dz,length}=bridge;
+    const path=[-4,0,length,length+4].map(distance=>[ax+dx*distance,az+dz*distance]);
+    return {name:`Мост ${index+1}`,path,bridge,count:entry[3]==='river'?10:6,pace:1.32,wait:2.6};
+  }),
 ];
 
-export function roundStreetPath(path){
-  const steps=[path[0]];
-  for(let i=1;i<path.length-1;i++){
-    const a=path[i-1],b=path[i],c=path[i+1];
+export function streetLifeHeight(surfaceHeight,bridge,x,z){
+  if(bridge){
+    const distance=(x-bridge.ax)*bridge.dx+(z-bridge.az)*bridge.dz;
+    if(distance>=-1e-6&&distance<=bridge.length+1e-6)return bridge.deckHeight(distance)+.025;
+  }
+  return surfaceHeight(x,z);
+}
+
+export function roundStreetPath(path,{cornerCut=.92,closed=false}={}){
+  const first=closed?0:1,last=closed?path.length:path.length-1;
+  const steps=closed?[]:[path[0]];
+  for(let i=first;i<last;i++){
+    const a=path.at(i-1),b=path[i],c=path[(i+1)%path.length];
     const toward=(end)=>{
       const distance=Math.hypot(end[0]-b[0],end[1]-b[1]);
-      const t=Math.min(.32,.92/(distance||1));
+      const t=Math.min(.32,cornerCut/(distance||1));
       return b.map((value,j)=>value+(end[j]-value)*t);
     };
     const before=toward(a),after=toward(c);
     steps.push(before,b.map((value,j)=>(before[j]+2*value+after[j])*.25),after);
   }
-  steps.push(path.at(-1));
+  steps.push(closed?steps[0]:path.at(-1));
   return steps;
 }

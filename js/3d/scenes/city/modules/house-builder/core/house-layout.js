@@ -2,7 +2,7 @@ import { normalizeHouseConfig } from './house-config.js';
 
 // Reuse the same facade bays on every floor. The entrance and upper balcony
 // replace the central bay instead of squeezing adjacent windows sideways.
-export function windowLayout(config) {
+export function windowLayout(config,{taperTopFloor=false}={}) {
   const c = normalizeHouseConfig(config);
   const front = [];
   const sides = [];
@@ -22,8 +22,10 @@ export function windowLayout(config) {
   for (let floor = 0; floor < c.floors; floor++) {
     const y = base + floor * c.floorHeight + 1.36;
     const centralOpening = floor === 0 || (floor === 1 && c.balcony);
+    const tapered=taperTopFloor&&c.floors>2&&floor===c.floors-1;
     for (let i=0; i<positions.length; i++) {
-      if (i === half && (centralOpening || c.frontWindows % 2 === 0)) continue;
+      if (i === half && (centralOpening || c.frontWindows % 2 === 0 || (tapered&&c.frontWindows>1))) continue;
+      if(tapered&&c.frontWindows===4&&(i===0||i===positions.length-1))continue;
       front.push({x:positions[i],y,floor,width:windowWidth});
     }
     for (let index = 0; index < c.sideWindows; index++) {

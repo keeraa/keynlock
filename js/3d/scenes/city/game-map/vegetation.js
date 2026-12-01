@@ -5,6 +5,7 @@ import {cropFields} from './fields.js';
 import {mainStreets} from './places.js';
 import {isDryLand,rail,seeded,tileKey,toWorld} from './plan.js';
 import {mapTerrainLayer} from './terrain.js';
+import {createScreenLod} from './screen-lod.js';
 
 const bushAsset=new URL('../vendor/sikisi/model/qnature-bush-common/Bush_Common.gltf',import.meta.url);
 const palette=['#7d9260','#85966b','#96a473','#6d855b'];
@@ -38,7 +39,7 @@ function planPlantings(fabric){
   return bushes;
 }
 
-export function createMapVegetation(T,scene,fabric,surfaceHeight,invalidate){
+export function createMapVegetation(T,scene,fabric,surfaceHeight,invalidate,cityLife){
   const bushes=planPlantings(fabric);
   const root=new T.Group();
   root.name='Кусты';
@@ -46,9 +47,10 @@ export function createMapVegetation(T,scene,fabric,surfaceHeight,invalidate){
   const overview=new T.Group(),detail=new T.Group();
   detail.visible=false;
   root.add(overview,detail);
-  let assets,disposed=false;
+  let assets,lod,pixelsPerUnit=0,disposed=false;
+  const near=[],far=[];
 
-  new GLTFLoader().loadAsync(bushAsset.href).then(({scene:model})=>{
+  Promise.all([new GLTFLoader().loadAsync(bushAsset.href),cityLife]).then(([{scene:model},library])=>{
     const source=model.children[0];
     const {geometry,material:original}=source;
     const map=original.map;
@@ -57,21 +59,26 @@ export function createMapVegetation(T,scene,fabric,surfaceHeight,invalidate){
     geometry.computeBoundingBox();
     const bounds=geometry.boundingBox,center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
     geometry.translate(-center.x,-bounds.min.y,-center.z);
-    const material=new T.MeshLambertMaterial({map,side:original.side,
-      alphaTest:original.alphaTest,vertexColors:geometry.hasAttribute('color')});
-    fadeMapSurface(T,material);
-    const applyHorizon=material.onBeforeCompile;
-    material.customProgramCacheKey=()=> 'city-map-vegetation';
-    material.onBeforeCompile=shader=>{
-      applyHorizon(shader);
-      // Preserve the painted silhouette and tint the leaves with the city's palette.
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-        vec4 leaves=texture2D(map,vMapUv);
-        diffuseColor.rgb*=.78+.22*max(max(leaves.r,leaves.g),leaves.b);
-        diffuseColor.a*=leaves.a;
-      `);
-    };
-    assets={geometry,material,map};
+    function leafMaterial(texture){
+      const material=new T.MeshLambertMaterial({map:texture,side:original.side,
+        alphaTest:original.alphaTest,vertexColors:geometry.hasAttribute('color')&&texture===map});
+      fadeMapSurface(T,material);
+      const applyHorizon=material.onBeforeCompile;
+      material.customProgramCacheKey=()=> 'city-map-vegetation';
+      material.onBeforeCompile=shader=>{
+        applyHorizon(shader);
+        // Preserve the painted silhouette and tint the leaves with the city's palette.
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+          vec4 leaves=texture2D(map,vMapUv);
+          diffuseColor.rgb*=.78+.22*max(max(leaves.r,leaves.g),leaves.b);
+          diffuseColor.a*=leaves.a;
+        `);
+      };
+      return material;
+    }
+    const material=leafMaterial(map),baked=library?.surface('bush');
+    const bakedMaterial=baked&&leafMaterial(baked.material.map);
+    assets={geometry,material,map,bakedMaterial};
     const dummy=new T.Object3D(),color=new T.Color();
     function batch(parent,plants){
       const mesh=new T.InstancedMesh(geometry,material,plants.length);
@@ -89,6 +96,18 @@ export function createMapVegetation(T,scene,fabric,surfaceHeight,invalidate){
       }
       mesh.computeBoundingSphere();
       parent.add(mesh);
+      near.push(mesh);
+      if(baked){
+        const lighter=new T.InstancedMesh(baked.mesh.geometry,bakedMaterial,plants.length);
+        lighter.name='Куст BakeDown';
+        lighter.layers.set(mapTerrainLayer);
+        lighter.receiveShadow=true;
+        lighter.instanceMatrix=mesh.instanceMatrix;
+        lighter.instanceColor=mesh.instanceColor;
+        lighter.boundingSphere=mesh.boundingSphere;
+        parent.add(lighter);
+        far.push(lighter);
+      }
     }
     const tiles=new Map();
     for(const plant of bushes){
@@ -98,16 +117,19 @@ export function createMapVegetation(T,scene,fabric,surfaceHeight,invalidate){
     }
     batch(overview,bushes);
     for(const tile of tiles.values())batch(detail,tile);
+    if(far.length)lod=createScreenLod(near,far,4.5,10,14,pixelsPerUnit);
     invalidate();
   }).catch(error=>console.warn('City vegetation could not load:',error));
   return {
+    setView(pixels){pixelsPerUnit=pixels;lod?.setView(pixels);},
+    updateLod:dt=>lod?.update(dt),
     setSpatial(value){overview.visible=!value;detail.visible=value;},
     dispose(){
       disposed=true;
       root.removeFromParent();
       if(assets){
         for(const mesh of [...overview.children,...detail.children])mesh.dispose();
-        assets.geometry.dispose();assets.map.dispose();assets.material.dispose();
+        assets.geometry.dispose();assets.map.dispose();assets.material.dispose();assets.bakedMaterial?.dispose();
       }
     },
   };

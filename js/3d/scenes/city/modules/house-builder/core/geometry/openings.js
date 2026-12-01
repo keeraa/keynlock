@@ -33,8 +33,17 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
 
   // All window layers use the same spring and elliptical crown; this prevents
   // the surround, glass and mullions from drifting apart as width changes.
-  function windowPanel(parent,{width,bottom,spring,rise,z,material,arched,segments=12}) {
+  function windowPanel(parent,{width,bottom,spring,rise,z,material,arched,segments=12,flat=false}) {
     if(!arched){
+      if(flat){
+        const height=spring-bottom;
+        const geometry=new THREE.PlaneGeometry(width,height);
+        if(material===mats.glass)setGlassUV(geometry,width,-height/2,height/2,parent);
+        const pane=new THREE.Mesh(geometry,material);
+        pane.position.set(0,(spring+bottom)/2,z+.0125);
+        parent.add(pane);
+        return pane;
+      }
       return material===mats.glass?
         glassBox(parent,[width,spring-bottom,.025],[0,(spring+bottom)/2,z]):
         box(parent,[width,spring-bottom,.025],[0,(spring+bottom)/2,z],material,{cast:false});
@@ -217,7 +226,7 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
     if(shutters)addWindowShutters(parent,width,style,h,h/2-.025,width*.35,true);
   }
 
-  function addWindow(parent, width, style, shutters) {
+  function addWindow(parent, width, style, shutters, far=false) {
     const h=1.33;
     const arched=style==='arched';
     const spring=h/2-.025, rise=width*.35;
@@ -225,10 +234,12 @@ export function createOpenings({THREE,mats,box,cylinder,simplified,minimal}) {
     parent.userData.windowWidth=width;
     if(simplified) {
       // A lighter profile for medium/low LOD without changing the outline.
+      const segments=far?4:8;
       windowPanel(parent,{width:width+.16,bottom:-h/2-.065,spring,rise:rise+.06,z:.025,
-        material:mats.stoneBand,arched,segments:8});
+        material:mats.stoneBand,arched,segments,flat:far});
       windowPanel(parent,{width:width-.065,bottom:-h/2+.045,spring:spring-.02,
-        rise:Math.max(.08,rise-.035),z:.07,material:mats.glass,arched,segments:8});
+        rise:Math.max(.08,rise-.035),z:.07,material:mats.glass,arched,segments,flat:far});
+      if(far)return;
       if(minimal){
         const grille=new THREE.Mesh(new THREE.PlaneGeometry(.043,
           arched?h+rise-.10:h-.08),mats.wood);

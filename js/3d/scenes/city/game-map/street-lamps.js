@@ -3,6 +3,7 @@ import {DISTRICT_PROFILES} from '../js/street/district-profiles.js';
 import {districts,isDryLand,rail,railSiding,tileKey,toWorld} from './plan.js';
 import {fadeMapSurface} from './horizon.js';
 import {mainStreets} from './places.js';
+import {createScreenLod} from './screen-lod.js';
 
 const areas=districts.map(([id,u,v])=>({id,center:toWorld([u,v])}));
 const tracks=[rail,railSiding].map(path=>path.map(toWorld));
@@ -50,15 +51,18 @@ export function planStreetLamps(streets,occupied,courts,bridges){
   return lamps;
 }
 
-export function createStreetLamps(T,scene,lamps,groundHeight){
+export function createStreetLamps(T,scene,lamps,groundHeight,bakedCityObjects,invalidate){
   const iron=new T.MeshStandardMaterial({color:'#626554',roughness:.82,metalness:.08});
   const amber=new T.MeshStandardMaterial({color:'#bfad86',roughness:.55,emissive:'#ffd891',emissiveIntensity:.045});
   const stone=new T.MeshLambertMaterial({color:'#9c9079'});
   const bronze=new T.MeshLambertMaterial({color:'#82765e'});
-  for(const material of [iron,amber,stone,bronze])fadeMapSurface(T,material);
+  fadeMapSurface(T,amber);
   const geos={
     base:new T.CylinderGeometry(.32,.53,.36,6),
     post:new T.CylinderGeometry(.123,.19,1,7),
+    // The base and lamp head hide the ends at this scale. Keep the height,
+    // thickness and original shade, simplifying just the shaft.
+    farPost:new T.CylinderGeometry(.123,.19,1,4,1,true),
     arm:new T.BoxGeometry(1,.13,.14),
     pane:new T.CylinderGeometry(.32,.23,1,4),
     lid:new T.ConeGeometry(.47,.40,4),
@@ -73,6 +77,8 @@ export function createStreetLamps(T,scene,lamps,groundHeight){
   group.name='Уличные фонари';
   group.add(overview,detail);
   detail.visible=false;
+  let pixelsPerUnit=0,disposed=false,lod;
+  let materialCopies=[];
   function place(mesh,i,x,y,z,yaw,sy=1){
     dummy.position.set(x,y,z);
     dummy.rotation.y=yaw;
@@ -80,13 +86,36 @@ export function createStreetLamps(T,scene,lamps,groundHeight){
     dummy.updateMatrix();
     mesh.setMatrixAt(i,dummy.matrix);
   }
-  function addBatches(tile,root){
+  function addBatches(tile,root,near,far,materials,baked){
     const count=tile.length,arms=tile.filter(lamp=>lamp.style==='industrial').length;
-    const base=new T.InstancedMesh(geos.base,stone,count);
-    const post=new T.InstancedMesh(geos.post,iron,count);
+    const base=new T.InstancedMesh(geos.base,materials.stone,count);
+    const post=new T.InstancedMesh(geos.post,materials.iron,count);
     const pane=new T.InstancedMesh(geos.pane,amber,count);
-    const lid=new T.InstancedMesh(geos.lid,bronze,count);
-    const arm=arms?new T.InstancedMesh(geos.arm,iron,arms):null;
+    const lid=new T.InstancedMesh(geos.lid,materials.bronze,count);
+    const arm=arms?new T.InstancedMesh(geos.arm,materials.iron,arms):null;
+    const distant=[];
+    if(baked){
+      const styles=new Map();
+      for(const lamp of tile){
+        const style=baked.has(lamp.style)?lamp.style:'plain';
+        if(!styles.has(style))styles.set(style,[]);
+        styles.get(style).push(lamp);
+      }
+      for(const [style,items] of styles){
+        const mesh=new T.InstancedMesh(baked.get(style).mesh.geometry,materials.baked,items.length);
+        mesh.name='Фонари BakeDown';
+        for(const [i,{x,z,yaw,level}] of items.entries())place(mesh,i,x,level??groundHeight(x,z),z,yaw);
+        distant.push(mesh);
+      }
+      near.push(base,post,lid);
+      if(arm)near.push(arm);
+    }else{
+      const distantPost=new T.InstancedMesh(geos.farPost,materials.farPost,count);
+      distantPost.instanceMatrix=post.instanceMatrix;
+      distant.push(distantPost);
+      near.push(post);
+    }
+    far.push(...distant);
     let armIndex=0;
     for(const [i,{x,z,yaw,style,level}] of tile.entries()){
       const y=level??groundHeight(x,z);
@@ -102,7 +131,7 @@ export function createStreetLamps(T,scene,lamps,groundHeight){
       place(pane,i,headX,y+height+.21,headZ,yaw,.62);
       place(lid,i,headX,y+height+.62,headZ,yaw);
     }
-    for(const mesh of [base,post,pane,lid,arm]){
+    for(const mesh of [base,post,pane,lid,arm,...distant]){
       if(!mesh)continue;
       mesh.computeBoundingSphere();
       mesh.userData.mapCategory='lamps';
@@ -111,13 +140,42 @@ export function createStreetLamps(T,scene,lamps,groundHeight){
       root.add(mesh);
     }
   }
-  addBatches(lamps,overview);
-  for(const tile of tiles.values())addBatches(tile,detail);
+  function clearBatches(){
+    for(const root of [overview,detail]){
+      for(const mesh of root.children)mesh.dispose();
+      root.clear();
+    }
+    for(const material of materialCopies)material.dispose();
+  }
+  function build(baked){
+    clearBatches();
+    const near=[],far=[];
+    const materials={iron:iron.clone(),stone:stone.clone(),bronze:bronze.clone()};
+    if(baked)materials.baked=baked.get('plain').material.clone();
+    else materials.farPost=iron.clone();
+    materialCopies=Object.values(materials);
+    for(const material of materialCopies)fadeMapSurface(T,material);
+    addBatches(lamps,overview,near,far,materials,baked);
+    for(const tile of tiles.values())addBatches(tile,detail,near,far,materials,baked);
+    lod=createScreenLod(near,far,5.2,baked?14:11,baked?19:17,pixelsPerUnit);
+  }
+  build(null);
   scene.add(group);
+  bakedCityObjects?.then(library=>{
+    if(disposed||!library)return;
+    const styles=['plain','ornate','industrial'];
+    const baked=new Map(styles.map(style=>[style,library.surface('lamp-'+style)]));
+    if(styles.some(style=>!baked.get(style)))return;
+    build(baked);
+    invalidate();
+  });
   return {setSpatial(enabled){overview.visible=!enabled;detail.visible=enabled;},
+    setLodView(pixels){pixelsPerUnit=pixels;lod.setView(pixels);},
+    updateLod(dt){return lod.update(dt);},
     setNight(value){amber.emissiveIntensity=value?1.4:.045;},dispose(){
+    disposed=true;
     group.removeFromParent();
-    for(const mesh of [...overview.children,...detail.children])mesh.dispose();
+    clearBatches();
     for(const geometry of Object.values(geos))geometry.dispose();
     iron.dispose();amber.dispose();stone.dispose();bronze.dispose();
   }};

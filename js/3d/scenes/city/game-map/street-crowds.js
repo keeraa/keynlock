@@ -33,7 +33,7 @@ function walkerGeometry(T,overview=false){
   return geometry;
 }
 
-export function createStreetCrowds(T,scene,surfaceHeight,streets){
+export function createStreetCrowds(T,scene,surfaceHeight,streets,cityLife,invalidate){
   const root=new T.Group();
   root.name='Жители на улицах';
   scene.add(root);
@@ -74,10 +74,12 @@ export function createStreetCrowds(T,scene,surfaceHeight,streets){
   const poses=new Float32Array(population*16),steps=new Float32Array(population),colors=new Float32Array(population*3);
   const detail=new T.Group();
   detail.name='Участки улиц';
-  let offset=0,close=false;
+  let offset=0,close=false,disposed=false;
+
   function residentMesh(base,start,count){
     const geometry=new T.BufferGeometry();
     for(const [name,attribute] of Object.entries(base.attributes))geometry.setAttribute(name,attribute);
+    geometry.setIndex(base.index);
     const end=start+count;
     const stride=new T.InstancedBufferAttribute(steps.subarray(start,end),1).setUsage(T.DynamicDrawUsage);
     geometry.setAttribute('stride',stride);
@@ -117,6 +119,31 @@ export function createStreetCrowds(T,scene,surfaceHeight,streets){
     mesh.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
     detail.add(mesh);
     return {mesh,walkers,stride};
+  });
+
+  cityLife?.then(library=>{
+    if(disposed)return;
+    const surface=library?.surface('resident');
+    if(!surface)return;
+    const bakedGeometry=surface.mesh.geometry.clone();
+    const position=bakedGeometry.attributes.position;
+    const colors=new Float32Array(position.count*3),bend=new Float32Array(position.count),skin=new Float32Array(position.count);
+    // The distant mesh retains the shader's stride and per-person coat tint.
+    for(let i=0;i<position.count;i++){
+      const y=position.getY(i);
+      if(y<.43)bend[i]=Math.sign(position.getX(i));
+      if(y>1.25)skin[i]=1;
+      colors.fill(bend[i]===0?1:.53,i*3,i*3+3);
+    }
+    const stride=overview.mesh.geometry.attributes.stride;
+    overview.mesh.geometry.dispose();
+    const geometry=overview.mesh.geometry=bakedGeometry;
+    geometry.setAttribute('stride',stride);
+    geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+    geometry.setAttribute('legBend',new T.BufferAttribute(bend,1));
+    geometry.setAttribute('headTint',new T.BufferAttribute(skin,1));
+    overview.mesh.name='Жители BakeDown';
+    invalidate();
   });
 
   function update(time,frustum){
@@ -163,6 +190,7 @@ export function createStreetCrowds(T,scene,surfaceHeight,streets){
     detail.visible=close;
     overview.mesh.visible=!close;
   },dispose(){
+    disposed=true;
     root.removeFromParent();
     for(const {mesh} of batches){
       mesh.dispose();

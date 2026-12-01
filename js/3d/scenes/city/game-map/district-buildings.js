@@ -11,6 +11,8 @@ import {worldRoofUvScale} from './roof-uv.js';
 import {fitEntranceStairs} from './house-entrances.js';
 import {createHouseFacadeLod} from './house-facade-lod.js';
 import {createWallVisibility} from './wall-visibility.js';
+import {createScreenLod} from './screen-lod.js';
+import {houseBakeSignature,loadBakedHouses} from './baked-houses.js';
 
 // House silhouettes have to read from the full-city view as well as up close.
 const types={
@@ -63,25 +65,41 @@ export const lotSizes={
   port:{width:[12,19],depth:[9,14],gap:1.5},
 };
 
-export function createDistrictArchitecture(T,scene,invalidate,terrainHeight,placeStair){
+export function createDistrictArchitecture(T,scene,invalidate,terrainHeight,placeStair,bakedCityObjects){
   const models=new Map(),tiles=new Map(),pending=new Map(),picks=seeded(20619);
-  const repeatingRoofs=new Map();
+  const repeatingRoofs=new Map(),windowBatches=new Map();
+  const lods=[],placements=[],bakedBatches=new Map();
+  let pixelsPerUnit=0,spatial=false,baked=null;
   const smokeSources=[];
   const facades=createHouseFacadeLod(T,scene);
   const size=new T.Vector3(),center=new T.Vector3(),pose=new T.Object3D();
   let disposed=false;
 
-  function template(id,definition,detail='low',partyWalls=false,taperTopFloor=false){
+  function template(id,definition,detail='low',partyWalls=false,taperTopFloor=false,distantWindows=false){
     if(!models.has(id)){
       const model=createBuildingModel(T,definition,{detail,partyWalls,taperTopFloor});
       model.group.updateMatrixWorld(true);
-      const surfaces=visibleHouseSurfaces(T,model.group);
+      let surfaces=visibleHouseSurfaces(T,model.group);
+      let windows=null;
+      if(distantWindows){
+        const isWindow=({mesh})=>Boolean(mesh.parent?.userData.windowStyle);
+        const near=surfaces.filter(isWindow);
+        surfaces=surfaces.filter(surface=>!isWindow(surface));
+        const distant=model.createDistantWindows();
+        model.group.add(distant);
+        distant.updateMatrixWorld(true);
+        const far=visibleHouseSurfaces(T,model.group).filter(({mesh})=>mesh.parent?.parent===distant);
+        distant.removeFromParent();
+        windows={near,far,distant};
+      }
       const steps=surfaces.filter(({mesh})=>mesh.userData.entranceStep!==undefined);
       const entrance=steps.length?{
         face:model.group.userData.config.depth/2,
         bounds:steps.reduce((bounds,{mesh})=>bounds.union(new T.Box3().setFromObject(mesh)),new T.Box3()),
       }:null;
-      models.set(id,{model,entrance,
+      const config=model.group.userData.config;
+      const signature=config&&houseBakeSignature(config,partyWalls,taperTopFloor);
+      models.set(id,{model,entrance,windows,id,signature,
         surfaces:entrance?surfaces.filter(({mesh})=>mesh.userData.entranceStep===undefined):surfaces,
         bounds:new T.Box3().setFromObject(model.group)});
     }
@@ -108,11 +126,31 @@ export function createDistrictArchitecture(T,scene,invalidate,terrainHeight,plac
         placeStair(step);
       }
     }
-    records.set(records.size,{tile:tileKey(x,z,192),overviewSurfaces:entry.surfaces.map(surface=>{
+    const tile=tileKey(x,z,192);
+    function placeSurface(surface){
       const matrixWorld=new T.Matrix4().multiplyMatrices(pose.matrix,surface.mesh.matrixWorld);
       const uvScale=surface.mesh.userData.roofSurface?worldRoofUvScale(T,surface.mesh,matrixWorld):null;
       return {...surface,matrixWorld,uvScale};
-    })});
+    }
+    const body={tile,overviewSurfaces:entry.surfaces.map(placeSurface)};
+    const bodyIndex=records.size;
+    records.set(bodyIndex,body);
+    let windowPlacement;
+    if(entry.windows){
+      // A conservative window span in world units, rounded up to share
+      // material batches. In an orthographic view it scales with CSS zoom.
+      const span=Math.ceil(3.8*Math.max(pose.scale.x,pose.scale.y,pose.scale.z))/2;
+      const bucket=key+':'+span;
+      if(!windowBatches.has(bucket))windowBatches.set(bucket,{key,span,near:new Map(),far:new Map()});
+      const windows=windowBatches.get(bucket),windowIndex=windows.near.size;
+      const near={tile,overviewSurfaces:entry.windows.near.map(placeSurface)};
+      windows.near.set(windowIndex,near);
+      windows.far.set(windowIndex,{tile,overviewSurfaces:entry.windows.far.map(placeSurface)});
+      windowPlacement={windows,windowIndex,near};
+    }
+    // Group similar house sizes so the screen-space switch can share draws.
+    const span=Math.ceil(Math.max(w,d,height)/6)*6;
+    placements.push({entry,key,span,body,bodyIndex,windowPlacement,matrix:pose.matrix.clone()});
     return level+height-.24;
   }
 
@@ -136,7 +174,7 @@ export function createDistrictArchitecture(T,scene,invalidate,terrainHeight,plac
         ...(outskirts?{frontWindows:2,sideWindows:0,balcony:false}:{}),
         ...(partyWalls?{roofType:'gable',floors:Math.max(2,style[index].floors),chimney:true}:{}),
       };
-      entry=template(id,{type:'house',config},'low',partyWalls,index%2===0);
+      entry=template(id,{type:'house',config},'low',partyWalls,index%2===0,true);
       entry.height=getHouseDimensions(config).totalHeight*(district==='industrial'?1.12:1);
       if(district==='industrial'&&!outskirts)entry.chimney=houseChimneyOutlet(config);
     }
@@ -153,50 +191,116 @@ export function createDistrictArchitecture(T,scene,invalidate,terrainHeight,plac
     return roof;
   }
 
-  function build(){
-    // Material batches retain a spatial bound for the main and reflected views.
-    for(const [key,records] of pending){
-      let batches=tiles.get(key);
-      if(!batches){
-        // The first frame uses the painted base colors. Sampling a pending map
-        // would cover them with WebGL's black empty texture.
-        const walls=createWallVisibility(T);
-        const batch=createOverviewHouses(T,{spatial:true,requireLoadedTextures:true,onBatch:walls.addBatch,mapForSurface({material,uvScale}){
-          const source=material.map;
-          if(!uvScale||!source?.image)return source;
-          if(!repeatingRoofs.has(source)){
-            const tiled=source.clone();
-            tiled.wrapS=tiled.wrapT=T.RepeatWrapping;
-            tiled.repeat.set(1,1);
-            tiled.needsUpdate=true;
-            repeatingRoofs.set(source,tiled);
-          }
-          return repeatingRoofs.get(source);
-        }});
-        batches={...batch,walls};
-        batches.group.name='Здания '+key;
-        batches.group.userData.mapCategory='buildings';
-        scene.add(batches.group);
-        tiles.set(key,batches);
+  function makeBatch(key,records){
+    const walls=createWallVisibility(T);
+    const batch=createOverviewHouses(T,{spatial:true,requireLoadedTextures:true,onBatch:walls.addBatch,mapForSurface({material,uvScale}){
+      const source=material.map;
+      if(!uvScale||!source?.image)return source;
+      if(!repeatingRoofs.has(source)){
+        const tiled=source.clone();
+        tiled.wrapS=tiled.wrapT=T.RepeatWrapping;
+        tiled.repeat.set(1,1);
+        tiled.needsUpdate=true;
+        repeatingRoofs.set(source,tiled);
       }
-      batches.walls.clear();
-      batches.rebuild(records,null);
-      const materials=new Set();
-      batches.group.traverse(mesh=>{
-        if(!mesh.isMesh)return;
-        mesh.userData.mapCategory='buildings';
-        materials.add(mesh.material);
-      });
-      if(key==='edge')for(const material of materials)fadeMapSurface(T,material);
+      return repeatingRoofs.get(source);
+    }});
+    batch.rebuild(records,null);
+    batch.setSpatial(spatial||key==='edge');
+    batch.group.userData.mapCategory='buildings';
+    const materials=new Set();
+    batch.group.traverse(mesh=>{
+      if(!mesh.isMesh)return;
+      mesh.userData.mapCategory='buildings';
+      materials.add(mesh.material);
+    });
+    if(key==='edge')for(const material of materials)fadeMapSurface(T,material);
+    return {...batch,walls,key};
+  }
+  function collectBakedBatches(cityObjects){
+    for(const {entry,key,span,body,bodyIndex,windowPlacement,matrix} of placements){
+      const special=!windowPlacement;
+      const library=special?cityObjects:baked;
+      const surface=library?.surface(entry.id,entry.signature);
+      if(!surface)continue;
+      const id=key+':'+span+(special?':landmark':'');
+      if(!bakedBatches.has(id))bakedBatches.set(id,{key,span,special,near:new Map(),far:new Map()});
+      const pair=bakedBatches.get(id),index=pair.near.size;
+      const nearSurfaces=windowPlacement
+        ?[...body.overviewSurfaces,...windowPlacement.near.overviewSurfaces]
+        :body.overviewSurfaces;
+      pair.near.set(index,{tile:body.tile,overviewSurfaces:nearSurfaces});
+      const matrixWorld=new T.Matrix4().multiplyMatrices(matrix,surface.mesh.matrixWorld);
+      pair.far.set(index,{tile:body.tile,overviewSurfaces:[{...surface,matrixWorld}]});
+      pending.get(key).delete(bodyIndex);
+      if(windowPlacement){
+        const {windows,windowIndex}=windowPlacement;
+        windows.near.delete(windowIndex);
+        windows.far.delete(windowIndex);
+      }
     }
+  }
+
+  function addLod(id,{key,span,near,far},labels,farBelow,nearAbove){
+    if(!near.size)return;
+    const detailed=makeBatch(key,near),distant=makeBatch(key,far);
+    detailed.group.name=labels[0]+' '+id;
+    distant.group.name=labels[1]+' '+id;
+    scene.add(detailed.group,distant.group);
+    tiles.set(labels[0]+id,detailed);
+    tiles.set(labels[1]+id,distant);
+    lods.push(createScreenLod(detailed.group,distant.group,span,farBelow,nearAbove,pixelsPerUnit));
+  }
+
+  let wallSector=0;
+  function clearBatches(){
+    for(const {group,dispose} of tiles.values()){
+      group.removeFromParent();
+      dispose();
+    }
+    tiles.clear();
+    lods.length=0;
+  }
+  function build(){
+    clearBatches();
+    // Use the painted base colors until every shared paint map has pixels.
+    // The second build replaces only the buffers, and keeps the current view.
+    for(const [key,records] of pending){
+      const batch=makeBatch(key,records);
+      batch.group.name='Здания '+key;
+      scene.add(batch.group);
+      tiles.set(key,batch);
+    }
+    for(const [id,pair] of windowBatches)addLod(id,pair,['Исходные окна','Дальние окна'],3.3,4.6);
+    for(const [id,pair] of bakedBatches){
+      if(pair.special){
+        // Return small landmarks to their original meshes earlier than palaces.
+        const nearAbove=Math.min(262,pair.span*11);
+        addLod(id,pair,['Исходные особые здания','Особые здания BakeDown'],nearAbove*.8,nearAbove);
+      }else addLod(id,pair,['Исходные дома','Дома BakeDown'],30,42);
+    }
+    for(const {walls} of tiles.values())walls.setSector(wallSector);
   }
 
   return {
     house,smokeSources,facades,
-    setWallSector(sector){for(const {walls} of tiles.values())walls.setSector(sector);},
+    setWallSector(sector){
+      wallSector=sector;
+      for(const {walls} of tiles.values())walls.setSector(sector);
+    },
     setSpatial(enabled){
+      spatial=enabled;
       // The outskirts extend past the opening view. Cull them by tile even at overview zoom.
-      for(const [key,batch] of tiles)batch.setSpatial(enabled||key==='edge');
+      for(const batch of tiles.values())batch.setSpatial(enabled||batch.key==='edge');
+    },
+    setLodView(pixels){
+      pixelsPerUnit=pixels;
+      for(const lod of lods)lod.setView(pixels);
+    },
+    updateLod(dt){
+      let settled=false;
+      for(const lod of lods)settled=lod.update(dt)||settled;
+      return settled;
     },
     landmark(id,plot,scale){
       const entry=template(id,{type:'landmark',id},'medium');
@@ -212,17 +316,27 @@ export function createDistrictArchitecture(T,scene,invalidate,terrainHeight,plac
     },
     finish(){
       build();
-      Promise.all([...models.values()].map(({model})=>model.ready)).then(()=>{
-        if(disposed)return;
+      const painted=Promise.all([...models.values()].map(({model})=>model.ready));
+      Promise.all([painted,loadBakedHouses(T),bakedCityObjects]).then(([,library,cityObjects])=>{
+        if(disposed){library?.dispose();return;}
+        baked=library;
+        collectBakedBatches(cityObjects);
         build();
         pending.clear();
+        windowBatches.clear();
+        bakedBatches.clear();
+        placements.length=0;
         // Only the merged buffers reach the GPU. Keep model leases for their paint maps.
-        for(const {model,surfaces} of models.values()){
+        for(const entry of models.values()){
+          const {model,surfaces,windows}=entry;
           const geometries=new Set();
-          model.group.traverse(mesh=>{if(mesh.isMesh)geometries.add(mesh.geometry);});
+          const collect=mesh=>{if(mesh.isMesh)geometries.add(mesh.geometry);};
+          model.group.traverse(collect);
+          windows?.distant.traverse(collect);
           for(const geometry of geometries)geometry.dispose();
           model.group.clear();
           surfaces.length=0;
+          entry.windows=null;
         }
         invalidate();
       });
@@ -230,14 +344,19 @@ export function createDistrictArchitecture(T,scene,invalidate,terrainHeight,plac
     dispose(){
       disposed=true;
       facades.dispose();
-      for(const {group,dispose} of tiles.values()){
-        group.removeFromParent();
-        dispose();
+      clearBatches();
+      for(const {model,windows} of models.values()){
+        windows?.distant.traverse(mesh=>{if(mesh.isMesh)mesh.geometry.dispose();});
+        model.dispose();
       }
-      for(const {model} of models.values())model.dispose();
       for(const texture of repeatingRoofs.values())texture.dispose();
       repeatingRoofs.clear();
+      baked?.dispose();
+      baked=null;
       pending.clear();
+      windowBatches.clear();
+      bakedBatches.clear();
+      placements.length=0;
     },
   };
 }

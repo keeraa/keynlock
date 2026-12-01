@@ -6,37 +6,48 @@ export function createVesselBatches(T,parent){
   parent.add(root);
   let enabled=true;
 
-  function add(vessels,animations){
-    if(vessels.length<2)return;
-    const parts=[];
+  function add(vessels,animations,baked){
+    if(!baked&&vessels.length<2)return;
+    const parts=[],hidden=[];
     const animated=new Set(animations.flatMap(clip=>clip.tracks.map(track=>T.PropertyBinding.parseTrackName(track.name).nodeName)));
     function collect(nodes){
       const [source]=nodes;
       if(!source.visible||source.userData.dynamic||source.userData.rowlock||animated.has(source.name))return;
       if(source.isMesh&&!source.children.length&&!source.isSkinnedMesh&&!source.morphTargetInfluences&&
         !Array.isArray(source.material)&&!source.material.transparent){
-        const batch=new T.InstancedMesh(source.geometry,source.material,vessels.length);
-        batch.receiveShadow=source.receiveShadow;
-        batch.castShadow=source.castShadow;
-        batch.renderOrder=source.renderOrder;
-        batch.frustumCulled=false;
-        batch.count=0;
-        batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
-        root.add(batch);
-        parts.push({batch,nodes});
+        hidden.push(...nodes);
+        if(!baked)batchPart(source,nodes);
       }
       for(let i=0;i<source.children.length;i++)collect(nodes.map(node=>node.children[i]));
     }
-    collect(vessels.map(boat=>boat.model));
-    sets.push({vessels,parts});
-    for(const {nodes} of parts)for(const mesh of nodes)mesh.visible=!enabled;
+    function batchPart(source,nodes,material=source.material){
+      const batch=new T.InstancedMesh(source.geometry,material,vessels.length);
+      batch.receiveShadow=source.receiveShadow;
+      batch.castShadow=source.castShadow;
+      batch.renderOrder=source.renderOrder;
+      batch.frustumCulled=false;
+      batch.count=0;
+      batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      root.add(batch);
+      parts.push({batch,nodes});
+      return batch;
+    }
+    const models=vessels.map(boat=>boat.model);
+    collect(models);
+    if(baked&&hidden.length){
+      const batch=batchPart(baked.mesh,models,baked.material);
+      batch.name='Судно BakeDown';
+      batch.receiveShadow=true;
+    }
+    sets.push({vessels,parts,hidden});
+    for(const mesh of hidden)mesh.visible=!enabled;
   }
 
   function setOverview(value){
     if(enabled===value)return;
     enabled=value;
     root.visible=value;
-    for(const {parts} of sets)for(const {nodes} of parts)for(const mesh of nodes)mesh.visible=!value;
+    for(const {hidden} of sets)for(const mesh of hidden)mesh.visible=!value;
   }
 
   function update(){

@@ -4,6 +4,7 @@ import {smoothWingBeat} from '../vendor/sikisi/effect/bird-flock/bird-animation.
 import {createBirdFlight} from '../vendor/sikisi/effect/bird-flock/bird-flight.js';
 import {fadeMapSurface} from './horizon.js';
 import {seeded} from './plan.js';
+import {createScreenLod} from './screen-lod.js';
 
 const birdAsset=new URL('../../../shared/models/birds/afk-bird.glb',import.meta.url);
 const flockCenters=[
@@ -50,11 +51,11 @@ function bakePoses(T,model,animations,mesh){
   return {frames,wingDuration:flap.duration};
 }
 
-export function createCityBirdFlocks(T,scene,layer){
+export function createCityBirdFlocks(T,scene,layer,cityLife){
   const root=new T.Group();
   root.name='bird-flock';
   scene.add(root);
-  const random=seeded(708423),batches=[];
+  const random=seeded(708423),batches=[],distant=[];
   const flights=flockCenters.map(([x,z,height],i)=>({
     lead:createBirdFlight(T,i,{height:height/4,radius:42,center:{x:x/4,z:z/4}},random),
     birds:Array.from({length:flockSize},(_,j)=>({
@@ -64,8 +65,8 @@ export function createCityBirdFlocks(T,scene,layer){
     })),
   }));
   const dummy=new T.Object3D(),bounds=new T.Sphere(new T.Vector3(),40);
-  let disposed=false,material=null,wingDuration=1;
-  Promise.all([new GLTFLoader().loadAsync(birdAsset.href),MeshoptSimplifier.ready]).then(([gltf])=>{
+  let disposed=false,material=null,bakedMaterial,wingDuration=1,pixelsPerUnit=0,lod;
+  Promise.all([new GLTFLoader().loadAsync(birdAsset.href),MeshoptSimplifier.ready,cityLife]).then(([gltf,,library])=>{
     const model=gltf.scene,mesh=model.getObjectByName('BirdMesh');
     const sourceMaterial=mesh.material,map=sourceMaterial.map;
     if(!disposed){
@@ -82,14 +83,32 @@ export function createCityBirdFlocks(T,scene,layer){
         batches.push(batch);
         root.add(batch);
       }
+      const baked=poses.frames.map((_,index)=>library?.surface('bird-'+index));
+      if(baked.every(Boolean)){
+        bakedMaterial=new T.MeshLambertMaterial({map:baked[0].material.map});
+        fadeMapSurface(T,bakedMaterial);
+        for(const [i,{mesh}] of baked.entries()){
+          const batch=new T.InstancedMesh(mesh.geometry,bakedMaterial,flights.length*flockSize);
+          batch.name='Птицы BakeDown';
+          batch.layers.set(layer);
+          batch.instanceMatrix=batches[i].instanceMatrix;
+          batch.frustumCulled=false;
+          batch.count=0;
+          distant.push(batch);
+          root.add(batch);
+        }
+        lod=createScreenLod(batches,distant,span,15,21,pixelsPerUnit);
+      }
       root.updateMatrixWorld(true);
     }else map.dispose();
     mesh.geometry.dispose();mesh.skeleton.dispose();sourceMaterial.dispose();
   }).catch(error=>console.warn('City birds could not load:',error));
 
   return {
+    setView(pixels){pixelsPerUnit=pixels;lod?.setView(pixels);},
     update(time,dt,frustum){
       if(!batches.length||!root.visible)return;
+      lod?.update(dt);
       for(const batch of batches)batch.count=0;
       for(const [i,{lead,birds}] of flights.entries()){
         const flying=lead.update(dt,(time+i*.93)%8<2.2);
@@ -108,13 +127,18 @@ export function createCityBirdFlocks(T,scene,layer){
           batch.setMatrixAt(batch.count++,dummy.matrix);
         }
       }
-      for(const batch of batches)if(batch.count)batch.instanceMatrix.needsUpdate=true;
+      for(const [index,batch] of batches.entries()){
+        if(distant[index])distant[index].count=batch.count;
+        if(batch.count)batch.instanceMatrix.needsUpdate=true;
+      }
     },
     setVisible(value){root.visible=value;},
     dispose(){
       disposed=true;
       root.removeFromParent();
       for(const batch of batches){batch.geometry.dispose();batch.dispose();}
+      for(const batch of distant)batch.dispose();
+      bakedMaterial?.dispose();
       material?.map.dispose();material?.dispose();
     },
   };

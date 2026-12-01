@@ -22,6 +22,7 @@ import {worldRoofUvScale} from '../game-map/roof-uv.js';
 import {fitEntranceStairs} from '../game-map/house-entrances.js';
 import {windowLayout} from '../modules/house-builder/core/house-layout.js';
 import {createTerrainTiles} from '../game-map/terrain-tiles.js';
+import {createScreenLod,screenLodShadowLayer} from '../game-map/screen-lod.js';
 import {createVesselBatches} from '../game-map/vessel-batches.js';
 import {createWallVisibility,mapHouseFullLayer,mapHouseViewLayer,wallViewSector} from '../game-map/wall-visibility.js';
 
@@ -44,6 +45,39 @@ assert.deepEqual(rowCounts(windowLayout(threeFloors)),[2,3,3]);
 assert.deepEqual(rowCounts(windowLayout(threeFloors,{taperTopFloor:true})),[2,3,2]);
 
 const T={...Three,TextureLoader:class {load(){return new Three.Texture();}}};
+{
+  const geometry=new T.BoxGeometry(),near=new T.Mesh(geometry,new T.MeshBasicMaterial());
+  const far=new T.Mesh(geometry,new T.MeshBasicMaterial());
+  near.layers.set(mapHouseFullLayer);
+  far.layers.set(mapHouseFullLayer);
+  near.castShadow=far.castShadow=true;
+  const lod=createScreenLod([near],[far],3,3.3,4.6,1);
+  const drawn=mesh=>mesh.layers.isEnabled(mapHouseFullLayer);
+  assert.equal(drawn(near),false);
+  assert.equal(drawn(far),true);
+  assert.ok(near.castShadow&&near.layers.isEnabled(screenLodShadowLayer));
+  assert.equal(far.castShadow,false);
+
+  lod.setView(1.4); // Inside the hysteresis gap, retain the previous tier.
+  lod.update(.2);
+  assert.equal(drawn(near),false);
+  lod.setView(2);
+  assert.equal(lod.update(.05),false);
+  assert.ok(drawn(near)&&drawn(far),'Both tiers participate during the fade');
+  assert.equal(lod.update(.15),true);
+  assert.equal(drawn(far),false);
+  lod.setView(1.4);
+  lod.update(.2);
+  assert.equal(drawn(near),true);
+
+  lod.setView(1);
+  assert.equal(lod.update(.15),true);
+  assert.equal(drawn(near),false);
+  assert.equal(drawn(far),true);
+  assert.ok(near.layers.isEnabled(screenLodShadowLayer));
+  geometry.dispose();
+  near.material.dispose();far.material.dispose();
+}
 {
   const root=new T.Group(),geometry=new T.BoxGeometry(4,5,6).rotateY(.38),material=new T.MeshLambertMaterial();
   const full=new T.Mesh(geometry,material),range=geometry.clone();

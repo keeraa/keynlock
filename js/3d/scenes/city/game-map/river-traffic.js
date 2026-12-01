@@ -5,6 +5,7 @@ import {fadeMapSurface,horizonWidth} from './horizon.js';
 import {createEastHarbor,planHarborVisits,sampleHarborVisit} from './harbor.js';
 import {createVesselCrews} from './vessel-crew.js';
 import {createVesselBatches} from './vessel-batches.js';
+import {overviewThreshold} from './baked-city-life.js';
 
 const riverBanks=[northBank,southBank].map(bank=>bank.map(toWorld));
 const exitX=horizonWidth/2+95;
@@ -121,7 +122,7 @@ function disposeVessel(model){
   for(const geometry of geometries)geometry.dispose();
 }
 
-export function createRiverTraffic(T,scene,invalidateReflection){
+export function createRiverTraffic(T,scene,invalidateReflection,cityLife){
   const group=new T.Group();
   group.name='Суда на реке';
   const routes=new Map([1,-1].map(direction=>{
@@ -134,6 +135,8 @@ export function createRiverTraffic(T,scene,invalidateReflection){
   const docks=createEastHarbor(T,group,harborVessels);
   const crews=createVesselCrews(T);
   const batches=createVesselBatches(T,group);
+  const showOverview=overviewThreshold(20,25,32);
+  let bakedMaterial;
   const alphaMap=wakeTexture(T);
   const wakeMaterial=new T.MeshBasicMaterial({color:'#c3e2d0',alphaMap,transparent:true,opacity:.34,depthWrite:false});
   fadeMapSurface(T,wakeMaterial);
@@ -174,6 +177,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
       const url=new URL(`../assets/map/vessels/${id}.glb`,import.meta.url);
       try{
         const {scene:model,animations}=await loader.loadAsync(url.href);
+        const baked=(await cityLife)?.surface('vessel-'+id);
         if(disposed){disposeVessel(model);return;}
         const materials=new Set();
         model.traverse(mesh=>{
@@ -190,7 +194,11 @@ export function createRiverTraffic(T,scene,invalidateReflection){
           boat.model=vessel;
           boat.hull.add(vessel);
         }
-        batches.add(owners,animations);
+        if(baked&&!bakedMaterial){
+          bakedMaterial=baked.material.clone();
+          fadeMapSurface(T,bakedMaterial);
+        }
+        batches.add(owners,animations,baked&&{mesh:baked.mesh,material:bakedMaterial});
         for(const boat of owners){
           const vessel=boat.model;
           if(boat.smoke)boat.smokePipe=vessel.getObjectByName(VESSEL_SMOKE_OUTLET);
@@ -251,7 +259,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
     }
   }
   update(0,0);
-  return {update,setOverview:batches.setOverview,smokeSources:boats.flatMap(({smoke})=>smoke?[smoke]:[]),
+  return {update,setView:pixels=>batches.setOverview(showOverview(pixels)),smokeSources:boats.flatMap(({smoke})=>smoke?[smoke]:[]),
     hasReflection:frustum=>boats.some(({root,reflection})=>root.visible&&frustum.intersectsSphere(reflection)),dispose(){
     disposed=true;
     group.removeFromParent();
@@ -260,7 +268,7 @@ export function createRiverTraffic(T,scene,invalidateReflection){
       mixer?.uncacheRoot(model);
       wake?.geometry.dispose();
     }
-    batches.dispose();
+    batches.dispose();bakedMaterial?.dispose();
     for(const model of assets)disposeVessel(model);
     crews.dispose();
     docks.dispose();

@@ -2,7 +2,7 @@ import {bankZAt,northBank,freightCanal,toWorld,WATER_LEVEL} from './plan.js';
 import {createCityBirdFlocks} from './bird-flocks.js';
 
 export const atmosphereLayer=1;
-export function createCityAtmosphere(T,scene){
+export function createCityAtmosphere(T,scene,cityLife){
   const drift={value:0},night={value:0},visibility={value:1};
   const geometry=new T.PlaneGeometry(1,1);
   geometry.rotateX(-Math.PI/2);
@@ -63,9 +63,10 @@ export function createCityAtmosphere(T,scene){
   haze.boundingSphere.radius+=19;
   scene.add(haze);
 
-  const flock=createCityBirdFlocks(T,scene,atmosphereLayer);
+  const flock=createCityBirdFlocks(T,scene,atmosphereLayer,cityLife);
 
   return {
+    setView:flock.setView,
     setVisibility(value){visibility.value=value;haze.visible=value>0;},
     update(elapsed,dt,frustum){
       drift.value=elapsed;

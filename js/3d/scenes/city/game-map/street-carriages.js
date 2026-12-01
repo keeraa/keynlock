@@ -3,9 +3,11 @@ import {mergeGeometries} from '../vendor/utils/BufferGeometryUtils.js';
 import {clone} from '../vendor/utils/SkeletonUtils.js';
 import {carriagePoint,carriageRoutes} from './carriage-routes.js';
 import {fadeMapSurface} from './horizon.js';
+import {overviewThreshold} from './baked-city-life.js';
 
 // SIKISI animal-white-horse v2, Quaternius (CC0-1.0).
 const horseURL=new URL('../assets/map/white-horse.glb',import.meta.url);
+const bakedHorseURL=new URL('../assets/game-map-life-lod/white-horse-far.glb',import.meta.url);
 const horseLead=3.05;
 const rearAxle=-.92,frontAxle=.84;
 
@@ -66,8 +68,10 @@ function disposeHorse(model){
   for(const image of images)image.close();
 }
 
-export function createStreetCarriages(T,scene,surfaceHeight){
+export function createStreetCarriages(T,scene,surfaceHeight,cityLife,invalidate){
   const root=new T.Group(),fleet=[];
+  const useOverview=overviewThreshold(7,15,20);
+  let overview=true;
   root.name='Кареты';
   root.userData.reflectionMotion=true;
   scene.add(root);
@@ -84,7 +88,8 @@ export function createStreetCarriages(T,scene,surfaceHeight){
     trip.visible=false;
     trip.add(chassis,team);
     root.add(trip);
-    const body=new T.Mesh(bodies[(index+i)%bodies.length],paint);
+    const bodyStyle=(index+i)%bodies.length;
+    const body=new T.Mesh(bodies[bodyStyle],paint);
     body.receiveShadow=true;
     chassis.add(body);
     const wheels=[];
@@ -101,50 +106,96 @@ export function createStreetCarriages(T,scene,surfaceHeight){
       trip.add(mesh);
       return mesh;
     });
-    fleet.push({trip,chassis,team,wheels,shafts,route,mixer:null,model:null,
-      speed:2.25+index*.14,offset:route.length*(i+.16+index*.13)/route.count,lastUpdate:0});
+    fleet.push({trip,chassis,team,body,bodyStyle,wheels,shafts,route,
+      speed:2.25+index*.14,offset:route.length*(i+.16+index*.13)/route.count});
   }
 
-  let horse,disposed=false;
-  async function loadHorse(){
+  const horseAssets=[];
+  let distantBody,distantWheel,bakedMaterial,disposed=false;
+  function setVariant(carriage){
+    const {body,bodyStyle,wheels,nearHorse,farHorse}=carriage;
+    const baked=overview&&distantBody;
+    body.geometry=baked?distantBody[bodyStyle]:bodies[bodyStyle];
+    body.material=baked?bakedMaterial:paint;
+    body.name=baked?'Кузов BakeDown':'Кузов кареты';
+    for(const {mesh} of wheels){
+      mesh.geometry=baked?distantWheel:wheel;
+      mesh.material=baked?bakedMaterial:timber;
+    }
+    carriage.horse=overview&&farHorse?farHorse:nearHorse;
+    if(nearHorse)nearHorse.model.visible=carriage.horse===nearHorse;
+    if(farHorse)farHorse.model.visible=carriage.horse===farHorse;
+  }
+
+  function attachHorse(model,walk,scale,offset,key){
+    horseAssets.push(model);
+    const materials=new Set();
+    model.traverse(mesh=>{
+      if(!mesh.isMesh)return;
+      mesh.receiveShadow=true;
+      for(const material of [].concat(mesh.material))materials.add(material);
+    });
+    for(const material of materials)fadeMapSurface(T,material);
+    for(const carriage of fleet){
+      const animal=clone(model);
+      animal.name=key==='farHorse'?'Лошадь BakeDown':'Лошадь';
+      animal.scale.setScalar(scale);
+      animal.position.copy(offset);
+      carriage.team.add(animal);
+      const mixer=new T.AnimationMixer(animal);
+      if(walk){
+        mixer.clipAction(walk).play().setEffectiveTimeScale(carriage.speed/1.75);
+        mixer.update(carriage.offset/carriage.speed%walk.duration);
+      }
+      carriage[key]={model:animal,mixer,lastUpdate:0};
+      setVariant(carriage);
+    }
+  }
+
+  const loader=new GLTFLoader();
+  async function loadHorses(){
     try{
-      const {scene:model,animations}=await new GLTFLoader().loadAsync(horseURL.href);
+      const {scene:model,animations}=await loader.loadAsync(horseURL.href);
       if(disposed){disposeHorse(model);return;}
-      horse=model;
       const walk=T.AnimationClip.findByName(animations,'Walk');
       const bounds=new T.Box3().setFromObject(model,true);
       const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
-      const scale=2.10/size.y,materials=new Set();
-      model.traverse(mesh=>{
-        if(!mesh.isMesh)return;
-        mesh.receiveShadow=true;
-        for(const material of [].concat(mesh.material))materials.add(material);
-      });
-      for(const material of materials)fadeMapSurface(T,material);
-      for(const carriage of fleet){
-        const animal=clone(model);
-        animal.name='Лошадь';
-        animal.scale.setScalar(scale);
-        animal.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
-        carriage.team.add(animal);
-        carriage.model=animal;
-        carriage.mixer=new T.AnimationMixer(animal);
-        if(walk){
-          carriage.mixer.clipAction(walk).play().setEffectiveTimeScale(carriage.speed/1.75);
-          carriage.mixer.update(carriage.offset/carriage.speed%walk.duration);
-        }
+      const scale=2.10/size.y,offset=new T.Vector3(-center.x,-bounds.min.y,-center.z).multiplyScalar(scale);
+      attachHorse(model,walk,scale,offset,'nearHorse');
+
+      const library=await cityLife;
+      if(disposed||!library)return;
+      const body=colors.map((_,i)=>library.surface('carriage-'+i));
+      const wheel=library.surface('wheel');
+      if(body.every(Boolean)&&wheel){
+        distantBody=body.map(({mesh})=>mesh.geometry);
+        distantWheel=wheel.mesh.geometry;
+        bakedMaterial=wheel.material.clone();
+        fadeMapSurface(T,bakedMaterial);
+        for(const carriage of fleet)setVariant(carriage);
+        invalidate();
+      }
+
+      const {scene:far}=await loader.loadAsync(bakedHorseURL.href);
+      if(disposed){disposeHorse(far);return;}
+      const rebinds=walk?.tracks.every(track=>far.getObjectByName(T.PropertyBinding.parseTrackName(track.name).nodeName));
+      if(rebinds){
+        attachHorse(far,walk,scale,offset,'farHorse');
+        invalidate();
+      }else{
+        disposeHorse(far);
       }
     }catch(error){
       console.warn('City carriage horse could not load',error);
     }
   }
-  void loadHorse();
+  void loadHorses();
 
   const sphere=new T.Sphere(new T.Vector3(),5),start=new T.Vector3(),end=new T.Vector3(),axis=new T.Vector3(0,0,1);
   function update(time,frustum){
     for(const carriage of fleet){
-      const {trip,chassis,team,wheels,shafts,route,mixer,speed,offset}=carriage;
-      if(!mixer)continue;
+      const {trip,chassis,team,wheels,shafts,route,horse,speed,offset}=carriage;
+      if(!horse)continue;
       const distance=offset+time*speed;
       const base=carriagePoint(route,distance),horsePoint=carriagePoint(route,distance+horseLead);
       const front=carriagePoint(route,distance+frontAxle),rear=carriagePoint(route,distance+rearAxle);
@@ -169,22 +220,29 @@ export function createStreetCarriages(T,scene,surfaceHeight){
         mesh.quaternion.setFromUnitVectors(axis,end.normalize());
       }
       for(const {mesh,radius} of wheels)mesh.rotation.x=(distance/radius)%(2*Math.PI);
-      mixer.update(time-carriage.lastUpdate);
-      carriage.lastUpdate=time;
+      horse.mixer.update(time-horse.lastUpdate);
+      horse.lastUpdate=time;
     }
     root.updateMatrixWorld();
   }
 
-  return {update,dispose(){
+  return {update,setView(pixels){
+    const next=useOverview(pixels);
+    if(next===overview)return false;
+    overview=next;
+    for(const carriage of fleet)setVariant(carriage);
+    return true;
+  },dispose(){
     disposed=true;
     root.removeFromParent();
-    for(const {mixer,model} of fleet){
-      mixer?.stopAllAction();
-      mixer?.uncacheRoot(model);
-      model?.traverse(mesh=>mesh.skeleton?.dispose());
+    for(const {nearHorse,farHorse} of fleet)for(const rig of [nearHorse,farHorse]){
+      if(!rig)continue;
+      rig.mixer.stopAllAction();
+      rig.mixer.uncacheRoot(rig.model);
+      rig.model.traverse(mesh=>mesh.skeleton?.dispose());
     }
-    if(horse)disposeHorse(horse);
+    for(const horse of horseAssets)disposeHorse(horse);
     for(const geometry of [...bodies,wheel,shaft])geometry.dispose();
-    paint.dispose();timber.dispose();
+    paint.dispose();timber.dispose();bakedMaterial?.dispose();
   }};
 }

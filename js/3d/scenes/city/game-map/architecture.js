@@ -13,6 +13,8 @@ import {freightYard,harborWarehouses,lairNeighbors,landmarks,mainStreets,mountai
 import {fadeMapSurface} from './horizon.js';
 import {gouacheAssetUrl} from '../modules/keynlock-materials/index.js';
 import {placeMapManor} from './map-manor.js';
+import {createScreenLod} from './screen-lod.js';
+import {loadBakedCityObjects} from './baked-city-objects.js';
 
 function roofGeometry(T){
   const a=[-.5,0,-.5],b=[.5,0,-.5],c=[.5,0,.5],d=[-.5,0,.5];
@@ -145,10 +147,12 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
   };
   const random=seeded(10981),parts=new Map(),footprints=[],heights=[],frontages=[],houses=[];
   const flagMounts=[];
+  const cityObjects=loadBakedCityObjects(T);
+  const landmarkParts=new Map();
   const frontageVariation=seeded(18365);
   const architecture=createDistrictArchitecture(T,scene,invalidate,terrainHeight,({x,z,top,bottom,w,depth,yaw})=>{
     part('entrance',x,(top+bottom)/2,z,w,top-bottom,depth,'#b0a38a',yaw);
-  });
+  },cityObjects);
   const canalPath=freightCanal.map(toWorld);
   const railway=[rail,railSiding].map(path=>({width:6,path:path.map(toWorld)}));
   const landExclusion=[
@@ -168,6 +172,14 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
     const key=kind+':'+tileKey(x,z,226);
     if(!parts.has(key))parts.set(key,{kind,items:[]});
     parts.get(key).items.push({x,y,z,w,h,d,color,yaw});
+  }
+  function landmarkPart(id,origin,span){
+    const items=new Map();
+    landmarkParts.set(id,{origin,span,items});
+    return (kind,x,y,z,w,h,d,color,yaw=0)=>{
+      if(!items.has(kind))items.set(kind,[]);
+      items.get(kind).push({x,y,z,w,h,d,color,yaw});
+    };
   }
   function groundPlot(x,z,w,d,yaw,lot){
     const heights=[groundHeight(x,z),terrainHeight(x,z),...lot.flatMap(point=>[groundHeight(...point),terrainHeight(...point)])];
@@ -264,20 +276,25 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
     if(!outskirts)heights.push({x,z,w,d,y});
   }
   const lamps=planStreetLamps(streets,[...footprints,...structures],oldQuarter.courts,bridgeLamps);
-  const streetLights=createStreetLamps(T,scene,lamps,groundHeight);
+  const streetLights=createStreetLamps(T,scene,lamps,groundHeight,cityObjects,invalidate);
 
   function at(site,w,d,height,model,partScale){
     const [x,z]=toWorld(sites[site]),level=groundHeight(x,z);
     const y=model({x,z,w,d,height,level});
     heights.push({x,z,w,d,y});
-    return (kind,dx,dy,dz,width,h,depth,color,yaw)=>part(kind,x+dx*partScale,level+dy*partScale,z+dz*partScale,
+    const add=site==='gallery'||site==='factory'
+      ?landmarkPart(site+'-parts',[x,level,z],Math.ceil(Math.max(w,d,height)/6)*6)
+      :part;
+    return (kind,dx,dy,dz,width,h,depth,color,yaw)=>add(kind,x+dx*partScale,level+dy*partScale,z+dz*partScale,
       width*partScale,h*partScale,depth*partScale,color,yaw);
   }
   const specialHouse=(id,w,d,height,config,{detail,scaleParts=false}={})=>
     at(id,w*BUILDING_SCALE,d*BUILDING_SCALE,height*BUILDING_SCALE,
       plot=>architecture.specialHouse(id,config,plot,detail),scaleParts?BUILDING_SCALE:1);
 
-  heights.push(placeMapManor(part,...toWorld(sites.lair)));
+  const [lairX,lairZ]=toWorld(sites.lair);
+  const manor=landmarkPart('lair',[lairX,groundHeight(lairX,lairZ),lairZ],47);
+  heights.push(placeMapManor(manor,lairX,lairZ));
   for(const [i,{bounds,plasterColor,roofColor,...plot}] of harborWarehouses.entries()){
     const level=groundPlot(plot.x,plot.z,plot.w,plot.d,plot.yaw,bounds);
     const y=architecture.specialHouse('harbor-'+i,{
@@ -435,10 +452,11 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
   forestTiles.name='Лес на северных склонах';
   scenery.add(overview,detail,forestTiles);
   const forestMaterials={pine:'pine',pineTrunk:'column'};
+  const crowns=new Map(),crownLods=[];
+  const distantCrown=new T.IcosahedronGeometry(.53,0);
   scene.add(scenery);
-  function addScenery(kind,items,root){
-    const material=materials[forestMaterials[kind]??kind];
-    const mesh=new T.InstancedMesh(geometries[kind],material,items.length);
+  function addScenery(kind,items,root,geometry=geometries[kind],material=materials[forestMaterials[kind]??kind]){
+    const mesh=new T.InstancedMesh(geometry,material,items.length);
     if(kind==='entrance')mesh.name='Ступени домов';
     for(const [i,item] of items.entries()){
       dummy.position.set(item.x,item.y,item.z);dummy.scale.set(item.w,item.h,item.d);
@@ -453,8 +471,49 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
     mesh.computeBoundingSphere();
     root.add(mesh);
   }
+  const sceneryLods=[],landmarkGroups=[],landmarkMaterials=[];
+  let pixelsPerUnit=0;
+  for(const [id,{origin,span,items}] of landmarkParts){
+    const near=new T.Group();
+    near.name='Исходные детали '+id;
+    for(const [kind,parts] of items){
+      // Every landmark has its own LOD uniform and can be at a different stage in the fade.
+      const source=materials[kind],material=source.clone();
+      material.onBeforeCompile=source.onBeforeCompile;
+      landmarkMaterials.push(material);
+      addScenery(kind,parts,near,geometries[kind],material);
+    }
+    scenery.add(near);
+    landmarkGroups.push(near);
+    cityObjects.then(library=>{
+      if(disposed)return;
+      const surface=library?.surface(id);
+      if(!surface)return;
+      const far=surface.mesh.clone();
+      far.material=surface.material.clone();
+      landmarkMaterials.push(far.material);
+      far.position.add(new T.Vector3(...origin));
+      far.receiveShadow=true;
+      far.userData.mapCategory='scenery';
+      far.name='Детали BakeDown '+id;
+      scenery.add(far);
+      sceneryLods.push(createScreenLod(near,[far],span,210,262,pixelsPerUnit));
+      invalidate();
+    });
+  }
+  landmarkParts.clear();
   const byKind=new Map();
   for(const {kind,items} of parts.values()){
+    if(kind==='crown'){
+      for(const item of items){
+        const span=Math.ceil(Math.max(item.w,item.h,item.d)/2)*2;
+        if(!crowns.has(span))crowns.set(span,new Map());
+        const tiles=crowns.get(span),key=tileKey(item.x,item.z,240);
+        if(!tiles.has(key))tiles.set(key,[]);
+        tiles.get(key).push(item);
+      }
+      continue;
+    }
     if(forestMaterials[kind]){
       addScenery(kind,items,forestTiles);
       continue;
@@ -464,6 +523,26 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
     addScenery(kind,items,detail);
   }
   for(const [kind,tiles] of byKind)addScenery(kind,tiles.flat(),overview);
+  const crownBatches=new T.Group();
+  crownBatches.name='Кроны деревьев';
+  scenery.add(crownBatches);
+  for(const [span,tiles] of crowns){
+    const groups=[];
+    const all=[...tiles.values()].flat();
+    for(const [label,geometry] of [['Ближние',geometries.crown],['Дальние',distantCrown]]){
+      const variant=new T.Group(),wide=new T.Group(),local=new T.Group();
+      variant.name=label+' кроны '+span;
+      variant.add(wide,local);
+      crownBatches.add(variant);
+      const material=materials.crown.clone();
+      fadeMapSurface(T,material);
+      addScenery('crown',all,wide,geometry,material);
+      for(const tile of tiles.values())addScenery('crown',tile,local,geometry,material);
+      groups.push({variant,wide,local,material});
+    }
+    const [near,far]=groups;
+    crownLods.push({groups,lod:createScreenLod(near.variant,far.variant,span,11,15,0)});
+  }
   detail.visible=false;
   let spatial=false;
   function showSpatial(enabled){
@@ -471,10 +550,29 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
     streetLights.setSpatial(enabled);
     overview.visible=!enabled;
     detail.visible=enabled;
+    for(const {groups} of crownLods)for(const {wide,local} of groups){
+      wide.visible=!enabled;
+      local.visible=enabled;
+    }
   }
+  showSpatial(false);
   return {
     streets,footprints,courts:oldQuarter.courts,access,lamps,squares,smokeSources,flagMounts,facades:architecture.facades,
     setWallSector:architecture.setWallSector,
+    setLodView(pixels){
+      pixelsPerUnit=pixels;
+      for(const lod of sceneryLods)lod.setView(pixels);
+      architecture.setLodView(pixels);
+      streetLights.setLodView(pixels);
+      for(const {lod} of crownLods)lod.setView(pixels);
+    },
+    updateLod(dt){
+      let settled=architecture.updateLod(dt);
+      settled=streetLights.updateLod(dt)||settled;
+      for(const {lod} of crownLods)settled=lod.update(dt)||settled;
+      for(const lod of sceneryLods)settled=lod.update(dt)||settled;
+      return settled;
+    },
     setNight:streetLights.setNight,
     setSpatial(enabled){
       if(spatial===enabled)return;
@@ -499,7 +597,15 @@ export function createCityBuildings(T,scene,invalidate,bridgeLamps=[],terrainHei
       architecture.dispose();
       streetLights.dispose();
       scenery.removeFromParent();
+      for(const group of landmarkGroups)for(const mesh of group.children)mesh.dispose();
+      for(const material of landmarkMaterials)material.dispose();
+      cityObjects.then(library=>library?.dispose());
       for(const mesh of [...overview.children,...detail.children,...forestTiles.children])mesh.dispose();
+      for(const {groups} of crownLods)for(const {variant,material} of groups){
+        variant.traverse(mesh=>{if(mesh.isInstancedMesh)mesh.dispose();});
+        material.dispose();
+      }
+      distantCrown.dispose();
       for(const geometry of new Set(Object.values(geometries)))geometry.dispose();
       for(const material of Object.values(materials))material.dispose();
       for(const texture of textures)texture.dispose();

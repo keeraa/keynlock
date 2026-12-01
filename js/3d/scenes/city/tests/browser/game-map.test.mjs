@@ -54,7 +54,15 @@ async function openMap(page){
 
 test('the game map opens and saves its visual controls',{timeout:timeout*3},async t=>{
   const {page,errors}=await createPage(t);
-  const map=await openMap(page);
+  const farAssetPaths=['house-lod/houses.glb','house-lod/paint.webp','object-lod/objects.glb','object-lod/paint.webp',
+    'life-lod/life.glb','life-lod/paint.webp','life-lod/white-horse-far.glb'];
+  const farAssets=farAssetPaths.map(path=>page.waitForResponse(response=>
+    new URL(response.url()).pathname.endsWith('/assets/game-map-'+path)));
+  const [map,...responses]=await Promise.all([openMap(page),...farAssets]);
+  for(const response of responses){
+    assert.ok(response.ok(),'The far city LOD must load '+response.url());
+    assert.equal(await response.finished(),null);
+  }
 
   const visual=map.getByRole('button',{name:'Визуал',exact:true});
   const panel=map.getByRole('group',{name:'Визуал карты'});

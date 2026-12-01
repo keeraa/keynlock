@@ -143,6 +143,15 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass,part
     return root;
   }
 
+  function createDistantWindows() {
+    const c=group.userData.config,root=new THREE.Group();
+    const layout=windowLayout(c,{taperTopFloor});
+    for(const side of [0,-1,1]){
+      mountWindows(root,c,layout,(opening,width,style)=>addWindow(opening,width,style,false,true),side);
+    }
+    return root;
+  }
+
   function update(rawConfig) {
     const c=normalizeHouseConfig(rawConfig);
     if(partyWalls){
@@ -216,5 +225,5 @@ export function createHouseModel(THREE, initialConfig, {detail='high',glass,part
   }
 
   update(initialConfig);
-  return {group,update,dispose,createWindowDetails,ready:resources.ready};
+  return {group,update,dispose,createWindowDetails,createDistantWindows,ready:resources.ready};
 }
